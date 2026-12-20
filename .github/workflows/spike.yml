@@ -29,12 +29,12 @@ jobs:
         ocpp: ["1.6", "2.0.1", "2.1"]
     steps:
       - name: Check out virtual-evse
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Check out CitrineOS-Server
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: evcorehq/CitrineOS-Server
           ref: ${{ inputs.csms-ref || 'main' }}
