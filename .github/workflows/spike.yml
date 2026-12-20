@@ -51,7 +51,7 @@ jobs:
 
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spike-ocpp-${{ matrix.ocpp }}
           path: out/${{ matrix.ocpp }}
