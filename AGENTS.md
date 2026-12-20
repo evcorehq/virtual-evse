@@ -1,8 +1,8 @@
 # AGENTS.md
 
 This file is for people and coding agents who change `virtual-evse`. It lists
-the rules of the project. The commands section will grow with the code
-(roadmap phase 2).
+the tools you need, the commands to run and the rules of the project.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the pull request process.
 
 ## What this repository is
 
@@ -21,6 +21,53 @@ Read first:
 3. [docs/roadmap.md](docs/roadmap.md): the current phase and what is next.
 4. [docs/upstream.md](docs/upstream.md): the EVerest facts we rely on.
 
+## Packages
+
+| Package | Job |
+| --- | --- |
+| `profile` | The station profile and its validation |
+| `render` | The EVerest files for a profile: manager YAML, and the 1.6 JSON or the 2.x device model variables |
+| `backend` | Start and stop a station; the runtime interface and the docker backend |
+| `mqtt` | The EVerest MQTT topic names |
+
+The station API (`station`), the car commands (`carsim`), `vevse serve` and
+the CLI come in roadmap phase 3.
+
+## Prerequisites
+
+- Go 1.26 or later (the minimum in `go.mod`).
+- `make` and `git`.
+- For `make lint`: [golangci-lint](https://golangci-lint.run/) v2.15.0, the
+  version CI pins. It runs staticcheck, so staticcheck needs no install of
+  its own.
+- For `make lint-md`: [Node.js](https://nodejs.org/), for `npx`. The target
+  runs markdownlint-cli at the version that CI pins.
+- For `make format`: [gci](https://github.com/daixiang0/gci),
+  [gofumpt](https://github.com/mvdan/gofumpt),
+  [golines](https://github.com/segmentio/golines) and
+  [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`).
+
+`make api-diff` and `make release-check` download their tools with `go run`.
+
+## Commands
+
+The `Makefile` is the same in every Go repository of evcore. The phase 1
+spike has its own scripts: see [spike/README.md](spike/README.md).
+
+| Command | What it does |
+| --- | --- |
+| `make build` | Compile every package, and every command under `./cmd` into `bin/` |
+| `make test` | Unit tests with the race detector and coverage (target: 100%) |
+| `make test-example` | The `Example` functions |
+| `make test-fuzz` | Fuzzers in `./tests_fuzz` (build tag `fuzz`), if any |
+| `make test-bench` | Benchmarks in `./tests_benchmark` (build tag `bench`), if any |
+| `make test-all` | Lint and every test suite, as before a release |
+| `make lint` | golangci-lint and go vet with every build tag; go vet also with `GOARCH=386`. It fails on any finding |
+| `make lint-md` | markdownlint on every Markdown file. It fails on any finding |
+| `make format` | Format the code |
+| `make api-diff` | Exported API changes compared with `origin/main` |
+| `make release-check` | Exported API changes since the latest release, and the suggested next version |
+
 ## Rules
 
 - **Spec first, EVerest second.** The OCPP specification decides what is
@@ -30,8 +77,10 @@ Read first:
   only through its configuration files and MQTT. Prefer the versioned EVerest
   API (`everest_api/1/...`) over other topics
   ([ADR 0002](docs/adr/0002-upstream-everest-unchanged.md)).
-- **Keep upstream knowledge in one place.** Car command strings live in the
-  `carsim` package; config templates live in `render`. When you rely on a new
+- **Keep upstream knowledge in one place.** EVerest topic names, including
+  the last segment of a car command topic, live in `mqtt`; what each car
+  command sends and in which order lives in the `carsim` package; config
+  templates live in `render`. When you rely on a new
   EVerest fact, add a row to docs/upstream.md.
 - **Physical terms in the station API.** The API describes what happens to
   the station (plug in, present a token). It never sends OCPP messages.
@@ -45,6 +94,13 @@ Read first:
 - **No AI attribution** in commits, pull requests, issues, reviews or code
   comments.
 - **Plain language** (ISO 24495-1) in docs, godoc and error text.
+
+- **Standard library first.** A module from outside the standard library
+  comes in with the phase that needs it, in `depguard` (`golangci.yml`) and
+  in the README "Dependencies" table, with its reason.
+- **Licence headers.** Every source file starts with
+  `SPDX-License-Identifier: MIT`. A file derived from EVerest keeps
+  `Apache-2.0` and names its source.
 
 ## Markdown
 

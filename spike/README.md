@@ -14,9 +14,9 @@ The first run downloads several GB. The spike needs CitrineOS v2.1.0 or
 later; it uses the CitrineOS images that CitrineOS-Server pins.
 
 ```sh
-git clone https://github.com/evcoredotco/virtual-evse
+git clone https://github.com/evcorehq/virtual-evse
 cd virtual-evse
-git clone --recurse-submodules https://github.com/evcoredotco/CitrineOS-Server csms
+git clone --recurse-submodules https://github.com/evcorehq/CitrineOS-Server csms
 
 spike/run.sh 1.6 csms out/1.6       # or 2.0.1, 2.1
 spike/down.sh csms                  # stop everything

@@ -36,7 +36,7 @@ jobs:
       - name: Check out CitrineOS-Server
         uses: actions/checkout@v4
         with:
-          repository: evcoredotco/CitrineOS-Server
+          repository: evcorehq/CitrineOS-Server
           ref: ${{ inputs.csms-ref || 'main' }}
           path: csms
           submodules: true

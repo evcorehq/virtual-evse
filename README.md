@@ -5,8 +5,10 @@ the real [EVerest](https://github.com/EVerest/everest-core) charging stack with
 simulated hardware, so the OCPP traffic comes from production charger code, not
 from a script.
 
-Status: design phase. There is no code yet. This repository holds the design,
-the decisions and the plan.
+Status: roadmap phase 2, the Go module skeleton. The packages `profile`,
+`render`, `backend` and `mqtt` exist; the station API and the `vevse` binary
+come in phase 3. The phase 1 spike in [spike/](spike/README.md) runs EVerest
+against CitrineOS.
 
 ## Why
 
@@ -31,7 +33,7 @@ One binary, `vevse`, with several surfaces
 - **TUI** for interactive work in a terminal, built with the
   [Charm](https://github.com/charmbracelet) libraries.
 - **Native or Docker**: the binary on the host, or the
-  `ghcr.io/evcoredotco/virtual-evse` image with EVerest inside.
+  `ghcr.io/evcorehq/virtual-evse` image with EVerest inside.
 - **GitHub Action** to start a station in CI.
 - **A very basic web page** with the station state and buttons, built with
   templ, htmx and Alpine.js.
@@ -52,12 +54,41 @@ One binary, `vevse`, with several surfaces
                                                    (for example evcore-ocpp)
 ```
 
-- [Octane](https://github.com/evcoredotco/octane) holds the test cases. Today
+- [Octane](https://github.com/evcorehq/octane) holds the test cases. Today
   it plays the station itself and scripts every OCPP frame (the wire tier).
   virtual-evse becomes its most realistic station backend (the behaviour
   tier).
 - evcore-ocpp, the CSMS-side OCPP engine, is the main system under test. Any
   OCPP-J CSMS works.
+
+## Packages
+
+Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
+
+| Package | Job |
+| --- | --- |
+| [`profile`](profile) | One station: OCPP version, identity, CSMS URL, security profile, EVSEs |
+| [`render`](render) | The files EVerest reads for a profile |
+| [`backend`](backend) | Start and stop a station (docker backend) |
+| [`mqtt`](mqtt) | The EVerest MQTT topic names |
+
+```go
+files, err := render.Render(profile.Profile{
+    OCPPVersion:   profile.OCPP201,
+    StationID:     "cp001",
+    CSMSURL:       "ws://localhost:8081/",
+    EVSEs:         1,
+    ConnectorType: "cType2",
+    MaxCurrentA:   32,
+    Vendor:        "evcore",
+    Model:         "virtual-evse",
+})
+// files["config.yaml"] is the EVerest manager configuration,
+// files["device-model.json"] the OCPP 2.0.1 settings.
+```
+
+The module uses only the standard library today. [AGENTS.md](AGENTS.md)
+lists the `make` targets.
 
 ## Documents
 
@@ -84,3 +115,6 @@ One binary, `vevse`, with several surfaces
 [MIT](LICENSE), copyright Alexis Sánchez. By opening a pull request you
 accept the [Contributor License Agreement](CLA.md). See
 [ADR 0014](docs/adr/0014-licence-mit.md).
+
+`render/templates/manager.yaml.tmpl` is derived from everest-core and keeps
+its Apache-2.0 notice.

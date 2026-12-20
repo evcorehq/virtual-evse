@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: MIT
+
+package render_test
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/render"
+)
+
+const (
+	stationID   = "cp001"
+	password    = "0123456789abcdef"
+	vendor      = "evcore"
+	csmsURL     = "ws://localhost:8081"
+	wantURL     = csmsURL + "/"
+	maxCurrentA = 16
+	twoEVSEs    = 2
+	internal    = "Internal"
+	twoFiles    = 2
+	oneEVSE     = 1
+	oneProfile  = 1
+	noEVSE      = 0
+	first       = 0
+)
+
+func station(version profile.Version, evses int) profile.Profile {
+	return profile.Profile{
+		OCPPVersion:       version,
+		StationID:         stationID,
+		CSMSURL:           csmsURL,
+		SecurityProfile:   profile.SecurityProfileBasic,
+		BasicAuthPassword: password,
+		EVSEs:             evses,
+		ConnectorType:     "cType2",
+		MaxCurrentA:       maxCurrentA,
+		Vendor:            vendor,
+		Model:             "virtual-evse",
+		FirmwareVersion:   "0.1",
+	}
+}
+
+func mustRender(t *testing.T, prof profile.Profile) render.Files {
+	t.Helper()
+
+	files, err := render.Render(prof)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return files
+}
+
+func TestRender_invalidProfile(t *testing.T) {
+	t.Parallel()
+
+	_, err := render.Render(station(profile.OCPP16, noEVSE))
+	if !errors.Is(err, profile.ErrInvalidProfile) {
+		t.Fatalf("got %v, want ErrInvalidProfile", err)
+	}
+}
+
+func TestRender_files(t *testing.T) {
+	t.Parallel()
+
+	cases := map[profile.Version]string{
+		profile.OCPP16:  render.OCPP16File,
+		profile.OCPP201: render.DeviceModelFile,
+		profile.OCPP21:  render.DeviceModelFile,
+	}
+	for version, settings := range cases {
+		files := mustRender(t, station(version, oneEVSE))
+		_, hasManager := files[render.ManagerFile]
+		_, hasSettings := files[settings]
+
+		if len(files) != twoFiles || !hasManager || !hasSettings {
+			t.Errorf("%s: files %v, want %s and %s",
+				version, files, render.ManagerFile, settings)
+		}
+	}
+}
+
+func assertContains(t *testing.T, text string, wants ...string) {
+	t.Helper()
+
+	for _, want := range wants {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, text)
+		}
+	}
+}
+
+func TestRender_manager16(t *testing.T) {
+	t.Parallel()
+
+	files := mustRender(t, station(profile.OCPP16, twoEVSEs))
+	manager := string(files[render.ManagerFile])
+
+	assertContains(t, manager,
+		"Mode: Only1.6",
+		"ChargePointConfigPath: ocpp16.json",
+		"evse_manager_1:",
+		"evse_manager_2:",
+		`connector_type: "cType2"`,
+		"fuse_limit_A: 16.0",
+		"fuse_limit_A: 32.0",
+	)
+
+	if strings.Contains(manager, "evse_manager_3:") {
+		t.Error("manager config has a third EVSE")
+	}
+}
+
+func TestRender_manager21(t *testing.T) {
+	t.Parallel()
+
+	files := mustRender(t, station(profile.OCPP21, oneEVSE))
+	manager := string(files[render.ManagerFile])
+
+	assertContains(t, manager, "Mode: Only2")
+
+	if strings.Contains(manager, "ChargePointConfigPath") {
+		t.Error("2.1 manager config names ChargePointConfigPath")
+	}
+}
+
+func decode(t *testing.T, data []byte) map[string]map[string]any {
+	t.Helper()
+
+	var out map[string]map[string]any
+
+	err := json.Unmarshal(data, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return out
+}
+
+func TestRender_ocpp16(t *testing.T) {
+	t.Parallel()
+
+	files := mustRender(t, station(profile.OCPP16, oneEVSE))
+	config := decode(t, files[render.OCPP16File])
+
+	checks := []struct {
+		section, key string
+		want         any
+	}{
+		{internal, "ChargePointId", stationID},
+		{internal, "CentralSystemURI", wantURL},
+		{internal, "ChargePointVendor", vendor},
+		{"Security", "AuthorizationKey", password},
+		{"Security", "SecurityProfile", float64(profile.SecurityProfileBasic)},
+		{"Core", "NumberOfConnectors", float64(oneEVSE)},
+	}
+	for _, check := range checks {
+		got := config[check.section][check.key]
+		if got != check.want {
+			t.Errorf("%s.%s = %v, want %v",
+				check.section, check.key, got, check.want)
+		}
+	}
+}
+
+// connectionData returns the connectionData of the only network connection
+// profile.
+func connectionData(
+	t *testing.T,
+	model map[string]map[string]any,
+) map[string]any {
+	t.Helper()
+
+	internalCtrlr := model["InternalCtrlr"]
+
+	profiles, isList := internalCtrlr["NetworkConnectionProfiles"].([]any)
+	if !isList || len(profiles) != oneProfile {
+		t.Fatalf("NetworkConnectionProfiles = %v", profiles)
+	}
+
+	slot, isMap := profiles[first].(map[string]any)
+	if !isMap {
+		t.Fatalf("profile = %v", profiles[first])
+	}
+
+	data, isMap := slot["connectionData"].(map[string]any)
+	if !isMap {
+		t.Fatalf("connectionData = %v", slot["connectionData"])
+	}
+
+	return data
+}
+
+func checkDeviceModel(t *testing.T, version profile.Version, sub, enum string) {
+	t.Helper()
+
+	files := mustRender(t, station(version, oneEVSE))
+	model := decode(t, files[render.DeviceModelFile])
+
+	got := model["InternalCtrlr"]["SupportedOcppVersions"]
+	if got != sub {
+		t.Errorf("%s: SupportedOcppVersions = %v", version, got)
+	}
+
+	data := connectionData(t, model)
+	if data["ocppVersion"] != enum || data["ocppCsmsUrl"] != wantURL {
+		t.Errorf("%s: connectionData = %v", version, data)
+	}
+
+	if model["SecurityCtrlr"]["BasicAuthPassword"] != password {
+		t.Errorf("%s: SecurityCtrlr = %v", version, model["SecurityCtrlr"])
+	}
+}
+
+func TestRender_deviceModel201(t *testing.T) {
+	t.Parallel()
+
+	checkDeviceModel(t, profile.OCPP201, "ocpp2.0.1", "OCPP20")
+}
+
+func TestRender_deviceModel21(t *testing.T) {
+	t.Parallel()
+
+	checkDeviceModel(t, profile.OCPP21, "ocpp2.1", "OCPP21")
+}
+
+func TestRender_noPassword(t *testing.T) {
+	t.Parallel()
+
+	for _, version := range []profile.Version{profile.OCPP16, profile.OCPP21} {
+		prof := station(version, oneEVSE)
+		prof.SecurityProfile = profile.SecurityProfileNone
+		prof.BasicAuthPassword = ""
+
+		for name, data := range mustRender(t, prof) {
+			text := string(data)
+			if strings.Contains(text, "AuthorizationKey") ||
+				strings.Contains(text, "BasicAuthPassword") {
+				t.Errorf("%s %s holds a password", version, name)
+			}
+		}
+	}
+}

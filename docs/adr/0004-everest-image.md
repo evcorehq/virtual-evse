@@ -16,7 +16,7 @@ virtual-evse must also run as a container and in a GitHub Action
 
 ## Decision
 
-Build one image, `ghcr.io/evcoredotco/virtual-evse`, that holds:
+Build one image, `ghcr.io/evcorehq/virtual-evse`, that holds:
 
 - EVerest, built from an everest-core release tag with the upstream build kit
   and no patches,

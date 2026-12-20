@@ -31,6 +31,18 @@ that bumps the EVerest version checks each row again
 | Versioned API topics start with `everest_api/1/{api_type}/{module_id}/` and use `e2m` / `m2e` | `docs/source/reference/EVerest_API/*.yaml` | `main` |
 | API modules used: `auth_token_provider_API`, `generic_error_raiser_API`, `evse_manager_consumer_API`, `ocpp_consumer_API`; later `evse_board_support_API`, `ev_board_support_API`, `powermeter_API` | `modules/API/EVerestAPI` | `2026.10.0` |
 
+## Facts the config renderer relies on
+
+To confirm when the renderer first starts EVerest (phase 3).
+
+| Fact | Where | Checked at |
+| --- | --- | --- |
+| `OCPPmulti` needs `auth`, `evse_manager`, `security` and `system`; `display_message`, `reservation` and `evse_energy_sink` are optional | `OCPPmulti/manifest.yaml` | `2026.10.0` |
+| `ChargePointConfigPath` is the 1.6 JSON; `DeviceModelConfigPath` is the 2.x component config folder | `OCPPmulti/manifest.yaml` | `2026.10.0` |
+| The 1.6 JSON has the sections `Internal`, `Core` and `Security`, with `ChargePointId`, `CentralSystemURI`, `SecurityProfile` and `AuthorizationKey` | `lib/everest/ocpp/config/v16/config-docker.json` | `2026.10.0` |
+| libocpp adds the station identity to `CentralSystemURI` and to `ocppCsmsUrl` | not yet checked | - |
+| `EvManager` and `EvseManager` work without the ISO 15118 modules when `ac_hlc_enabled` is false | `EvManager/manifest.yaml`, `EvseManager/manifest.yaml` | `2026.10.0` |
+
 ## Changes on `main` after `2026.10.0`
 
 These will reach us with the next release:
