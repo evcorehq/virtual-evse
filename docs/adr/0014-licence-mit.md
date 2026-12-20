@@ -9,8 +9,9 @@
 ADR 0001 chose `AGPL-3.0-only`. Since then, every evcore repository is moving
 to one licence: MIT, with a Contributor License Agreement, copyright holder
 Alexis Sánchez. Octane is still Apache-2.0 on the day this ADR is written.
-Every piece must be usable alone, by anyone, in any project. The AGPL works against that: it kept Octane from importing virtual-evse
-packages and forced a second licence on the `.proto` file.
+Every piece must be usable alone, by anyone, in any project. The AGPL works
+against that: it kept Octane from importing virtual-evse packages and forced
+a second licence on the `.proto` file.
 
 Every commit in this repository is by Alexis Sánchez, the only copyright
 holder, so the licence can change without outside consent.
