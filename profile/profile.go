@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 )
 
 // Version is the OCPP version a station speaks.
@@ -34,6 +35,22 @@ const (
 // the stricter one applies to every version.
 const maxStationIDLength = 48
 
+// stationIDChars are the characters of an OCPP identifierString (OCPP
+// 2.0.1 Part 2 and 2.1 Part 2, section 2.1.4) without ":", which OCPP-J
+// section 3.1.1 forbids in the station identity. 1.6 sets no character
+// set, so this one applies to every version.
+const stationIDChars = "abcdefghijklmnopqrstuvwxyz" +
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789*-_=+|@."
+
+// Password length limits. OCPP 2.0.1 and 2.1 A00.FR.205: at least 16
+// characters, at most the maxLimit of BasicAuthPassword, which is at
+// least 40. OCPP 1.6 Security Whitepaper A00.FR.205: AuthorizationKey of
+// at most 40 hexadecimal digits. 40 fits every version.
+const (
+	minPasswordLength = 16
+	maxPasswordLength = 40
+)
+
 // minEVSEs is the smallest number of EVSEs a station has.
 const minEVSEs = 1
 
@@ -44,6 +61,7 @@ const noCurrent = 0.0
 const (
 	fieldStationID = "StationID"
 	fieldCSMSURL   = "CSMSURL"
+	fieldPassword  = "BasicAuthPassword"
 	reasonEmpty    = "empty"
 )
 
@@ -55,7 +73,8 @@ type Profile struct {
 	// OCPPVersion is the OCPP version the station speaks.
 	OCPPVersion Version
 	// StationID is the charging station identity. The station adds it as
-	// the last segment of the connection URL (OCPP-J section 3.1.1).
+	// the last segment of the connection URL (OCPP-J section 3.1.1). It has
+	// 1 to 48 characters from a-z, A-Z, 0-9 and *-_=+|@.
 	StationID string
 	// CSMSURL is the base WebSocket URL of the CSMS, without the station
 	// identity, for example "ws://localhost:8081/". ws for security profiles
@@ -64,7 +83,7 @@ type Profile struct {
 	// SecurityProfile is 0 (none) to 3.
 	SecurityProfile int
 	// BasicAuthPassword is the password for HTTP Basic authentication.
-	// Security profiles 1 and 2 need it.
+	// Security profiles 1 and 2 need it, with 16 to 40 characters.
 	BasicAuthPassword string
 	// EVSEs is the number of EVSEs, one connector each.
 	EVSEs int
@@ -124,8 +143,10 @@ func (p Profile) checkStationID() error {
 	case len(p.StationID) > maxStationIDLength:
 		return invalid(fieldStationID, "longer than %d characters",
 			maxStationIDLength)
-	case strings.ContainsAny(p.StationID, "/:"):
-		return invalid(fieldStationID, "contains / or :")
+	case strings.Trim(p.StationID, stationIDChars) != "":
+		return invalid(fieldStationID,
+			"%q has a character outside a-z, A-Z, 0-9 and *-_=+|@.",
+			p.StationID)
 	default:
 		return nil
 	}
@@ -162,13 +183,20 @@ func (p Profile) checkURL() error {
 	return nil
 }
 
-// checkPassword checks that security profiles 1 and 2 have a password.
+// checkPassword checks that security profiles 1 and 2 have a password of
+// 16 to 40 characters.
 func (p Profile) checkPassword() error {
 	needsPassword := p.SecurityProfile == SecurityProfileBasic ||
 		p.SecurityProfile == SecurityProfileTLS
-	if needsPassword && p.BasicAuthPassword == "" {
-		return invalid("BasicAuthPassword", "security profile %d needs it",
-			p.SecurityProfile)
+	if !needsPassword {
+		return nil
+	}
+
+	length := utf8.RuneCountInString(p.BasicAuthPassword)
+	if length < minPasswordLength || length > maxPasswordLength {
+		return invalid(fieldPassword,
+			"security profile %d needs %d to %d characters, not %d",
+			p.SecurityProfile, minPasswordLength, maxPasswordLength, length)
 	}
 
 	return nil

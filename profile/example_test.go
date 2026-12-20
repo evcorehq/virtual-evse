@@ -21,7 +21,7 @@ func ExampleProfile_Validate() {
 		StationID:         "cp-example",
 		CSMSURL:           "ws://localhost:8081/",
 		SecurityProfile:   profile.SecurityProfileBasic,
-		BasicAuthPassword: "secret",
+		BasicAuthPassword: "0123456789abcdef",
 		EVSEs:             oneEVSE,
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,

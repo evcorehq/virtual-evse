@@ -14,7 +14,7 @@ import (
 
 const (
 	stationID   = "cp001"
-	password    = "secret"
+	password    = "0123456789abcdef"
 	vendor      = "evcore"
 	csmsURL     = "ws://localhost:8081"
 	wantURL     = csmsURL + "/"

@@ -15,6 +15,8 @@ const (
 	wssURL      = "wss://csms/"
 	maxCurrentA = 32
 	tooLongID   = 49
+	longestID   = 48
+	letter      = "a"
 	badProfile  = 4
 	negative    = -1
 	zero        = 0
@@ -27,7 +29,7 @@ func valid() profile.Profile {
 		StationID:         "cp001",
 		CSMSURL:           wsURL,
 		SecurityProfile:   profile.SecurityProfileBasic,
-		BasicAuthPassword: "secret",
+		BasicAuthPassword: "0123456789abcdef",
 		EVSEs:             oneEVSE,
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,
@@ -74,21 +76,62 @@ func TestValidate_securityProfiles(t *testing.T) {
 	}
 }
 
+func TestValidate_limits(t *testing.T) {
+	t.Parallel()
+
+	const longestPassword = 40
+
+	changes := map[string]func(*profile.Profile){
+		"every identity character": func(p *profile.Profile) {
+			p.StationID = "aZ09*-_=+|@."
+		},
+		"longest identity": func(p *profile.Profile) {
+			p.StationID = strings.Repeat(letter, longestID)
+		},
+		"longest password": func(p *profile.Profile) {
+			p.BasicAuthPassword = strings.Repeat(letter, longestPassword)
+		},
+		"no password without basic auth": func(p *profile.Profile) {
+			p.SecurityProfile = profile.SecurityProfileNone
+			p.BasicAuthPassword = ""
+		},
+	}
+	for name, change := range changes {
+		prof := valid()
+		change(&prof)
+
+		err := prof.Validate()
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 type invalidCase struct {
 	field  string
 	change func(*profile.Profile)
 }
 
 func invalidCases() []invalidCase {
-	const stationID, csmsURL = "StationID", "CSMSURL"
+	const (
+		stationID     = "StationID"
+		csmsURL       = "CSMSURL"
+		password      = "BasicAuthPassword"
+		shortPassword = 15
+		longPassword  = 41
+	)
 
 	return []invalidCase{
 		{"OCPPVersion", func(p *profile.Profile) { p.OCPPVersion = "2.0" }},
 		{stationID, func(p *profile.Profile) { p.StationID = "" }},
 		{stationID, func(p *profile.Profile) {
-			p.StationID = strings.Repeat("a", tooLongID)
+			p.StationID = strings.Repeat(letter, tooLongID)
 		}},
 		{stationID, func(p *profile.Profile) { p.StationID = "cp/1" }},
+		{stationID, func(p *profile.Profile) { p.StationID = "cp:1" }},
+		{stationID, func(p *profile.Profile) { p.StationID = "cp 1" }},
+		{stationID, func(p *profile.Profile) { p.StationID = "cp#1" }},
+		{stationID, func(p *profile.Profile) { p.StationID = "estación" }},
 		{"SecurityProfile", func(p *profile.Profile) {
 			p.SecurityProfile = badProfile
 		}},
@@ -101,8 +144,12 @@ func invalidCases() []invalidCase {
 		{csmsURL, func(p *profile.Profile) {
 			p.SecurityProfile = profile.SecurityProfileTLS
 		}},
-		{"BasicAuthPassword", func(p *profile.Profile) {
-			p.BasicAuthPassword = ""
+		{password, func(p *profile.Profile) { p.BasicAuthPassword = "" }},
+		{password, func(p *profile.Profile) {
+			p.BasicAuthPassword = strings.Repeat(letter, shortPassword)
+		}},
+		{password, func(p *profile.Profile) {
+			p.BasicAuthPassword = strings.Repeat(letter, longPassword)
 		}},
 		{"EVSEs", func(p *profile.Profile) { p.EVSEs = zero }},
 		{"ConnectorType", func(p *profile.Profile) { p.ConnectorType = "" }},
