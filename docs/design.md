@@ -89,8 +89,8 @@ Upstream ships SIL configurations in `config/`, for example
    never talk to EVerest or Docker directly.
 7. **Surfaces.** The CLI, the TUI, the web page and the gRPC API
    ([ADR 0013](adr/0013-user-surfaces.md)). Octane uses the gRPC API through
-   its own client, because the AGPL licence keeps Octane from importing our
-   packages ([ADR 0001](adr/0001-licence.md)).
+   a generated client. The MIT licence lets it import our Go client
+   ([ADR 0014](adr/0014-licence-mit.md)).
 
 ## How people use it
 

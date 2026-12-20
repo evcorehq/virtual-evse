@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 #
 # Override for CitrineOS's apps/ocpp-server/everest/docker-compose.yml in the
 # spike. The manager starts through spike/everest-start.sh, which offers

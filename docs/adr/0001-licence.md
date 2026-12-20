@@ -1,6 +1,6 @@
 # ADR 0001: Licence
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0014](0014-licence-mit.md)
 - **Date:** 2026-12-02
 
 ## Context
@@ -28,4 +28,4 @@ Use the GNU Affero General Public License, version 3 only
   virtual-evse over a network API instead, with its own Apache-2.0 client
   ([ADR 0008](0008-octane-integration.md)).
 - Source files carry the header
-  `// SPDX-License-Identifier: AGPL-3.0-only`.
+  `// SPDX-License-Identifier: MIT`.
