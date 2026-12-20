@@ -1,3 +1,5 @@
+//go:build !functional && !integration
+
 // SPDX-License-Identifier: MIT
 
 package profile_test
