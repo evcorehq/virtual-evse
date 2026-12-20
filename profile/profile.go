@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: MIT
+
+package profile
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+)
+
+// Version is the OCPP version a station speaks.
+type Version string
+
+// The OCPP versions virtual-evse supports (ADR 0011).
+const (
+	OCPP16  Version = "1.6"
+	OCPP201 Version = "2.0.1"
+	OCPP21  Version = "2.1"
+)
+
+// Security profiles. Profile 0 means no security: plain ws, no credentials.
+// Profiles 1 to 3 are those of the OCPP 1.6 Security Whitepaper and of
+// OCPP 2.0.1 and 2.1 Part 2, section A00.
+const (
+	SecurityProfileNone  = 0
+	SecurityProfileBasic = 1
+	SecurityProfileTLS   = 2
+	SecurityProfileMTLS  = 3
+)
+
+// maxStationIDLength is the longest station identity. OCPP 2.0.1 and 2.1
+// Part 4, section 3.1.1, limit it to 48 characters; 1.6 has no limit, so
+// the stricter one applies to every version.
+const maxStationIDLength = 48
+
+// minEVSEs is the smallest number of EVSEs a station has.
+const minEVSEs = 1
+
+// noCurrent is zero ampere.
+const noCurrent = 0.0
+
+// Field names and reasons in validation errors.
+const (
+	fieldStationID = "StationID"
+	fieldCSMSURL   = "CSMSURL"
+	reasonEmpty    = "empty"
+)
+
+// ErrInvalidProfile is the error every validation failure wraps.
+var ErrInvalidProfile = errors.New("invalid station profile")
+
+// Profile is one virtual charging station.
+type Profile struct {
+	// OCPPVersion is the OCPP version the station speaks.
+	OCPPVersion Version
+	// StationID is the charging station identity. The station adds it as
+	// the last segment of the connection URL (OCPP-J section 3.1.1).
+	StationID string
+	// CSMSURL is the base WebSocket URL of the CSMS, without the station
+	// identity, for example "ws://localhost:8081/". ws for security profiles
+	// 0 and 1, wss for 2 and 3.
+	CSMSURL string
+	// SecurityProfile is 0 (none) to 3.
+	SecurityProfile int
+	// BasicAuthPassword is the password for HTTP Basic authentication.
+	// Security profiles 1 and 2 need it.
+	BasicAuthPassword string
+	// EVSEs is the number of EVSEs, one connector each.
+	EVSEs int
+	// ConnectorType is the EVerest connector type of every connector, for
+	// example "cType2".
+	ConnectorType string
+	// MaxCurrentA is the maximum current per phase of each EVSE, in ampere.
+	MaxCurrentA float64
+	// Vendor, Model and FirmwareVersion are reported in BootNotification.
+	Vendor          string
+	Model           string
+	FirmwareVersion string
+}
+
+// Validate checks the profile. It returns an error that wraps
+// [ErrInvalidProfile] and names the first wrong field, or nil.
+func (p Profile) Validate() error {
+	checks := []func() error{
+		p.checkVersion,
+		p.checkStationID,
+		p.checkSecurityProfile,
+		p.checkURL,
+		p.checkPassword,
+		p.checkEVSEs,
+		p.checkBootFields,
+	}
+
+	for _, check := range checks {
+		err := check()
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func invalid(field, format string, args ...any) error {
+	return fmt.Errorf("%w: %s: %s",
+		ErrInvalidProfile, field, fmt.Sprintf(format, args...))
+}
+
+func (p Profile) checkVersion() error {
+	switch p.OCPPVersion {
+	case OCPP16, OCPP201, OCPP21:
+		return nil
+	default:
+		return invalid("OCPPVersion", "%q is not 1.6, 2.0.1 or 2.1",
+			p.OCPPVersion)
+	}
+}
+
+func (p Profile) checkStationID() error {
+	switch {
+	case p.StationID == "":
+		return invalid(fieldStationID, reasonEmpty)
+	case len(p.StationID) > maxStationIDLength:
+		return invalid(fieldStationID, "longer than %d characters",
+			maxStationIDLength)
+	case strings.ContainsAny(p.StationID, "/:"):
+		return invalid(fieldStationID, "contains / or :")
+	default:
+		return nil
+	}
+}
+
+func (p Profile) checkSecurityProfile() error {
+	if p.SecurityProfile < SecurityProfileNone ||
+		p.SecurityProfile > SecurityProfileMTLS {
+		return invalid("SecurityProfile", "%d is not 0 to 3",
+			p.SecurityProfile)
+	}
+
+	return nil
+}
+
+// checkURL checks that the CSMS URL is a URL whose scheme fits the security
+// profile: ws for 0 and 1, wss for 2 and 3.
+func (p Profile) checkURL() error {
+	parsed, err := url.Parse(p.CSMSURL)
+	if err != nil || parsed.Host == "" {
+		return invalid(fieldCSMSURL, "%q is not a URL", p.CSMSURL)
+	}
+
+	want := "ws"
+	if p.SecurityProfile >= SecurityProfileTLS {
+		want = "wss"
+	}
+
+	if parsed.Scheme != want {
+		return invalid(fieldCSMSURL, "security profile %d needs %s, not %q",
+			p.SecurityProfile, want, parsed.Scheme)
+	}
+
+	return nil
+}
+
+// checkPassword checks that security profiles 1 and 2 have a password.
+func (p Profile) checkPassword() error {
+	needsPassword := p.SecurityProfile == SecurityProfileBasic ||
+		p.SecurityProfile == SecurityProfileTLS
+	if needsPassword && p.BasicAuthPassword == "" {
+		return invalid("BasicAuthPassword", "security profile %d needs it",
+			p.SecurityProfile)
+	}
+
+	return nil
+}
+
+func (p Profile) checkEVSEs() error {
+	switch {
+	case p.EVSEs < minEVSEs:
+		return invalid("EVSEs", "%d is less than %d", p.EVSEs, minEVSEs)
+	case p.ConnectorType == "":
+		return invalid("ConnectorType", reasonEmpty)
+	case !(p.MaxCurrentA > noCurrent):
+		return invalid("MaxCurrentA", "%g is not above 0", p.MaxCurrentA)
+	default:
+		return nil
+	}
+}
+
+func (p Profile) checkBootFields() error {
+	switch {
+	case p.Vendor == "":
+		return invalid("Vendor", reasonEmpty)
+	case p.Model == "":
+		return invalid("Model", reasonEmpty)
+	default:
+		return nil
+	}
+}

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+package render_test
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/render"
+)
+
+// Render the EVerest files of an OCPP 1.6 station with one AC EVSE.
+func ExampleRender() {
+	const (
+		maxCurrentA = 32
+		oneEVSE     = 1
+	)
+
+	files, err := render.Render(profile.Profile{
+		OCPPVersion:       profile.OCPP16,
+		StationID:         "cp-example",
+		CSMSURL:           "ws://csms.example:8081/",
+		SecurityProfile:   profile.SecurityProfileNone,
+		BasicAuthPassword: "",
+		EVSEs:             oneEVSE,
+		ConnectorType:     "cType2",
+		MaxCurrentA:       maxCurrentA,
+		Vendor:            "example vendor",
+		Model:             "virtual-evse",
+		FirmwareVersion:   "0.1",
+	})
+	if err != nil {
+		fmt.Println(err)
+
+		return
+	}
+
+	_, hasSettings := files[render.OCPP16File]
+	manager := string(files[render.ManagerFile])
+
+	fmt.Println(hasSettings)
+	fmt.Println(strings.Contains(manager, "Mode: Only1.6"))
+	// Output:
+	// true
+	// true
+}

@@ -31,7 +31,7 @@ and 2.1, from our own image, and the steps are written in `docs/spike.md`.
 
 ## Phase 2: Go module skeleton
 
-- `go.mod` (`github.com/evcoredotco/virtual-evse`), Makefile, golangci config,
+- `go.mod` (`github.com/evcorehq/virtual-evse`), Makefile, golangci config,
   markdownlint, CI, Weekly and Security workflows, the same as the sibling
   repositories.
 - Packages: `profile` (station profile), `render` (EVerest config),
@@ -39,6 +39,11 @@ and 2.1, from our own image, and the steps are written in `docs/spike.md`.
 
 Done when: `make test` and `make lint` pass, and `render` produces configs
 that start EVerest for one AC EVSE with 1.6, 2.0.1 and 2.1.
+
+Status (2026-12-20): the module, the tooling and the four packages are in.
+`make test` and `make lint` pass. The rendered files are checked by unit
+tests only. Starting EVerest from them needs the image and the runtime of
+phase 3, so that check moves there.
 
 ## Phase 3: Station API and CLI
 
