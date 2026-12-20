@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-only
+-- SPDX-License-Identifier: MIT
 --
 -- Registers the spike station in CitrineOS before it connects, as an
 -- operator does. Station cp001 (the id in CitrineOS's EVerest start.sh) has

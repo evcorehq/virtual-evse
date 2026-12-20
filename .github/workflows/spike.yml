@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 #
 # Phase 1 spike: EVerest against CitrineOS, one job per OCPP version.
 # See docs/roadmap.md, phase 1.

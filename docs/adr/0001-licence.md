@@ -1,6 +1,6 @@
 # ADR 0001: Licence
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0014](0014-licence-mit.md)
 - **Date:** 2026-12-02
 
 ## Context

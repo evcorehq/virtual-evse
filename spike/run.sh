@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 #
 # Phase 1 spike: run EVerest against CitrineOS for one OCPP version and
 # record what happens. See docs/roadmap.md, phase 1.

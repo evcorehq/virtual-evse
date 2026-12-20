@@ -6,7 +6,7 @@ mark the old one "Superseded by ADR NNNN".
 
 | ADR | Decision |
 | --- | --- |
-| [0001](0001-licence.md) | Licence: AGPL-3.0-only |
+| [0001](0001-licence.md) | Licence: AGPL-3.0-only (superseded by 0014) |
 | [0002](0002-upstream-everest-unchanged.md) | Run upstream EVerest unchanged; contract is config files and MQTT |
 | [0003](0003-go.md) | Go for the station API and tools |
 | [0004](0004-everest-image.md) | One image with EVerest, the broker and `vevse`, built from a release tag |
@@ -19,3 +19,4 @@ mark the old one "Superseded by ADR NNNN".
 | [0011](0011-ocpp-version-order.md) | OCPP 1.6, 2.0.1 and 2.1 from the start |
 | [0012](0012-following-upstream.md) | Follow EVerest releases with a weekly bump pull request |
 | [0013](0013-user-surfaces.md) | One binary: CLI first, TUI, basic web page, gRPC; Docker image and GitHub Action |
+| [0014](0014-licence-mit.md) | Licence: MIT with a CLA |

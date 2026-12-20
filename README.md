@@ -81,6 +81,6 @@ One binary, `vevse`, with several surfaces
 
 ## Licence
 
-[GNU Affero General Public License v3.0 only](LICENSE)
-(`AGPL-3.0-only`). See [ADR 0001](docs/adr/0001-licence.md) for what this
-means for Octane and EVerest.
+[MIT](LICENSE), copyright Alexis Sánchez. By opening a pull request you
+accept the [Contributor License Agreement](CLA.md). See
+[ADR 0014](docs/adr/0014-licence-mit.md).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 #
 # Stop the spike containers (EVerest and CitrineOS) and delete their volumes.
 # Usage: spike/down.sh <citrineos-server-dir>

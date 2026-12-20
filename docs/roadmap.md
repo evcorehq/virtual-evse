@@ -88,9 +88,8 @@ and a GitHub Actions workflow, and the first release is published.
 
 - Octane ADR for the behaviour tier and the station backend switch
   (`Station-Mode: virtual-evse`).
-- Apache-2.0 gRPC client in Octane, generated from the virtual-evse `.proto`
-  file. Octane never imports virtual-evse packages
-  ([ADR 0001](adr/0001-licence.md)).
+- gRPC client in Octane, generated from the virtual-evse `.proto` file or
+  imported from virtual-evse ([ADR 0014](adr/0014-licence-mit.md)).
 - Behaviour keywords (plug in, present a token, unplug, fault) and observation
   keywords (`station "CP01" sends StartTransaction within 30 seconds`).
 - Separate tier in the report ([ADR 0009](adr/0009-behaviour-tier-reporting.md)).

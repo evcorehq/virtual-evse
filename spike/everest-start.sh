@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 #
 # Entry point of the EVerest manager container in the spike. It limits the
 # OCPP 2.x versions that EVerest offers, then runs the CitrineOS start script.
