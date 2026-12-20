@@ -6,9 +6,9 @@
 
 ## Context
 
-ADR 0001 chose `AGPL-3.0-only`. Since then, every evcore repository moved to
-one licence: MIT, with a Contributor License Agreement, copyright holder
-Alexis Sánchez. Every piece must be usable alone, by anyone, in any project.
+ADR 0001 chose `AGPL-3.0-only`. Since then, every evcore repository is moving
+to one licence: MIT, with a Contributor License Agreement, copyright holder
+Alexis Sánchez. Octane is still Apache-2.0 on the day this ADR is written. Every piece must be usable alone, by anyone, in any project.
 The AGPL works against that: it kept Octane from importing virtual-evse
 packages and forced a second licence on the `.proto` file.
 
@@ -33,5 +33,8 @@ holder, so the licence can change without outside consent.
 - EVerest (Apache-2.0) still runs as a separate program in its own
   container and is not linked ([ADR 0002](0002-upstream-everest-unchanged.md)).
   Apache-2.0 code copied into this repository keeps its own licence notice.
+- Code that Octane or another project copies or imports from virtual-evse
+  must keep the MIT copyright and permission notice. It is the only
+  condition MIT sets, and it matters while Octane is Apache-2.0.
 - The CLA lets the copyright holder relicense later without asking every
   contributor.

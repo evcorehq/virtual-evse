@@ -1,0 +1,89 @@
+?   	github.com/evcorehq/virtual-evse	[no test files]
+=== RUN   TestAPITopic
+=== PAUSE TestAPITopic
+=== CONT  TestAPITopic
+--- PASS: TestAPITopic (0.00s)
+=== RUN   ExampleCarTopic
+--- PASS: ExampleCarTopic (0.00s)
+=== RUN   ExampleAPITopic
+--- PASS: ExampleAPITopic (0.00s)
+PASS
+coverage: 1.7% of statements in github.com/evcorehq/virtual-evse, github.com/evcorehq/virtual-evse/mqtt, github.com/evcorehq/virtual-evse/profile, github.com/evcorehq/virtual-evse/render, github.com/evcorehq/virtual-evse/runtime
+ok  	github.com/evcorehq/virtual-evse/mqtt	1.020s	coverage: 1.7% of statements in github.com/evcorehq/virtual-evse, github.com/evcorehq/virtual-evse/mqtt, github.com/evcorehq/virtual-evse/profile, github.com/evcorehq/virtual-evse/render, github.com/evcorehq/virtual-evse/runtime
+=== RUN   TestValidate_valid
+=== PAUSE TestValidate_valid
+=== RUN   TestValidate_securityProfiles
+=== PAUSE TestValidate_securityProfiles
+=== RUN   TestValidate_invalid
+=== PAUSE TestValidate_invalid
+=== CONT  TestValidate_securityProfiles
+--- PASS: TestValidate_securityProfiles (0.00s)
+=== CONT  TestValidate_invalid
+--- PASS: TestValidate_invalid (0.00s)
+=== CONT  TestValidate_valid
+--- PASS: TestValidate_valid (0.00s)
+=== RUN   ExampleProfile_Validate
+--- PASS: ExampleProfile_Validate (0.00s)
+PASS
+coverage: 33.3% of statements in github.com/evcorehq/virtual-evse, github.com/evcorehq/virtual-evse/mqtt, github.com/evcorehq/virtual-evse/profile, github.com/evcorehq/virtual-evse/render, github.com/evcorehq/virtual-evse/runtime
+ok  	github.com/evcorehq/virtual-evse/profile	1.015s	coverage: 33.3% of statements in github.com/evcorehq/virtual-evse, github.com/evcorehq/virtual-evse/mqtt, github.com/evcorehq/virtual-evse/profile, github.com/evcorehq/virtual-evse/render, github.com/evcorehq/virtual-evse/runtime
+=== RUN   TestRender_invalidProfile
+=== PAUSE TestRender_invalidProfile
+=== RUN   TestRender_files
+=== PAUSE TestRender_files
+=== RUN   TestRender_manager16
+=== PAUSE TestRender_manager16
+=== RUN   TestRender_manager21
+=== PAUSE TestRender_manager21
+=== RUN   TestRender_ocpp16
+=== PAUSE TestRender_ocpp16
+=== RUN   TestRender_deviceModel201
+=== PAUSE TestRender_deviceModel201
+=== RUN   TestRender_deviceModel21
+=== PAUSE TestRender_deviceModel21
+=== RUN   TestRender_noPassword
+=== PAUSE TestRender_noPassword
+=== CONT  TestRender_files
+=== CONT  TestRender_manager21
+--- PASS: TestRender_manager21 (0.00s)
+=== CONT  TestRender_noPassword
+--- PASS: TestRender_files (0.00s)
+=== CONT  TestRender_manager16
+--- PASS: TestRender_noPassword (0.00s)
+=== CONT  TestRender_ocpp16
+=== CONT  TestRender_deviceModel201
+=== CONT  TestRender_deviceModel21
+--- PASS: TestRender_ocpp16 (0.00s)
+=== CONT  TestRender_invalidProfile
+--- PASS: TestRender_invalidProfile (0.00s)
+--- PASS: TestRender_deviceModel21 (0.00s)
+--- PASS: TestRender_manager16 (0.00s)
+--- PASS: TestRender_deviceModel201 (0.00s)
+=== RUN   ExampleRender
+--- PASS: ExampleRender (0.00s)
+PASS
+coverage: 61.7% of statements in github.com/evcorehq/virtual-evse, github.com/evcorehq/virtual-evse/mqtt, github.com/evcorehq/virtual-evse/profile, github.com/evcorehq/virtual-evse/render, github.com/evcorehq/virtual-evse/runtime
+ok  	github.com/evcorehq/virtual-evse/render	1.021s	coverage: 61.7% of statements in github.com/evcorehq/virtual-evse, github.com/evcorehq/virtual-evse/mqtt, github.com/evcorehq/virtual-evse/profile, github.com/evcorehq/virtual-evse/render, github.com/evcorehq/virtual-evse/runtime
+=== RUN   TestRunArgs
+=== PAUSE TestRunArgs
+=== RUN   TestRunArgs_invalid
+=== PAUSE TestRunArgs_invalid
+=== RUN   TestDocker_startStop
+=== PAUSE TestDocker_startStop
+=== RUN   TestDocker_errors
+=== PAUSE TestDocker_errors
+=== RUN   TestDocker_defaultRunner
+=== PAUSE TestDocker_defaultRunner
+=== CONT  TestRunArgs_invalid
+--- PASS: TestRunArgs_invalid (0.00s)
+=== CONT  TestDocker_defaultRunner
+=== CONT  TestRunArgs
+=== CONT  TestDocker_errors
+--- PASS: TestRunArgs (0.00s)
+--- PASS: TestDocker_errors (0.00s)
+--- PASS: TestDocker_defaultRunner (0.00s)
+=== CONT  TestDocker_startStop
+--- PASS: TestDocker_startStop (0.00s)
+PASS
+coverage: 20.8% of statements in github.com/evcorehq/virtual-evse, github.com/evcorehq/virtual-evse/mqtt, github.com/evcorehq/virtual-evse/profile, github.com/evcorehq/virtual-evse/render, github.com/evcorehq/virtual-evse/runtime
+ok  	github.com/evcorehq/virtual-evse/runtime	1.019s	coverage: 20.8% of statements in github.com/evcorehq/virtual-evse, github.com/evcorehq/virtual-evse/mqtt, github.com/evcorehq/virtual-evse/profile, github.com/evcorehq/virtual-evse/render, github.com/evcorehq/virtual-evse/runtime
