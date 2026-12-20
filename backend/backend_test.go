@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package runtime_test
+package backend_test
 
 import (
 	"context"
@@ -8,15 +8,15 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/evcorehq/virtual-evse/runtime"
+	"github.com/evcorehq/virtual-evse/backend"
 )
 
 const name = "cp001"
 
 var errFake = errors.New("fake")
 
-func station() runtime.Station {
-	return runtime.Station{
+func station() backend.Station {
+	return backend.Station{
 		Name:      name,
 		Image:     "ghcr.io/evcorehq/virtual-evse:dev",
 		ConfigDir: "/tmp/cp001",
@@ -27,14 +27,14 @@ func station() runtime.Station {
 func TestRunArgs(t *testing.T) {
 	t.Parallel()
 
-	got, err := runtime.RunArgs(station())
+	got, err := backend.RunArgs(station())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	want := []string{
 		"run", "--detach", "--name", name,
-		"--volume", "/tmp/cp001:/etc/vevse:ro",
+		"--mount", "type=bind,source=/tmp/cp001,target=/etc/vevse,readonly",
 		"--env", "A=1", "--env", "B=2",
 		"ghcr.io/evcorehq/virtual-evse:dev",
 	}
@@ -43,19 +43,44 @@ func TestRunArgs(t *testing.T) {
 	}
 }
 
+// A colon needs no quoting in --mount; a comma or a quote makes the field a
+// quoted CSV field.
+func TestRunArgs_mountQuoting(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"/tmp/a:b": "type=bind,source=/tmp/a:b,target=/etc/vevse,readonly",
+		"/tmp/a,b": `type=bind,"source=/tmp/a,b",target=/etc/vevse,readonly`,
+		`/tmp/a"b`: `type=bind,"source=/tmp/a""b",target=/etc/vevse,readonly`,
+	}
+	for dir, want := range cases {
+		s := station()
+		s.ConfigDir = dir
+
+		args, err := backend.RunArgs(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !slices.Contains(args, want) {
+			t.Errorf("dir %q: got %v, want %s", dir, args, want)
+		}
+	}
+}
+
 func TestRunArgs_invalid(t *testing.T) {
 	t.Parallel()
 
-	for _, change := range []func(*runtime.Station){
-		func(s *runtime.Station) { s.Name = "" },
-		func(s *runtime.Station) { s.Image = "" },
-		func(s *runtime.Station) { s.ConfigDir = "" },
+	for _, change := range []func(*backend.Station){
+		func(s *backend.Station) { s.Name = "" },
+		func(s *backend.Station) { s.Image = "" },
+		func(s *backend.Station) { s.ConfigDir = "" },
 	} {
 		s := station()
 		change(&s)
 
-		_, err := runtime.RunArgs(s)
-		if !errors.Is(err, runtime.ErrInvalidStation) {
+		_, err := backend.RunArgs(s)
+		if !errors.Is(err, backend.ErrInvalidStation) {
 			t.Errorf("got %v, want ErrInvalidStation", err)
 		}
 	}
@@ -69,7 +94,7 @@ type call struct {
 func mustRunArgs(t *testing.T) []string {
 	t.Helper()
 
-	args, err := runtime.RunArgs(station())
+	args, err := backend.RunArgs(station())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +102,7 @@ func mustRunArgs(t *testing.T) []string {
 	return args
 }
 
-func recorder(calls *[]call, err error) runtime.Runner {
+func recorder(calls *[]call, err error) backend.Runner {
 	return func(_ context.Context, command string, args ...string) error {
 		*calls = append(*calls, call{name: command, args: args})
 
@@ -90,14 +115,14 @@ func TestDocker_startStop(t *testing.T) {
 
 	var calls []call
 
-	backend := runtime.Docker{Run: recorder(&calls, nil)}
+	docker := backend.Docker{Run: recorder(&calls, nil)}
 
-	err := backend.Start(t.Context(), station())
+	err := docker.Start(t.Context(), station())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = backend.Stop(t.Context(), name)
+	err = docker.Stop(t.Context(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,22 +143,22 @@ func TestDocker_errors(t *testing.T) {
 
 	var calls []call
 
-	backend := runtime.Docker{Run: recorder(&calls, errFake)}
+	docker := backend.Docker{Run: recorder(&calls, errFake)}
 
-	err := backend.Start(t.Context(), station())
+	err := docker.Start(t.Context(), station())
 	if !errors.Is(err, errFake) {
 		t.Errorf("Start: got %v", err)
 	}
 
-	err = backend.Stop(t.Context(), name)
+	err = docker.Stop(t.Context(), name)
 	if !errors.Is(err, errFake) {
 		t.Errorf("Stop: got %v", err)
 	}
 
-	err = backend.Start(t.Context(), runtime.Station{
+	err = docker.Start(t.Context(), backend.Station{
 		Name: "", Image: "", ConfigDir: "", Env: nil,
 	})
-	if !errors.Is(err, runtime.ErrInvalidStation) {
+	if !errors.Is(err, backend.ErrInvalidStation) {
 		t.Errorf("Start with no name: got %v", err)
 	}
 }
@@ -146,7 +171,7 @@ func TestDocker_defaultRunner(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := runtime.Docker{Run: nil}.Stop(ctx, name)
+	err := backend.Docker{Run: nil}.Stop(ctx, name)
 	if err == nil {
 		t.Error("got nil, want an error")
 	}

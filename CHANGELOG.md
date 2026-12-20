@@ -19,4 +19,5 @@ with the section names of Conventional Changelog. The project follows
 - Add the Go module `github.com/evcorehq/virtual-evse` (roadmap phase 2)
   with the packages `profile` (station profile and validation), `render`
   (EVerest manager YAML, OCPP 1.6 JSON, OCPP 2.0.1 and 2.1 device model
-  variables), `runtime` (docker backend) and `mqtt` (EVerest topic names).
+  variables), `backend` (runtime interface, docker backend) and `mqtt`
+  (EVerest topic names).

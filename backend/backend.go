@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 
-package runtime //nolint:revive // the roadmap names the package runtime
+package backend
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"maps"
 	"os/exec"
 	"slices"
+	"strings"
 )
 
 // ErrInvalidStation is the error that [Docker.Start] wraps when the station
@@ -30,8 +33,9 @@ type Station struct {
 	Env map[string]string
 }
 
-// Backend starts and stops stations.
-type Backend interface {
+// Runtime starts and stops stations. ADR 0005 names it the runtime
+// interface; [Docker] is one of its backends.
+type Runtime interface {
 	// Start starts the station and returns once it runs.
 	Start(ctx context.Context, station Station) error
 	// Stop stops the named station and removes what Start created.
@@ -48,7 +52,7 @@ type Docker struct {
 	Run Runner
 }
 
-var _ Backend = Docker{Run: nil}
+var _ Runtime = Docker{Run: nil}
 
 // ConfigMount is where the container sees Station.ConfigDir.
 const ConfigMount = "/etc/vevse"
@@ -89,12 +93,37 @@ func (d Docker) runner() Runner {
 func execRun(ctx context.Context, name string, args ...string) error {
 	// The command is always "docker"; its arguments come from RunArgs.
 	//nolint:gosec // see above
-	err := exec.CommandContext(ctx, name, args...).Run()
-	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+	_, err := exec.CommandContext(ctx, name, args...).Output()
+	if err == nil {
+		return nil
 	}
 
-	return nil
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		stderr := string(bytes.TrimSpace(exitErr.Stderr))
+		if stderr != "" {
+			return fmt.Errorf("%s: %w: %s", name, err, stderr)
+		}
+	}
+
+	return fmt.Errorf("%s: %w", name, err)
+}
+
+// mountSpec returns the read-only bind mount of dir at [ConfigMount]. The
+// --mount value is one CSV record, so a dir that holds a comma or a quote
+// is quoted; a colon needs nothing, unlike in --volume.
+func mountSpec(dir string) string {
+	var record strings.Builder
+
+	writer := csv.NewWriter(&record)
+	_ = writer.Write([]string{ // a strings.Builder never fails a write
+		"type=bind",
+		"source=" + dir,
+		"target=" + ConfigMount,
+		"readonly",
+	})
+	writer.Flush()
+
+	return strings.TrimSuffix(record.String(), "\n")
 }
 
 // RunArgs returns the "docker run" arguments for the station, without the
@@ -113,7 +142,7 @@ func RunArgs(station Station) ([]string, error) {
 	args := []string{
 		"run", "--detach",
 		"--name", station.Name,
-		"--volume", station.ConfigDir + ":" + ConfigMount + ":ro",
+		"--mount", mountSpec(station.ConfigDir),
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(station.Env)) {

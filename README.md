@@ -6,7 +6,7 @@ simulated hardware, so the OCPP traffic comes from production charger code, not
 from a script.
 
 Status: roadmap phase 2, the Go module skeleton. The packages `profile`,
-`render`, `runtime` and `mqtt` exist; the station API and the `vevse` binary
+`render`, `backend` and `mqtt` exist; the station API and the `vevse` binary
 come in phase 3. The phase 1 spike in [spike/](spike/README.md) runs EVerest
 against CitrineOS.
 
@@ -69,7 +69,7 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | --- | --- |
 | [`profile`](profile) | One station: OCPP version, identity, CSMS URL, security profile, EVSEs |
 | [`render`](render) | The files EVerest reads for a profile |
-| [`runtime`](runtime) | Start and stop a station (docker backend) |
+| [`backend`](backend) | Start and stop a station (docker backend) |
 | [`mqtt`](mqtt) | The EVerest MQTT topic names |
 
 ```go
@@ -115,3 +115,6 @@ lists the `make` targets.
 [MIT](LICENSE), copyright Alexis Sánchez. By opening a pull request you
 accept the [Contributor License Agreement](CLA.md). See
 [ADR 0014](docs/adr/0014-licence-mit.md).
+
+`render/templates/manager.yaml.tmpl` is derived from everest-core and keeps
+its Apache-2.0 notice.

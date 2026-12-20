@@ -17,5 +17,5 @@
 // templates rely on is listed in docs/upstream.md.
 //
 // render only writes bytes. Writing them to disk and starting EVerest
-// belong to the runtime package.
+// belong to the backend package.
 package render

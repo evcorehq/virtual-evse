@@ -35,7 +35,7 @@ and 2.1, from our own image, and the steps are written in `docs/spike.md`.
   markdownlint, CI, Weekly and Security workflows, the same as the sibling
   repositories.
 - Packages: `profile` (station profile), `render` (EVerest config),
-  `runtime` (Docker), `mqtt`.
+  `backend` (runtime interface, Docker), `mqtt`.
 
 Done when: `make test` and `make lint` pass, and `render` produces configs
 that start EVerest for one AC EVSE with 1.6, 2.0.1 and 2.1.

@@ -27,7 +27,7 @@ Read first:
 | --- | --- |
 | `profile` | The station profile and its validation |
 | `render` | The EVerest files for a profile: manager YAML, and the 1.6 JSON or the 2.x device model variables |
-| `runtime` | Start and stop a station; the docker backend |
+| `backend` | Start and stop a station; the runtime interface and the docker backend |
 | `mqtt` | The EVerest MQTT topic names |
 
 The station API (`station`), the car commands (`carsim`), `vevse serve` and
@@ -77,8 +77,10 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
   only through its configuration files and MQTT. Prefer the versioned EVerest
   API (`everest_api/1/...`) over other topics
   ([ADR 0002](docs/adr/0002-upstream-everest-unchanged.md)).
-- **Keep upstream knowledge in one place.** Car command strings live in the
-  `carsim` package; config templates live in `render`. When you rely on a new
+- **Keep upstream knowledge in one place.** EVerest topic names, including
+  the last segment of a car command topic, live in `mqtt`; what each car
+  command sends and in which order lives in the `carsim` package; config
+  templates live in `render`. When you rely on a new
   EVerest fact, add a row to docs/upstream.md.
 - **Physical terms in the station API.** The API describes what happens to
   the station (plug in, present a token). It never sends OCPP messages.

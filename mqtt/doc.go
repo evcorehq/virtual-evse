@@ -13,5 +13,6 @@
 //     builds these.
 //
 // The MQTT client comes in roadmap phase 3, with a decision on the client
-// library. The car command strings belong to the carsim package.
+// library. This package names the car command topics only; what each
+// command sends belongs to the carsim package.
 package mqtt
