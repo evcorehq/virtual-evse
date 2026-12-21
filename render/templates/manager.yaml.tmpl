@@ -119,6 +119,7 @@ active_modules:
       CoreDatabasePath: "{{.Dir}}/ocpp201"
       DeviceModelDatabasePath: "{{.Dir}}/device_model_storage.db"
       EverestDeviceModelDatabasePath: "{{.Dir}}/everest_device_model_storage.db"
+      MessageLogPath: "{{.Dir}}/ocpp-logs"
     connections:
       evse_manager:
 {{- range .EVSEList}}

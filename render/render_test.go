@@ -7,6 +7,7 @@ package render_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -126,6 +127,7 @@ func TestRender_manager16(t *testing.T) {
 		`DatabasePath: "/var/lib/vevse/cp001/ocpp16"`,
 		`DeviceModelDatabasePath: "/var/lib/vevse/cp001/device_model_`+
 			`storage.db"`,
+		`MessageLogPath: "/var/lib/vevse/cp001/`+render.OCPPLogDir+`"`,
 		"evse_manager_1:",
 		"evse_manager_2:",
 		"token_api:",
@@ -151,6 +153,7 @@ func TestRender_manager21(t *testing.T) {
 	assertContains(t, manager,
 		"Mode: Only2",
 		`CoreDatabasePath: "/var/lib/vevse/cp001/ocpp201"`,
+		`MessageLogPath: "/var/lib/vevse/cp001/`+render.OCPPLogDir+`"`,
 		"token_api:",
 		"evse_api_1:",
 	)
@@ -173,6 +176,18 @@ func decode(t *testing.T, data []byte) map[string]map[string]any {
 	}
 
 	return out
+}
+
+func TestRender_ocpp16LogsMessages(t *testing.T) {
+	t.Parallel()
+
+	files := mustRender(t, station(profile.OCPP16, oneEVSE))
+	config := decode(t, files[render.OCPP16File])
+
+	got := fmt.Sprint(config[internal]["LogMessagesFormat"])
+	if got != "[log]" {
+		t.Errorf("Internal.LogMessagesFormat = %s, want [log]", got)
+	}
 }
 
 func TestRender_ocpp16(t *testing.T) {
