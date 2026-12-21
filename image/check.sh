@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+#
+# Checks a built virtual-evse image: the EVerest manager runs, every module
+# that the rendered manager YAML uses is installed, and the broker runs.
+#
+# Usage: image/check.sh <image>
+
+set -euo pipefail
+
+IMAGE="${1:?image}"
+
+# The modules of render/templates/manager.yaml.tmpl, plus the API modules
+# that the station API uses.
+MODULES=(
+	OCPPmulti EvseManager Auth YetiSimulator EvManager SlacSimulator
+	EnergyNode EnergyManager EvseSecurity PersistentStore System EvAPI
+	ocpp_consumer_API auth_token_provider_API evse_manager_consumer_API
+	generic_error_raiser_API
+)
+
+docker run --rm "$IMAGE" manager --help >/dev/null
+echo "ok: manager runs"
+
+for module in "${MODULES[@]}"; do
+	docker run --rm "$IMAGE" test -x "/opt/everest/libexec/everest/modules/$module/$module"
+	echo "ok: module $module"
+done
+
+docker run --rm "$IMAGE" sh -c 'mosquitto -h | head -1' | grep -q mosquitto
+echo "ok: mosquitto runs"

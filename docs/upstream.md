@@ -11,9 +11,10 @@ that bumps the EVerest version checks each row again
 
 | Item | Value |
 | --- | --- |
-| everest-core release | `2026.10.0` (to be pinned in `EVEREST_VERSION` in phase 1) |
+| everest-core release | `2026.10.0`, pinned in `EVEREST_VERSION` in `image/Dockerfile` |
+| everest-ci build kit | `v1.6.0` (`ref_everest_ci` of everest-core `2026.10.0`), pinned in `EVEREST_CI_VERSION` |
 | Release tag format | `YYYY.MM.patch`, for example `2026.02.2` |
-| Recent releases | `2025.9.0`, `2025.10.0`, `2025.12.0`, `2025.12.1`, `2026.02.0`, `2026.02.1`, `2026.02.2`, `2026.10.0` |
+| Recent releases | `2026.10.1` (not yet adopted), `2025.9.0`, `2025.10.0`, `2025.12.0`, `2025.12.1`, `2026.02.0`, `2026.02.1`, `2026.02.2`, `2026.10.0` |
 | Repository | <https://github.com/EVerest/everest-core> (libocpp and the framework now live in `lib/everest/`) |
 
 ## Facts we rely on
@@ -30,6 +31,14 @@ that bumps the EVerest version checks each row again
 | Car topics: `everest_external/nodered/{connector_id}/carsim/cmd/enable`, `.../execute_charging_session`, `.../modify_charging_session` | `EvManager/main/car_simulatorImpl.cpp` | `2026.10.0` |
 | Versioned API topics start with `everest_api/1/{api_type}/{module_id}/` and use `e2m` / `m2e` | `docs/source/reference/EVerest_API/*.yaml` | `main` |
 | API modules used: `auth_token_provider_API`, `generic_error_raiser_API`, `evse_manager_consumer_API`, `ocpp_consumer_API`; later `evse_board_support_API`, `ev_board_support_API`, `powermeter_API` | `modules/API/EVerestAPI` | `2026.10.0` |
+
+## Facts the image relies on
+
+| Fact | Where | Checked at |
+| --- | --- | --- |
+| The build kit image is `ghcr.io/everest/everest-ci/build-kit-base`; everest-core removes its old `edm_tool` and adds `libsystemd-dev` on top | `.ci/build-kit/docker/Dockerfile` | `2026.10.0` |
+| `EVEREST_INCLUDE_MODULES` (a CMake list) builds only the named modules | `cmake/everest-generate.cmake` | `2026.10.0` |
+| everest-ci publishes `ghcr.io/everest/everest-ci/run-env-base`, the runtime base our image starts from | everest-ci `v1.6.0` | `v1.6.0` |
 
 ## Facts the config renderer relies on
 
