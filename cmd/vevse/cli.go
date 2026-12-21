@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/evcorehq/virtual-evse/server"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+	"github.com/spf13/cobra"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+)
+
+// Exit codes.
+const (
+	exitOK          = 0
+	exitRefused     = 1
+	exitUsage       = 2
+	exitUnreachable = 3
+)
+
+// Output formats.
+const (
+	outputText = "text"
+	outputJSON = "json"
+)
+
+const (
+	defaultServer = "127.0.0.1:50051"
+	serverEnv     = "VEVSE_SERVER"
+)
+
+// errUsage marks a wrong command line.
+var errUsage = errors.New("usage")
+
+// errVersion means the server speaks another API version.
+var errVersion = errors.New("server speaks another API version")
+
+// options are the global flags.
+type options struct {
+	server string
+	output string
+	out    io.Writer
+}
+
+// run runs the command line and returns the exit code.
+func run(args []string, stdout, stderr io.Writer) int {
+	opts := &options{server: "", output: outputText, out: stdout}
+	root := newRoot(opts)
+	root.SetArgs(args)
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt,
+		syscall.SIGTERM)
+	defer stop()
+
+	err := root.ExecuteContext(ctx)
+	if err == nil {
+		return exitOK
+	}
+
+	_, _ = fmt.Fprintln(stderr, "vevse:", err) // stderr is all we have
+
+	return exitCode(err)
+}
+
+func exitCode(err error) int {
+	switch {
+	case errors.Is(err, errVersion):
+		return exitUnreachable
+	case errors.Is(err, errUsage):
+		return exitUsage
+	}
+
+	grpcStatus, ok := status.FromError(err)
+	if !ok {
+		return exitUsage // cobra's own errors: unknown command or flag
+	}
+
+	if grpcStatus.Code() == codes.Unavailable {
+		return exitUnreachable
+	}
+
+	return exitRefused
+}
+
+func newRoot(opts *options) *cobra.Command {
+	root := &cobra.Command{
+		Use:           "vevse",
+		Short:         "Virtual EVSE: charging stations driven by EVerest",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+
+	root.PersistentFlags().StringVar(&opts.server, "server", "",
+		"address of vevse serve (default $"+serverEnv+" or "+
+			defaultServer+")")
+	root.PersistentFlags().StringVar(&opts.output, "output", outputText,
+		"output format: text or json")
+
+	root.AddCommand(newServe(), newVersion(opts), newStationCmd(opts),
+		newEVSECmd(opts), newTokenCmd(opts), newEventsCmd(opts))
+
+	return root
+}
+
+// address returns the server address from the flag, the environment or
+// the default.
+func (o *options) address() string {
+	if o.server != "" {
+		return o.server
+	}
+
+	if env := os.Getenv(serverEnv); env != "" {
+		return env
+	}
+
+	return defaultServer
+}
+
+// client connects to the server and checks its API version. The caller
+// calls the returned close function.
+//
+//nolint:ireturn // the generated client is an interface
+func (o *options) client(
+	ctx context.Context,
+) (vevseapi.StationServiceClient, func(), error) {
+	if o.output != outputText && o.output != outputJSON {
+		return nil, nil, fmt.Errorf("%w: --output %q is not text or json",
+			errUsage, o.output)
+	}
+
+	conn, err := grpc.NewClient(o.address(),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", errUsage, err)
+	}
+
+	closeConn := func() { _ = conn.Close() } // nothing to do on failure
+	client := vevseapi.NewStationServiceClient(conn)
+
+	version, err := client.GetVersion(ctx, &vevseapi.GetVersionRequest{})
+	if err != nil {
+		closeConn()
+
+		return nil, nil, err //nolint:wrapcheck // keeps the gRPC status
+	}
+
+	if version.GetApiVersion() != server.APIVersion {
+		closeConn()
+
+		return nil, nil, fmt.Errorf("%w: %s, this client %s", errVersion,
+			version.GetApiVersion(), server.APIVersion)
+	}
+
+	return client, closeConn, nil
+}
+
+// print writes a result: text as is, or a JSON object.
+func (o *options) print(text string, value any) error {
+	if o.output == outputJSON {
+		data, err := json.Marshal(value)
+		if err != nil {
+			return fmt.Errorf("encode output: %w", err)
+		}
+
+		text = string(data)
+	}
+
+	_, err := fmt.Fprintln(o.out, text)
+	if err != nil {
+		return fmt.Errorf("write output: %w", err)
+	}
+
+	return nil
+}
+
+// done reports a successful action.
+func (o *options) done(action, stationID string) error {
+	return o.print(action+" "+stationID, map[string]string{
+		"result": "ok", "action": action, "station": stationID,
+	})
+}
+
+func newVersion(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the API version of the client and of the server",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, closeConn, err := opts.client(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer closeConn()
+
+			return opts.print("api "+server.APIVersion,
+				map[string]string{"api_version": server.APIVersion})
+		},
+	}
+}

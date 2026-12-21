@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: MIT
+
+package server
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"github.com/evcorehq/virtual-evse/backend"
+	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/station"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// APIVersion is the version of the gRPC API, the package name of the
+// .proto file.
+const APIVersion = "v1"
+
+// ErrNoNewStation is the error [New] wraps when [Config] has no
+// NewStation.
+var ErrNoNewStation = errors.New("server: no NewStation")
+
+// NewStationFunc builds a stopped station for a profile and the demand of
+// a newly plugged-in car. It returns the error of station.New.
+type NewStationFunc func(
+	prof profile.Profile,
+	demand carsim.Demand,
+) (*station.Station, error)
+
+// Config is what a server needs.
+type Config struct {
+	// NewStation builds each station the server starts.
+	NewStation NewStationFunc
+}
+
+// Server implements vevseapi.StationServiceServer. Its methods are safe
+// for concurrent use.
+type Server struct {
+	vevseapi.UnimplementedStationServiceServer
+
+	newStation NewStationFunc
+
+	mu       sync.Mutex
+	stations map[string]*entry
+}
+
+// entry is one station; ready is false while it starts.
+type entry struct {
+	station *station.Station
+	ready   bool
+}
+
+var _ vevseapi.StationServiceServer = (*Server)(nil)
+
+// New returns a server that runs no station yet.
+func New(cfg Config) (*Server, error) {
+	if cfg.NewStation == nil {
+		return nil, ErrNoNewStation
+	}
+
+	return &Server{
+		UnimplementedStationServiceServer: vevseapi.
+			UnimplementedStationServiceServer{},
+		newStation: cfg.NewStation,
+		mu:         sync.Mutex{},
+		stations:   map[string]*entry{},
+	}, nil
+}
+
+// GetVersion returns [APIVersion].
+func (*Server) GetVersion(
+	context.Context,
+	*vevseapi.GetVersionRequest,
+) (*vevseapi.GetVersionResponse, error) {
+	return &vevseapi.GetVersionResponse{ApiVersion: APIVersion}, nil
+}
+
+// StartStation builds the station and starts it. The call returns once
+// every EVSE is up, or when its deadline ends.
+func (s *Server) StartStation(
+	ctx context.Context,
+	req *vevseapi.StartStationRequest,
+) (*vevseapi.StartStationResponse, error) {
+	prof := profileOf(req.GetProfile())
+
+	vevse, err := s.newStation(prof, demandOf(req.GetDemand()))
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	err = s.reserve(prof.StationID, vevse)
+	if err != nil {
+		return nil, err
+	}
+
+	err = vevse.Start(ctx)
+	if err != nil {
+		s.release(prof.StationID)
+
+		return nil, statusOf(err)
+	}
+
+	s.mu.Lock()
+	s.stations[prof.StationID].ready = true
+	s.mu.Unlock()
+
+	return &vevseapi.StartStationResponse{}, nil
+}
+
+// StopStation stops the station and forgets it.
+func (s *Server) StopStation(
+	ctx context.Context,
+	req *vevseapi.StopStationRequest,
+) (*vevseapi.StopStationResponse, error) {
+	vevse, err := s.lookup(req.GetStationId())
+	if err != nil {
+		return nil, err
+	}
+
+	err = vevse.Stop(ctx)
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	s.release(req.GetStationId())
+
+	return &vevseapi.StopStationResponse{}, nil
+}
+
+// PlugIn connects a car to the EVSE.
+func (s *Server) PlugIn(
+	_ context.Context,
+	req *vevseapi.PlugInRequest,
+) (*vevseapi.PlugInResponse, error) {
+	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+		return vevse.PlugIn(int(req.GetEvse()))
+	})
+
+	return &vevseapi.PlugInResponse{}, err
+}
+
+// Unplug disconnects the car from the EVSE.
+func (s *Server) Unplug(
+	_ context.Context,
+	req *vevseapi.UnplugRequest,
+) (*vevseapi.UnplugResponse, error) {
+	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+		return vevse.Unplug(int(req.GetEvse()))
+	})
+
+	return &vevseapi.UnplugResponse{}, err
+}
+
+// SetDemand changes the power the car at the EVSE draws.
+func (s *Server) SetDemand(
+	_ context.Context,
+	req *vevseapi.SetDemandRequest,
+) (*vevseapi.SetDemandResponse, error) {
+	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+		return vevse.SetDemand(int(req.GetEvse()), demandOf(req.GetDemand()))
+	})
+
+	return &vevseapi.SetDemandResponse{}, err
+}
+
+// Pause makes the car at the EVSE stop drawing power.
+func (s *Server) Pause(
+	_ context.Context,
+	req *vevseapi.PauseRequest,
+) (*vevseapi.PauseResponse, error) {
+	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+		return vevse.Pause(int(req.GetEvse()))
+	})
+
+	return &vevseapi.PauseResponse{}, err
+}
+
+// Resume makes a paused car draw its demand again.
+func (s *Server) Resume(
+	_ context.Context,
+	req *vevseapi.ResumeRequest,
+) (*vevseapi.ResumeResponse, error) {
+	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+		return vevse.Resume(int(req.GetEvse()))
+	})
+
+	return &vevseapi.ResumeResponse{}, err
+}
+
+// PresentToken shows a token at the EVSE.
+func (s *Server) PresentToken(
+	_ context.Context,
+	req *vevseapi.PresentTokenRequest,
+) (*vevseapi.PresentTokenResponse, error) {
+	token := station.Token{
+		Value: req.GetToken().GetValue(),
+		Type:  req.GetToken().GetType(),
+	}
+
+	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+		return vevse.PresentToken(int(req.GetEvse()), token)
+	})
+
+	return &vevseapi.PresentTokenResponse{}, err
+}
+
+// WatchEvents streams the station's session events until the client
+// cancels or the station stops.
+func (s *Server) WatchEvents(
+	req *vevseapi.WatchEventsRequest,
+	stream vevseapi.StationService_WatchEventsServer,
+) error {
+	vevse, err := s.lookup(req.GetStationId())
+	if err != nil {
+		return err
+	}
+
+	events, err := vevse.Events(stream.Context())
+	if err != nil {
+		return statusOf(err)
+	}
+
+	for event := range events {
+		err = stream.Send(eventOf(event))
+		if err != nil {
+			return err //nolint:wrapcheck // a gRPC status already
+		}
+	}
+
+	return nil
+}
+
+// StopAll stops every running station and forgets it. It returns the
+// first error, after it has tried every station.
+func (s *Server) StopAll(ctx context.Context) error {
+	s.mu.Lock()
+	running := s.stations
+	s.stations = map[string]*entry{}
+	s.mu.Unlock()
+
+	var first error
+
+	for _, found := range running {
+		err := found.station.Stop(ctx)
+		if err != nil && first == nil &&
+			!errors.Is(err, station.ErrNotRunning) {
+			first = statusOf(err)
+		}
+	}
+
+	return first
+}
+
+// reserve records a starting station, unless one of that identity runs.
+func (s *Server) reserve(stationID string, vevse *station.Station) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.stations[stationID]; ok {
+		return status.Errorf(codes.AlreadyExists, "station %s runs",
+			stationID)
+	}
+
+	s.stations[stationID] = &entry{station: vevse, ready: false}
+
+	return nil
+}
+
+func (s *Server) release(stationID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.stations, stationID)
+}
+
+// lookup returns a started station.
+func (s *Server) lookup(stationID string) (*station.Station, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	found, ok := s.stations[stationID]
+	switch {
+	case !ok:
+		return nil, status.Errorf(codes.NotFound, "no station %s", stationID)
+	case !found.ready:
+		return nil, status.Errorf(codes.FailedPrecondition,
+			"station %s is starting", stationID)
+	default:
+		return found.station, nil
+	}
+}
+
+// call runs one station method and maps its error.
+func (s *Server) call(
+	stationID string,
+	method func(*station.Station) error,
+) error {
+	vevse, err := s.lookup(stationID)
+	if err != nil {
+		return err
+	}
+
+	return statusOf(method(vevse))
+}
+
+// statusOf maps a station error to a gRPC status, or returns nil.
+func statusOf(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	code := codes.Internal
+
+	switch {
+	case errors.Is(err, station.ErrInvalidConfig),
+		errors.Is(err, station.ErrNoEVSE),
+		errors.Is(err, station.ErrInvalidToken),
+		errors.Is(err, carsim.ErrInvalidDemand),
+		errors.Is(err, profile.ErrInvalidProfile):
+		code = codes.InvalidArgument
+	case errors.Is(err, station.ErrRunning),
+		errors.Is(err, backend.ErrStationExists):
+		code = codes.AlreadyExists
+	case errors.Is(err, station.ErrNotRunning):
+		code = codes.FailedPrecondition
+	case errors.Is(err, station.ErrNotReady):
+		code = codes.DeadlineExceeded
+	default:
+	}
+
+	return status.Error(code, err.Error()) //nolint:wrapcheck // the status
+}
+
+func profileOf(prof *vevseapi.Profile) profile.Profile {
+	return profile.Profile{
+		OCPPVersion:       profile.Version(prof.GetOcppVersion()),
+		StationID:         prof.GetStationId(),
+		CSMSURL:           prof.GetCsmsUrl(),
+		SecurityProfile:   int(prof.GetSecurityProfile()),
+		BasicAuthPassword: prof.GetBasicAuthPassword(),
+		EVSEs:             int(prof.GetEvses()),
+		ConnectorType:     prof.GetConnectorType(),
+		MaxCurrentA:       prof.GetMaxCurrentA(),
+		Vendor:            prof.GetVendor(),
+		Model:             prof.GetModel(),
+		FirmwareVersion:   prof.GetFirmwareVersion(),
+	}
+}
+
+func demandOf(demand *vevseapi.Demand) carsim.Demand {
+	return carsim.Demand{
+		CurrentA: demand.GetCurrentA(),
+		Phases:   int(demand.GetPhases()),
+	}
+}
+
+func eventOf(event station.Event) *vevseapi.WatchEventsResponse {
+	var stamp *timestamppb.Timestamp
+	if !event.Time.IsZero() {
+		stamp = timestamppb.New(event.Time)
+	}
+
+	return &vevseapi.WatchEventsResponse{
+		Evse:      int32(event.EVSE), //nolint:gosec // EVSEs are few
+		Name:      string(event.Name),
+		SessionId: event.SessionID,
+		Time:      stamp,
+	}
+}

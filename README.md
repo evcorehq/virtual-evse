@@ -6,9 +6,10 @@ simulated hardware, so the OCPP traffic comes from production charger code, not
 from a script.
 
 Status: roadmap phase 3. The packages `profile`, `render`, `backend`,
-`mqtt`, `carsim` and the station API `station` exist; the `vevse` binary
-with its gRPC API comes next. The phase 1 spike in
-[spike/](spike/README.md) runs EVerest against CitrineOS.
+`mqtt`, `carsim` and the station API `station` exist, and the `vevse`
+command serves that API over gRPC. The image does not hold `vevse` yet.
+The phase 1 spike in [spike/](spike/README.md) runs EVerest against
+CitrineOS.
 
 ## Why
 
@@ -73,6 +74,9 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | [`mqtt`](mqtt) | The EVerest MQTT topic names, and a small MQTT 3.1.1 client (QoS 0) on the standard library |
 | [`carsim`](carsim) | The commands of the simulated car: plug in, demand, pause, unplug |
 | [`station`](station) | One station in physical terms: start, plug in, present a token, session events |
+| [`server`](server) | The station API over gRPC, on top of `station` |
+| [`vevseapi`](vevseapi) | Go code generated from [`proto/vevse/v1/station.proto`](proto/vevse/v1/station.proto), the gRPC contract |
+| [`cmd/vevse`](cmd/vevse) | The `vevse` command: `serve` and its clients |
 
 ```go
 files, err := render.Render(profile.Profile{
@@ -113,8 +117,30 @@ err = vevse.Unplug(1) // StopTransaction goes out
 err = vevse.Stop(ctx)
 ```
 
-The module uses only the standard library today. [AGENTS.md](AGENTS.md)
-lists the `make` targets.
+The same session with the `vevse` command, on a host with EVerest
+installed (the server and the client can also run in different places):
+
+```sh
+vevse serve --data-dir /var/lib/vevse &
+vevse station start --profile cp001.json   # fields of vevse.v1.Profile
+vevse events --station cp001 &
+vevse evse plug-in --station cp001 --evse 1
+vevse token present --station cp001 --evse 1 --id AABBCCDD
+vevse evse unplug --station cp001 --evse 1
+vevse station stop --station cp001
+```
+
+[AGENTS.md](AGENTS.md) lists the `make` targets.
+
+## Dependencies
+
+Every package uses only the standard library, except these:
+
+| Module | Used by | Reason |
+| --- | --- | --- |
+| `google.golang.org/grpc` | `vevseapi`, `server`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
+| `google.golang.org/protobuf` | `vevseapi`, `server`, `cmd/vevse` | The runtime of the generated code |
+| `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 
 ## Documents
 

@@ -1,0 +1,16 @@
+# Code generation for the protos under proto/. The generated Go code is
+# committed, next to the package doc.go, at the Go import path that the
+# go_package option of each proto names. CI checks that it is up to date.
+#
+# The plugins run locally, at the versions that the Makefile pins, so
+# generation needs no network service.
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: .
+    opt:
+      - module=github.com/evcorehq/virtual-evse
+  - local: protoc-gen-go-grpc
+    out: .
+    opt:
+      - module=github.com/evcorehq/virtual-evse

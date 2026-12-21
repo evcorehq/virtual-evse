@@ -36,6 +36,10 @@ linters:
     exhaustruct_v5:
       # No value type here has a zero value that is a test input.
       allow-empty-patterns: []
+      # cobra.Command has some thirty optional fields; a command sets the
+      # few it needs, as cobra's own documentation does.
+      ignore-patterns:
+        - '^github\.com/spf13/cobra\.Command$'
     wsl_v5:
       allow-first-in-block: true
       allow-whole-block: false
@@ -82,8 +86,11 @@ linters:
           allow:
             - $gostd
             - github.com/evcorehq/virtual-evse
-            # Standard library only, for now. The MQTT client, gRPC and the
-            # CLI libraries come with roadmap phase 3, each with its reason.
+            # The gRPC API and the runtime of its generated code (ADR 0008).
+            - google.golang.org/grpc
+            - google.golang.org/protobuf
+            # The CLI, as in Octane (ADR 0013).
+            - github.com/spf13/cobra
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

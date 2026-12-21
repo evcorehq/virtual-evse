@@ -1,0 +1,352 @@
+//go:build !unit && !integration
+
+// SPDX-License-Identifier: MIT
+
+package server_test
+
+import (
+	"context"
+	"errors"
+	"net"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/internal/testutil"
+	"github.com/evcorehq/virtual-evse/server"
+	"github.com/evcorehq/virtual-evse/station"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
+)
+
+// The server tests run the gRPC server in memory (bufconn) on stations
+// whose EVerest is replaced by the fakes of internal/testutil
+// (docs/testing.md section 1).
+
+const (
+	stationID   = "cp001"
+	twoEVSEs    = 2
+	evse1       = 1
+	noSuchEVSE  = 3
+	bufferSize  = 1 << 20
+	waitLimit   = 5 * time.Second
+	maxCurrentA = 32
+	carCurrentA = 16
+	threePhases = 3
+	cardUID     = "AABBCCDD"
+	sessionID   = "session-1"
+	none        = 0
+	one         = 1
+	pushEvery   = 10 * time.Millisecond
+)
+
+func testProfile() *vevseapi.Profile {
+	return &vevseapi.Profile{
+		OcppVersion:       "1.6",
+		StationId:         stationID,
+		CsmsUrl:           "ws://localhost:8180/",
+		SecurityProfile:   none,
+		BasicAuthPassword: "",
+		Evses:             twoEVSEs,
+		ConnectorType:     "cType2",
+		MaxCurrentA:       maxCurrentA,
+		Vendor:            "evcore",
+		Model:             "virtual-evse",
+		FirmwareVersion:   "0.1",
+	}
+}
+
+func testDemand() *vevseapi.Demand {
+	return &vevseapi.Demand{CurrentA: carCurrentA, Phases: threePhases}
+}
+
+// connect serves a new server in memory and returns a client of it.
+//
+//nolint:ireturn // the generated client is an interface
+func connect(
+	t *testing.T,
+) (vevseapi.StationServiceClient, *testutil.Stations, *server.Server) {
+	t.Helper()
+
+	stations := testutil.NewStations(t.TempDir())
+
+	srv, err := server.New(server.Config{NewStation: stations.New})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener := bufconn.Listen(bufferSize)
+	grpcServer := grpc.NewServer()
+	vevseapi.RegisterStationServiceServer(grpcServer, srv)
+
+	go func() { _ = grpcServer.Serve(listener) }() // ends with Stop
+
+	conn, err := grpc.NewClient("passthrough:///bufnet",
+		grpc.WithContextDialer(
+			func(ctx context.Context, _ string) (net.Conn, error) {
+				return listener.DialContext(ctx)
+			}),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = conn.Close()
+		_ = srv.StopAll(context.Background()) // the test is over
+
+		grpcServer.Stop()
+	})
+
+	return vevseapi.NewStationServiceClient(conn), stations, srv
+}
+
+func codeOf(err error) codes.Code {
+	return status.Code(err)
+}
+
+func start(t *testing.T, client vevseapi.StationServiceClient) {
+	t.Helper()
+
+	_, err := client.StartStation(t.Context(), &vevseapi.StartStationRequest{
+		Profile: testProfile(), Demand: testDemand(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNew_noNewStation(t *testing.T) {
+	t.Parallel()
+
+	_, err := server.New(server.Config{NewStation: nil})
+	if !errors.Is(err, server.ErrNoNewStation) {
+		t.Fatalf("got %v, want ErrNoNewStation", err)
+	}
+}
+
+func TestGetVersion(t *testing.T) {
+	t.Parallel()
+
+	client, _, _ := connect(t)
+
+	got, err := client.GetVersion(t.Context(), &vevseapi.GetVersionRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.GetApiVersion() != server.APIVersion {
+		t.Errorf("got %q", got.GetApiVersion())
+	}
+}
+
+func TestStartStop(t *testing.T) {
+	t.Parallel()
+
+	client, stations, _ := connect(t)
+	start(t, client)
+
+	_, err := client.StartStation(t.Context(), &vevseapi.StartStationRequest{
+		Profile: testProfile(), Demand: testDemand(),
+	})
+	if codeOf(err) != codes.AlreadyExists {
+		t.Errorf("second start: got %v, want AlreadyExists", err)
+	}
+
+	_, err = client.StopStation(t.Context(),
+		&vevseapi.StopStationRequest{StationId: stationID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := stations.Runtime.Stopped(); len(got) != one {
+		t.Errorf("runtime stopped %v", got)
+	}
+
+	_, err = client.StopStation(t.Context(),
+		&vevseapi.StopStationRequest{StationId: stationID})
+	if codeOf(err) != codes.NotFound {
+		t.Errorf("second stop: got %v, want NotFound", err)
+	}
+}
+
+func TestStart_invalidProfile(t *testing.T) {
+	t.Parallel()
+
+	client, _, _ := connect(t)
+	prof := testProfile()
+	prof.Evses = none
+
+	_, err := client.StartStation(t.Context(), &vevseapi.StartStationRequest{
+		Profile: prof, Demand: testDemand(),
+	})
+	if codeOf(err) != codes.InvalidArgument {
+		t.Errorf("got %v, want InvalidArgument", err)
+	}
+}
+
+// actionCalls returns one call per EVSE action, by name.
+func actionCalls(
+	ctx context.Context,
+	client vevseapi.StationServiceClient,
+) map[string]func(int32) error {
+	return map[string]func(int32) error{
+		"plug in": func(evse int32) error {
+			_, err := client.PlugIn(ctx, &vevseapi.PlugInRequest{
+				StationId: stationID, Evse: evse,
+			})
+
+			return err //nolint:wrapcheck // the test reads the status
+		},
+		"unplug": func(evse int32) error {
+			_, err := client.Unplug(ctx, &vevseapi.UnplugRequest{
+				StationId: stationID, Evse: evse,
+			})
+
+			return err //nolint:wrapcheck // the test reads the status
+		},
+		"demand": func(evse int32) error {
+			_, err := client.SetDemand(ctx, &vevseapi.SetDemandRequest{
+				StationId: stationID, Evse: evse, Demand: testDemand(),
+			})
+
+			return err //nolint:wrapcheck // the test reads the status
+		},
+		"pause": func(evse int32) error {
+			_, err := client.Pause(ctx, &vevseapi.PauseRequest{
+				StationId: stationID, Evse: evse,
+			})
+
+			return err //nolint:wrapcheck // the test reads the status
+		},
+		"resume": func(evse int32) error {
+			_, err := client.Resume(ctx, &vevseapi.ResumeRequest{
+				StationId: stationID, Evse: evse,
+			})
+
+			return err //nolint:wrapcheck // the test reads the status
+		},
+		"token": func(evse int32) error {
+			_, err := client.PresentToken(ctx, &vevseapi.PresentTokenRequest{
+				StationId: stationID, Evse: evse,
+				Token: &vevseapi.Token{Value: cardUID, Type: "ISO14443"},
+			})
+
+			return err //nolint:wrapcheck // the test reads the status
+		},
+	}
+}
+
+func TestActions(t *testing.T) {
+	t.Parallel()
+
+	client, stations, _ := connect(t)
+	start(t, client)
+
+	calls := actionCalls(t.Context(), client)
+
+	for name, call := range calls {
+		err := call(evse1)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		err = call(noSuchEVSE)
+		if codeOf(err) != codes.InvalidArgument {
+			t.Errorf("%s at EVSE 3: got %v, want InvalidArgument", name, err)
+		}
+	}
+
+	if got := len(stations.Bus(stationID).Published()); got != len(calls) {
+		t.Errorf("published %d messages, want %d", got, len(calls))
+	}
+}
+
+func TestActions_unknownStation(t *testing.T) {
+	t.Parallel()
+
+	client, _, _ := connect(t)
+
+	_, err := client.PlugIn(t.Context(), &vevseapi.PlugInRequest{
+		StationId: "nope", Evse: evse1,
+	})
+	if codeOf(err) != codes.NotFound {
+		t.Errorf("got %v, want NotFound", err)
+	}
+
+	stream, err := client.WatchEvents(t.Context(),
+		&vevseapi.WatchEventsRequest{StationId: "nope"})
+	if err == nil {
+		_, err = stream.Recv()
+	}
+
+	if codeOf(err) != codes.NotFound {
+		t.Errorf("WatchEvents: got %v, want NotFound", err)
+	}
+}
+
+// awaitEvent pushes a TransactionStarted event until the stream delivers
+// it: the server subscribes only once the stream has started.
+func awaitEvent(
+	t *testing.T,
+	stream vevseapi.StationService_WatchEventsClient,
+	bus *testutil.Bus,
+) *vevseapi.WatchEventsResponse {
+	t.Helper()
+
+	received := make(chan *vevseapi.WatchEventsResponse, one)
+
+	go func() {
+		event, err := stream.Recv()
+		if err == nil {
+			received <- event
+		}
+	}()
+
+	deadline := time.After(waitLimit)
+
+	for {
+		bus.Push(testutil.EventsFilter,
+			testutil.Event(evse1, station.TransactionStarted, sessionID))
+
+		select {
+		case got := <-received:
+			return got
+		case <-time.After(pushEvery):
+		case <-deadline:
+			t.Fatal("no event")
+
+			return nil
+		}
+	}
+}
+
+func TestWatchEvents(t *testing.T) {
+	t.Parallel()
+
+	client, stations, srv := connect(t)
+	start(t, client)
+
+	stream, err := client.WatchEvents(t.Context(),
+		&vevseapi.WatchEventsRequest{StationId: stationID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := awaitEvent(t, stream, stations.Bus(stationID))
+
+	if got.GetName() != string(station.TransactionStarted) ||
+		got.GetEvse() != evse1 || got.GetSessionId() != sessionID ||
+		got.GetTime() == nil {
+		t.Errorf("got %v", got)
+	}
+
+	// StopAll ends the stream.
+	err = srv.StopAll(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
