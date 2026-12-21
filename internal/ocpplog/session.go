@@ -3,18 +3,25 @@
 package ocpplog
 
 import (
-	"encoding/json"
 	"fmt"
+
+	"github.com/evcorehq/ocpp16j"
+	"github.com/evcorehq/ocpp16messages/authorize"
+	"github.com/evcorehq/ocpp16messages/bootnotification"
+	"github.com/evcorehq/ocpp16messages/metervalues"
+	"github.com/evcorehq/ocpp16messages/starttransaction"
+	"github.com/evcorehq/ocpp16messages/stoptransaction"
+	types "github.com/evcorehq/ocpp16types"
 )
 
-// The steps of an OCPP 1.6 session, in order. Each is a request the
-// station sends (OCPP 1.6, chapter 6).
+// The steps of an OCPP 1.6 session, in order. Each is the Action of a
+// request the station sends (OCPP 1.6, chapter 6).
 const (
-	StepBoot      = "BootNotification"
-	StepAuthorize = "Authorize"
-	StepStart     = "StartTransaction"
-	StepMeter     = "MeterValues"
-	StepStop      = "StopTransaction"
+	StepBoot      = string(ocpp16j.ActionBootNotification)
+	StepAuthorize = string(ocpp16j.ActionAuthorize)
+	StepStart     = string(ocpp16j.ActionStartTransaction)
+	StepMeter     = string(ocpp16j.ActionMeterValues)
+	StepStop      = string(ocpp16j.ActionStopTransaction)
 )
 
 // Steps16 returns the steps of a full OCPP 1.6 session, in order.
@@ -35,17 +42,21 @@ type Result struct {
 
 // Check returns the result of each step in the frames. A step passes when
 // the station sent the request and the CSMS answered with a CALLRESULT
-// that accepts it: status Accepted for BootNotification, idTagInfo status
-// Accepted for Authorize and StartTransaction, any CALLRESULT for
-// MeterValues and StopTransaction. When the station sent a request more
-// than once, the first accepted answer counts.
+// whose payload is a valid OCPP 1.6 confirmation of that action (read with
+// ocpp16j.DecodePayload) and accepts it: RegistrationStatus Accepted for
+// BootNotification, AuthorizationStatus Accepted in idTagInfo for
+// Authorize and StartTransaction. MeterValues and StopTransaction need only
+// a valid confirmation. When the station sent a request more than once,
+// the first accepted answer counts.
 func Check(frames []Frame, steps []string) []Result {
-	answers := map[string]frameParts{}
+	// An answer is found by the UniqueId of the Call it answers. EVerest
+	// gives each Call a new UUID, so no two Calls share one.
+	answers := map[string]ocpp16j.Message{}
 
 	for _, frame := range frames {
-		parts, ok := partsOf(frame.Raw)
-		if ok && !frame.Sent && parts.kind != typeCall {
-			answers[parts.id] = parts
+		_, isCall := frame.Message.(ocpp16j.Call)
+		if !frame.Sent && !isCall {
+			answers[frame.Message.UniqueId().Value()] = frame.Message
 		}
 	}
 
@@ -60,21 +71,19 @@ func Check(frames []Frame, steps []string) []Result {
 
 func checkStep(
 	frames []Frame,
-	answers map[string]frameParts,
+	answers map[string]ocpp16j.Message,
 	step string,
 ) Result {
 	result := Result{Step: step, Passed: false, Detail: "not sent"}
 
 	for _, frame := range frames {
-		parts, ok := partsOf(frame.Raw)
-		if !ok || !frame.Sent || parts.kind != typeCall ||
-			parts.action != step {
+		call, isCall := frame.Message.(ocpp16j.Call)
+		if !frame.Sent || !isCall || string(call.Action()) != step {
 			continue
 		}
 
-		answer, found := answers[parts.id]
-
-		result = judge(step, answer, found)
+		// A missing answer is nil, which judge reports as no answer.
+		result = judge(step, answers[call.UniqueId().Value()])
 		if result.Passed {
 			return result
 		}
@@ -83,127 +92,84 @@ func checkStep(
 	return result
 }
 
-// judge returns the result of one request of the step and its answer.
-func judge(step string, answer frameParts, found bool) Result {
-	result := Result{Step: step, Passed: false, Detail: ""}
+// judge returns the result of one request of the step and its answer,
+// nil when the CSMS did not answer.
+func judge(step string, answer ocpp16j.Message) Result {
+	result := Result{Step: step, Passed: false, Detail: "sent, no answer"}
 
-	switch {
-	case !found:
-		result.Detail = "sent, no answer"
-	case answer.kind == typeCallError:
-		result.Detail = "sent, CALLERROR " + answer.action
-	default:
-		status := statusOf(step, answer.payload)
-		result.Passed = accepts(step, status)
+	switch message := answer.(type) {
+	case nil:
+		// No answer: the detail above stands.
+	case ocpp16j.CallError:
+		result.Detail = "sent, CALLERROR " + message.ErrorCode().String()
+	case ocpp16j.CallResult:
+		status, err := statusOf(step, message)
 
-		result.Detail = "sent, answered " + status
-		if result.Passed {
-			result.Detail = answerText(status)
+		switch {
+		case err != nil:
+			result.Detail = "sent, answer is not valid OCPP 1.6: " +
+				err.Error()
+		case status == "":
+			result.Passed = true
+			result.Detail = "answered"
+		default:
+			result.Passed = status == accepted
+			result.Detail = "sent, answered " + status
+
+			if result.Passed {
+				result.Detail = "answered " + status
+			}
 		}
+	default:
+		result.Detail = "sent, answered with a Call"
 	}
 
 	return result
 }
 
-// accepts reports whether status is the answer the step needs.
-func accepts(step, status string) bool {
-	switch step {
-	case StepBoot, StepAuthorize, StepStart:
-		return status == "Accepted"
-	default:
-		return true
-	}
-}
+// accepted is the value of RegistrationStatus and AuthorizationStatus that
+// a step needs; both enumerations spell it the same.
+const accepted = string(types.RegistrationStatusAccepted)
 
-func answerText(status string) string {
-	if status == "" {
-		return "answered"
-	}
+// statusOf decodes the confirmation of the step and returns the status the
+// step checks, or "" for a step that checks none.
+func statusOf(step string, answer ocpp16j.CallResult) (string, error) {
+	payload := answer.Payload()
 
-	return "answered " + status
-}
-
-// statusOf returns the status in a CALLRESULT payload: "status" for
-// BootNotification, "idTagInfo.status" for the others that have one.
-func statusOf(step string, payload json.RawMessage) string {
-	var body statusBody
-
-	if step != StepBoot {
-		var outer struct {
-			IDTagInfo json.RawMessage `json:"idTagInfo"`
-		}
-
-		if json.Unmarshal(payload, &outer) != nil {
-			return ""
-		}
-
-		payload = outer.IDTagInfo
-	}
-
-	if json.Unmarshal(payload, &body) != nil {
-		return ""
-	}
-
-	return body.Status
-}
-
-// statusBody is an object with a status field.
-type statusBody struct {
-	Status string `json:"status"`
-}
-
-// frameParts are the fields of an OCPP-J frame that Check uses. For a
-// CALLERROR, action holds the error code.
-type frameParts struct {
-	kind    int
-	id      string
-	action  string
-	payload json.RawMessage
-}
-
-// The positions in an OCPP-J frame (OCPP-J 1.6, section 4.2): type, id,
-// then action and payload (CALL), payload (CALLRESULT), or error code
-// (CALLERROR).
-const (
-	posType = iota
-	posID
-	posThird
-	posFourth
-	callItems
-)
-
-// partsOf splits an OCPP-J frame.
-func partsOf(raw json.RawMessage) (frameParts, bool) {
 	var (
-		parts frameParts
-		items []json.RawMessage
+		status string
+		err    error
 	)
 
-	err := json.Unmarshal(raw, &items)
-	if err != nil || len(items) < posFourth ||
-		json.Unmarshal(items[posType], &parts.kind) != nil ||
-		json.Unmarshal(items[posID], &parts.id) != nil {
-		return parts, false
-	}
+	switch step {
+	case StepBoot:
+		var conf bootnotification.Conf
 
-	switch parts.kind {
-	case typeCall:
-		if len(items) < callItems {
-			return parts, false
-		}
+		conf, err = ocpp16j.DecodePayload[bootnotification.Conf](payload)
+		status = conf.Status().String()
+	case StepAuthorize:
+		var conf authorize.Conf
 
-		parts.payload = items[posFourth]
+		conf, err = ocpp16j.DecodePayload[authorize.Conf](payload)
+		status = conf.IdTagInfo().Status().String()
+	case StepStart:
+		var conf starttransaction.Conf
 
-		return parts, json.Unmarshal(items[posThird], &parts.action) == nil
-	case typeCallResult:
-		parts.payload = items[posThird]
-
-		return parts, true
-	case typeCallError:
-		return parts, json.Unmarshal(items[posThird], &parts.action) == nil
+		conf, err = ocpp16j.DecodePayload[starttransaction.Conf](payload)
+		status = conf.IdTagInfo().Status().String()
+	case StepMeter:
+		_, err = ocpp16j.DecodePayload[metervalues.Conf](payload)
+	case StepStop:
+		_, err = ocpp16j.DecodePayload[stoptransaction.Conf](payload)
 	default:
-		return parts, false
+		err = fmt.Errorf("%w: unknown step %q", ErrMalformed, step)
 	}
+
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", step, err)
+	}
+
+	return status, nil
 }
 
 // String returns the result as one line.

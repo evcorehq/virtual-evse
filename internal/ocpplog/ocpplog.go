@@ -12,15 +12,16 @@ package ocpplog
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/evcorehq/ocpp16j"
 )
 
-// ErrMalformed is the error Parse wraps when a frame in the log is not a
-// JSON array.
+// ErrMalformed is the error Parse wraps, with the ocpp16j error, when a
+// frame in the log is not an OCPP-J 1.6 message.
 var ErrMalformed = errors.New("ocpplog: malformed frame")
 
 // The direction markers of a frame header line.
@@ -29,21 +30,15 @@ const (
 	receivedMarker = ": CentralSystem>ChargePoint "
 )
 
-// The OCPP-J message type numbers (OCPP-J 1.6, section 4.1.3).
-const (
-	typeCall       = 2
-	typeCallResult = 3
-	typeCallError  = 4
-)
-
 // Frame is one OCPP-J message in the log.
 type Frame struct {
 	// Time is the time stamp EVerest wrote, as written.
 	Time string
 	// Sent is true for a frame the station sent, false for one it received.
 	Sent bool
-	// Raw is the frame, an OCPP-J JSON array.
-	Raw json.RawMessage
+	// Message is the frame, read with ocpp16j.Parse: an ocpp16j.Call,
+	// CallResult or CallError.
+	Message ocpp16j.Message
 }
 
 // Parse reads a log and returns its frames in order. Lines that are not
@@ -115,30 +110,29 @@ func (p *parser) end() error {
 
 	p.current = nil
 
-	var probe []json.RawMessage
-
-	err := json.Unmarshal(raw, &probe)
+	message, err := ocpp16j.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("%w at %s: %w", ErrMalformed, frame.Time, err)
 	}
 
-	frame.Raw = append(json.RawMessage(nil), raw...)
+	frame.Message = message
 	p.frames = append(p.frames, frame)
 	p.body.Reset()
 
 	return nil
 }
 
-// headerOf returns the frame that a header line starts, without its Raw;
+// headerOf returns the frame that a header line starts, without its
+// Message;
 // ok is false for any other line.
 func headerOf(line string) (Frame, bool) {
 	if before, _, found := strings.Cut(line, sentMarker); found {
-		return Frame{Time: before, Sent: true, Raw: nil}, true
+		return Frame{Time: before, Sent: true, Message: nil}, true
 	}
 
 	if before, _, found := strings.Cut(line, receivedMarker); found {
-		return Frame{Time: before, Sent: false, Raw: nil}, true
+		return Frame{Time: before, Sent: false, Message: nil}, true
 	}
 
-	return Frame{Time: "", Sent: false, Raw: nil}, false
+	return Frame{Time: "", Sent: false, Message: nil}, false
 }

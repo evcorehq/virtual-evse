@@ -91,6 +91,10 @@ linters:
             - google.golang.org/protobuf
             # The CLI, as in Octane (ADR 0013).
             - github.com/spf13/cobra
+            # OCPP-J framing and 1.6 payloads (ADR 0003): internal/ocpplog.
+            - github.com/evcorehq/ocpp16j
+            - github.com/evcorehq/ocpp16messages
+            - github.com/evcorehq/ocpp16types
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax
