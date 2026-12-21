@@ -113,7 +113,7 @@ func judge(step string, answer ocpp16j.Message) Result {
 			result.Passed = true
 			result.Detail = "answered"
 		default:
-			result.Passed = status == accepted
+			result.Passed = status == acceptedStatus(step)
 			result.Detail = "sent, answered " + status
 
 			if result.Passed {
@@ -127,9 +127,16 @@ func judge(step string, answer ocpp16j.Message) Result {
 	return result
 }
 
-// accepted is the value of RegistrationStatus and AuthorizationStatus that
-// a step needs; both enumerations spell it the same.
-const accepted = string(types.RegistrationStatusAccepted)
+// acceptedStatus returns the status value that the step needs:
+// RegistrationStatus Accepted for BootNotification, AuthorizationStatus
+// Accepted for the others that check one.
+func acceptedStatus(step string) string {
+	if step == StepBoot {
+		return types.RegistrationStatusAccepted.String()
+	}
+
+	return types.AuthorizationStatusAccepted.String()
+}
 
 // statusOf decodes the confirmation of the step and returns the status the
 // step checks, or "" for a step that checks none.
