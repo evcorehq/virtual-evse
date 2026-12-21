@@ -35,6 +35,8 @@ Read first:
 | `vevseapi` | Generated from `proto/vevse/v1/station.proto` by `make proto`; never edit by hand |
 | `cmd/vevse` | The `vevse` command: `serve` and its client commands |
 | `internal/testutil` | Fakes of EVerest (runtime and bus) for the server and CLI tests |
+| `internal/ocpplog` | Reads a station's OCPP message log and checks the 1.6 session in it |
+| `internal/cmd/sessioncheck` | The check of [rig/session.sh](rig/README.md); not part of the public API |
 
 The station API (`station`), `vevse serve` and the CLI come in roadmap
 phase 3.

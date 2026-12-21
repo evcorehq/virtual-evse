@@ -1,0 +1,274 @@
+2026-12-21T18:45:34.184Z: SYS> Session logging started. 
+
+
+2026-12-21T18:45:34.511Z: SYS> Connecting 
+
+
+2026-12-21T18:45:34.544Z: SYS> Connected 
+
+
+2026-12-21T18:45:34.545Z: ChargePoint>CentralSystem BootNotification 
+[
+  2,
+  "f01657b2-bd74-4a3b-b69f-847027916d0e",
+  "BootNotification",
+  {
+    "chargeBoxSerialNumber": "VEVSE16",
+    "chargePointModel": "virtual-evse",
+    "chargePointVendor": "evcore",
+    "firmwareVersion": "0.1"
+  }
+]
+
+2026-12-21T18:45:34.546Z: CentralSystem>ChargePoint  BootNotificationResponse
+[
+  3,
+  "f01657b2-bd74-4a3b-b69f-847027916d0e",
+  {
+    "currentTime": "2026-12-21T18:45:34.545970+00:00",
+    "interval": 300,
+    "status": "Accepted"
+  }
+]
+
+2026-12-21T18:45:34.546Z: ChargePoint>CentralSystem SecurityEventNotification 
+[
+  2,
+  "a595eb52-fb6e-4a1d-a8de-f4ad5612c2a6",
+  "SecurityEventNotification",
+  {
+    "techInfo": "The Charge Point has booted",
+    "timestamp": "2026-12-21T18:45:34.452Z",
+    "type": "StartupOfTheDevice"
+  }
+]
+
+2026-12-21T18:45:34.589Z: CentralSystem>ChargePoint  SecurityEventNotificationResponse
+[
+  3,
+  "a595eb52-fb6e-4a1d-a8de-f4ad5612c2a6",
+  {}
+]
+
+2026-12-21T18:45:34.589Z: ChargePoint>CentralSystem StatusNotification 
+[
+  2,
+  "9df11b32-57ca-4446-96db-161c78f98b80",
+  "StatusNotification",
+  {
+    "connectorId": 0,
+    "errorCode": "NoError",
+    "status": "Available",
+    "timestamp": "2026-12-21T18:45:34.588Z"
+  }
+]
+
+2026-12-21T18:45:34.589Z: CentralSystem>ChargePoint  StatusNotificationResponse
+[
+  3,
+  "9df11b32-57ca-4446-96db-161c78f98b80",
+  {}
+]
+
+2026-12-21T18:45:34.589Z: ChargePoint>CentralSystem StatusNotification 
+[
+  2,
+  "c3a89fc5-7607-4f9e-ba71-8fb94f173635",
+  "StatusNotification",
+  {
+    "connectorId": 1,
+    "errorCode": "NoError",
+    "status": "Available",
+    "timestamp": "2026-12-21T18:45:34.588Z"
+  }
+]
+
+2026-12-21T18:45:34.589Z: CentralSystem>ChargePoint  StatusNotificationResponse
+[
+  3,
+  "c3a89fc5-7607-4f9e-ba71-8fb94f173635",
+  {}
+]
+
+2026-12-21T18:45:34.632Z: ChargePoint>CentralSystem Authorize 
+[
+  2,
+  "ce44f1a0-9637-49e4-929d-664b4f91cac0",
+  "Authorize",
+  {
+    "idTag": "AABBCCDD"
+  }
+]
+
+2026-12-21T18:45:34.632Z: CentralSystem>ChargePoint  AuthorizeResponse
+[
+  3,
+  "ce44f1a0-9637-49e4-929d-664b4f91cac0",
+  {
+    "idTagInfo": {
+      "status": "Accepted"
+    }
+  }
+]
+
+2026-12-21T18:45:34.737Z: ChargePoint>CentralSystem StatusNotification 
+[
+  2,
+  "09a516c0-4904-4e93-93ae-67dc3442a69f",
+  "StatusNotification",
+  {
+    "connectorId": 1,
+    "errorCode": "NoError",
+    "info": "Authorized",
+    "status": "Preparing",
+    "timestamp": "2026-12-21T18:45:34.737Z"
+  }
+]
+
+2026-12-21T18:45:34.738Z: CentralSystem>ChargePoint  StatusNotificationResponse
+[
+  3,
+  "09a516c0-4904-4e93-93ae-67dc3442a69f",
+  {}
+]
+
+2026-12-21T18:45:35.461Z: ChargePoint>CentralSystem StartTransaction 
+[
+  2,
+  "d52b86fe-dc03-4a50-8338-672aed279d98",
+  "StartTransaction",
+  {
+    "connectorId": 1,
+    "idTag": "AABBCCDD",
+    "meterStart": 0,
+    "timestamp": "2026-12-21T18:45:35.460Z"
+  }
+]
+
+2026-12-21T18:45:35.463Z: CentralSystem>ChargePoint  StartTransactionResponse
+[
+  3,
+  "d52b86fe-dc03-4a50-8338-672aed279d98",
+  {
+    "idTagInfo": {
+      "status": "Accepted"
+    },
+    "transactionId": 9
+  }
+]
+
+2026-12-21T18:45:35.463Z: ChargePoint>CentralSystem MeterValues 
+[
+  2,
+  "0b004e68-340a-4dc6-8a8e-79d3d074719b",
+  "MeterValues",
+  {
+    "connectorId": 1,
+    "meterValue": [
+      {
+        "sampledValue": [
+          {
+            "context": "Transaction.Begin",
+            "format": "SignedData",
+            "value": "test start value"
+          }
+        ],
+        "timestamp": "2026-12-21T18:45:35.460Z"
+      }
+    ]
+  }
+]
+
+2026-12-21T18:45:35.465Z: CentralSystem>ChargePoint  MeterValuesResponse
+[
+  3,
+  "0b004e68-340a-4dc6-8a8e-79d3d074719b",
+  {}
+]
+
+2026-12-21T18:45:36.196Z: ChargePoint>CentralSystem StatusNotification 
+[
+  2,
+  "22dc2aac-75ac-4442-8e57-7fb3c156a04d",
+  "StatusNotification",
+  {
+    "connectorId": 1,
+    "errorCode": "NoError",
+    "status": "Charging",
+    "timestamp": "2026-12-21T18:45:36.196Z"
+  }
+]
+
+2026-12-21T18:45:36.197Z: CentralSystem>ChargePoint  StatusNotificationResponse
+[
+  3,
+  "22dc2aac-75ac-4442-8e57-7fb3c156a04d",
+  {}
+]
+
+2026-12-21T18:45:46.655Z: ChargePoint>CentralSystem StopTransaction 
+[
+  2,
+  "a7c7f0ee-74ea-406b-b824-e3fe4e0866e4",
+  "StopTransaction",
+  {
+    "meterStop": 28,
+    "reason": "EVDisconnected",
+    "timestamp": "2026-12-21T18:45:46.560Z",
+    "transactionData": [
+      {
+        "sampledValue": [
+          {
+            "context": "Transaction.Begin",
+            "format": "SignedData",
+            "value": "test start value"
+          }
+        ],
+        "timestamp": "2026-12-21T18:45:35.460Z"
+      },
+      {
+        "sampledValue": [
+          {
+            "context": "Transaction.End",
+            "format": "SignedData",
+            "value": "test stop value"
+          }
+        ],
+        "timestamp": "2026-12-21T18:45:46.560Z"
+      }
+    ],
+    "transactionId": 9
+  }
+]
+
+2026-12-21T18:45:46.656Z: CentralSystem>ChargePoint  StopTransactionResponse
+[
+  3,
+  "a7c7f0ee-74ea-406b-b824-e3fe4e0866e4",
+  {
+    "idTagInfo": {
+      "status": "Accepted"
+    }
+  }
+]
+
+2026-12-21T18:45:46.656Z: ChargePoint>CentralSystem StatusNotification 
+[
+  2,
+  "f1cf68d0-8e8d-4283-b4cb-35cac3b459b0",
+  "StatusNotification",
+  {
+    "connectorId": 1,
+    "errorCode": "NoError",
+    "status": "Available",
+    "timestamp": "2026-12-21T18:45:46.655Z"
+  }
+]
+
+2026-12-21T18:45:46.656Z: CentralSystem>ChargePoint  StatusNotificationResponse
+[
+  3,
+  "f1cf68d0-8e8d-4283-b4cb-35cac3b459b0",
+  {}
+]
+

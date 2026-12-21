@@ -9,7 +9,9 @@ Status: roadmap phase 3. The packages `profile`, `render`, `backend`,
 `mqtt`, `carsim` and the station API `station` exist, and the `vevse`
 command serves that API over gRPC. The image runs `vevse serve`.
 The phase 1 spike in [spike/](spike/README.md) runs EVerest against
-CitrineOS.
+CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6 session
+of a station in the image against CitrineOS v2.1.0 and the evcore engine,
+with the compose files of the conformance rig.
 
 ## Why
 
