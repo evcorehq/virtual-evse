@@ -149,6 +149,9 @@ Every package uses only the standard library, except these:
 | `google.golang.org/grpc` | `vevseapi`, `server`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
 | `google.golang.org/protobuf` | `vevseapi`, `server`, `cmd/vevse` | The runtime of the generated code |
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
+| `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J frames of the station's message log ([ADR 0003](docs/adr/0003-go.md)) |
+| `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
+| `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |
 
 ## Image
 

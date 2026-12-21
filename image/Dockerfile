@@ -15,8 +15,10 @@
 
 ARG EVEREST_CI_VERSION=v1.6.0
 ARG EVEREST_VERSION=2026.10.0
-# GO_VERSION builds vevse; keep it at or above the go line of go.mod.
-ARG GO_VERSION=1.26
+# GO_IMAGE builds vevse: the golang image, pinned by digest so that a moved
+# tag cannot change the build. Keep it at or above the go line of go.mod,
+# and bump tag and digest together.
+ARG GO_IMAGE=golang:1.26@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3
 
 # Stage 1: EVerest, built with the upstream build kit. Only the modules that
 # the rendered manager YAML uses are built (render/templates).
@@ -50,7 +52,7 @@ RUN cmake -S /src/everest-core -B /build -G Ninja \
  && rm -rf /build
 
 # Stage 2: the vevse command, static, from this repository.
-FROM golang:${GO_VERSION} AS vevse
+FROM ${GO_IMAGE} AS vevse
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

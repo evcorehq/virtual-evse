@@ -21,12 +21,14 @@ const (
 [
   3,
   "b1",
-  {"status": "Accepted", "interval": 300}
+  {"currentTime": "2026-12-21T18:00:00Z", "interval": 300,
+   "status": "Accepted"}
 ]
 
 `
 	bootRejected = `t2: CentralSystem>ChargePoint  BootNotificationResponse
-[3, "b1", {"status": "Rejected"}]
+[3, "b1", {"currentTime": "2026-12-21T18:00:00Z", "interval": 300,
+ "status": "Rejected"}]
 
 `
 	start = `t3: ChargePoint>CentralSystem StartTransaction
@@ -43,6 +45,10 @@ const (
 `
 	stopAnswer = `t6: CentralSystem>ChargePoint  StopTransactionResponse
 [3, "p1", {}]
+`
+	bootInvalid = `t2: CentralSystem>ChargePoint  BootNotificationResponse
+[3, "b1", {"status": "Accepted"}]
+
 `
 )
 
@@ -101,6 +107,16 @@ func TestCheck_rejectedAndUnanswered(t *testing.T) {
 	got = results[ocpplog.StepStart]
 	if got.Passed || got.Detail != "sent, no answer" {
 		t.Errorf("start: %v", got)
+	}
+}
+
+func TestCheck_invalidConfirmation(t *testing.T) {
+	t.Parallel()
+
+	got := check(t, boot+bootInvalid)[ocpplog.StepBoot]
+	if got.Passed ||
+		!strings.HasPrefix(got.Detail, "sent, answer is not valid OCPP 1.6") {
+		t.Errorf("boot: %v", got)
 	}
 }
 

@@ -3,6 +3,9 @@ module github.com/evcorehq/virtual-evse
 go 1.26.0
 
 require (
+	github.com/evcorehq/ocpp16j v1.1.0
+	github.com/evcorehq/ocpp16messages v1.3.0
+	github.com/evcorehq/ocpp16types v1.2.0
 	github.com/spf13/cobra v1.10.2
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
