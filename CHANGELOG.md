@@ -10,6 +10,12 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- Add the virtual-evse image ([ADR 0004](docs/adr/0004-everest-image.md)):
+  `image/Dockerfile` builds everest-core `2026.10.0` with the everest-ci
+  build kit `v1.6.0` and no patches, with only the modules the rendered
+  configuration uses, and adds Mosquitto. The `Image` workflow builds
+  `linux/amd64` and `linux/arm64` on native runners and runs
+  `image/check.sh`.
 - Adopt the testing policy in [docs/testing.md](docs/testing.md): each test
   file has one level (unit, functional, integration or end-to-end) set by its
   name and build constraint. CI runs every level once under `-race`, holds
