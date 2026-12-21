@@ -79,7 +79,24 @@ control() { # method path body: prints the HTTP status
 		--data "$3" "$CONTROL_URL$2"
 }
 
+# report prints what a failed run needs in the job log, since an
+# artifact is not always at hand.
+report() {
+	echo "::group::OCPP log of $STATION_ID"
+	cat "$LOGS"/*.log 2>/dev/null | tail -n 200 || true
+	echo "::endgroup::"
+	echo "::group::vevse serve log"
+	tail -n 100 "$OUT/vevse.log" 2>/dev/null || true
+	echo "::endgroup::"
+	if [ "$TARGET" != none ]; then
+		echo "::group::target log"
+		tail -n 200 "$OUT/target.log" 2>/dev/null || true
+		echo "::endgroup::"
+	fi
+}
+
 cleanup() {
+	status=$?
 	vevse station stop --station "$STATION_ID" >/dev/null 2>&1 || true
 	readable
 	if [ "$VEVSE_IMAGE" = native ]; then
@@ -97,6 +114,7 @@ cleanup() {
 		"${COMPOSE[@]}" logs --no-color >"$OUT/target.log" 2>&1 || true
 		[ "${KEEP_UP:-0}" = 1 ] || "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
 	fi
+	[ "$status" = 0 ] || report
 	true
 }
 trap cleanup EXIT
