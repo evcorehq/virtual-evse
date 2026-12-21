@@ -55,8 +55,9 @@ with the section names of Conventional Changelog. The project follows
   `linux/amd64` and `linux/arm64` on native runners and runs
   `image/check.sh`.
 - The image holds the `vevse` command, built on the golang image pinned by
-  digest, and runs `vevse serve` on port 50051 by default; `image/check.sh` checks that it answers. The `Image` workflow
-  also runs when Go code changes.
+  digest, and runs `vevse serve` on port 50051 by default;
+  `image/check.sh` checks that it answers. The `Image` workflow also runs
+  when Go code changes.
 - Adopt the testing policy in [docs/testing.md](docs/testing.md): each test
   file has one level (unit, functional, integration or end-to-end) set by its
   name and build constraint. CI runs every level once under `-race`, holds
