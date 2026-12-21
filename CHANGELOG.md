@@ -8,6 +8,16 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `render.Render` takes the station folder as EVerest sees it as its second
+  argument, and refuses a folder that is not absolute or that holds a
+  double quote, a backslash or a control character
+  (`render.ErrInvalidDir`). Callers that passed only the profile add the
+  folder: the host folder for the process backend, `backend.ConfigMount`
+  under the docker backend.
+  ([#13](https://github.com/evcorehq/virtual-evse/pull/13))
+
 ### Bug Fixes
 
 - `render`: EVerest 2026.10.0 ignored the OCPP 1.6 settings, so a 1.6
@@ -16,10 +26,7 @@ with the section names of Conventional Changelog. The project follows
   device model. The manager configuration now turns that migration on,
   takes `config.json` as the base and the rendered `ocpp16.json` as the user
   config over it, and keeps every OCPP database in the station folder.
-  **Breaking:** `render.Render` takes the station folder as EVerest sees it
-  as its second argument (`backend.ConfigMount` under the docker backend).
-  It must be absolute and hold no double quote, backslash or control
-  character (`render.ErrInvalidDir` otherwise).
+  `render.Render` now takes the station folder (see BREAKING CHANGES).
 - `render`: the manager configuration starts `token_api`
   (`auth_token_provider_API`) and one `evse_api_N`
   (`evse_manager_consumer_API`) per EVSE, for the station API.
