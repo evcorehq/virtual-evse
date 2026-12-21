@@ -1,4 +1,4 @@
-//go:build !functional && !integration
+//go:build unix && !functional && !integration
 
 // SPDX-License-Identifier: MIT
 
