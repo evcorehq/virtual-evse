@@ -43,6 +43,18 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Add the package `station` (roadmap phase 3): one virtual charging station,
+  driven in physical terms. `New`, `Start`, `Stop`, `PlugIn`, `Unplug`,
+  `SetDemand`, `Pause`, `Resume`, `PresentToken` and `Events`. `Start`
+  renders the EVerest files, starts EVerest through a runtime backend and
+  waits until the API modules report ready and every EVSE reports
+  `Enabled`. The API talks to EVerest over MQTT only and never sends an
+  OCPP message. `Config.EVerestDir` names the station folder as EVerest
+  sees it (`backend.ConfigMount` under the docker backend).
+- `backend.Process`: the process backend (ADR 0005). It starts the MQTT
+  broker on `127.0.0.1:1883`, then the EVerest manager with the station
+  folder as working directory, and logs both to that folder. `Stop` sends
+  SIGTERM to each process group, and SIGKILL when the context ends.
 - `mqtt.Client`: an MQTT 3.1.1 client on the standard library, QoS 0 only:
   `Dial`, `Connect`, `Publish`, `Subscribe` (with the + and # wildcards),
   `Done`, `Err`, `Close`, and `mqtt.Match` for topic filters. It refuses a

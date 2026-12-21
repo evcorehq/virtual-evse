@@ -1,0 +1,765 @@
+//go:build !unit && !integration
+
+// SPDX-License-Identifier: MIT
+
+package station_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/backend"
+	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/mqtt"
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/station"
+)
+
+// The station tests replace EVerest with two hand-written fakes: a Runtime
+// that records its calls and a Bus that answers like the EVerest API
+// modules (docs/testing.md section 1).
+
+const (
+	stationID   = "cp001"
+	maxCurrentA = 32
+	twoEVSEs    = 2
+	evse1       = 1
+	evse2       = 2
+	noSuchEVSE  = 3
+	one         = 1
+	two         = 2
+	first       = 0
+	waitLimit   = 5 * time.Second
+	shortWait   = 50 * time.Millisecond
+	cardUID     = "AABBCCDD"
+	heartbeatT  = "everest_api/1/+/+/e2m/heartbeat"
+	eventsT     = "everest_api/1/evse_manager_consumer/+/e2m/session_event"
+	tokenT      = "everest_api/1/auth_token_provider/token_api/m2e/" +
+		"provided_token"
+	stationName = "vevse-" + stationID
+	moduleLevel = 3
+)
+
+// eventStamp is the time stamp of the session events the tests send.
+const eventStamp = "2026-12-21T12:00:00Z"
+
+// halfDemand is a single-phase car at half the EVSE current.
+func halfDemand() carsim.Demand {
+	return carsim.Demand{
+		CurrentA: maxCurrentA / twoEVSEs,
+		Phases:   carsim.SinglePhase,
+	}
+}
+
+// fullDemand is the demand of the test config.
+func fullDemand() carsim.Demand {
+	return carsim.Demand{CurrentA: maxCurrentA, Phases: carsim.ThreePhases}
+}
+
+func newRuntime(startErr error) *fakeRuntime {
+	return &fakeRuntime{
+		mu: sync.Mutex{}, started: nil, stopped: nil, startErr: startErr,
+	}
+}
+
+var errFake = errors.New("fake")
+
+// fakeRuntime records Start and Stop.
+type fakeRuntime struct {
+	mu       sync.Mutex
+	started  []backend.Station
+	stopped  []string
+	startErr error
+}
+
+func (r *fakeRuntime) Start(_ context.Context, vevse backend.Station) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.started = append(r.started, vevse)
+
+	return r.startErr
+}
+
+func (r *fakeRuntime) Stop(_ context.Context, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.stopped = append(r.stopped, name)
+
+	return nil
+}
+
+func (r *fakeRuntime) stops() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]string(nil), r.stopped...)
+}
+
+// fakeBus answers the heartbeat subscription with a heartbeat of every
+// module in ready, and keeps every subscription so a test can push
+// messages.
+type fakeBus struct {
+	ready     []string
+	noEnabled bool
+
+	mu        sync.Mutex
+	subs      map[string]chan mqtt.Message
+	published []mqtt.Message
+	closed    bool
+}
+
+func newFakeBus(ready ...string) *fakeBus {
+	return &fakeBus{
+		ready:     ready,
+		noEnabled: false,
+		mu:        sync.Mutex{},
+		subs:      map[string]chan mqtt.Message{},
+		published: nil,
+		closed:    false,
+	}
+}
+
+func (b *fakeBus) Publish(topic string, payload []byte) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.published = append(b.published,
+		mqtt.Message{Topic: topic, Payload: payload})
+
+	return nil
+}
+
+func (b *fakeBus) Subscribe(
+	_ context.Context,
+	filter string,
+) (<-chan mqtt.Message, error) {
+	out := make(chan mqtt.Message, len(b.ready)+one)
+
+	for _, msg := range b.answer(filter) {
+		out <- msg
+	}
+
+	b.mu.Lock()
+	b.subs[filter] = out
+	b.mu.Unlock()
+
+	return out, nil
+}
+
+func (b *fakeBus) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if !b.closed {
+		b.closed = true
+
+		for _, out := range b.subs {
+			close(out)
+		}
+	}
+
+	return nil
+}
+
+// answer returns what EVerest sends at once on a new subscription: the
+// heartbeats of the ready modules, and Enabled for every ready EVSE.
+func (b *fakeBus) answer(filter string) []mqtt.Message {
+	var msgs []mqtt.Message
+
+	for _, topic := range b.ready {
+		module := strings.Split(topic, "/")[moduleLevel]
+
+		switch {
+		case filter == heartbeatT:
+			msgs = append(
+				msgs,
+				mqtt.Message{Topic: topic, Payload: []byte("1")},
+			)
+		case filter == eventsT && !b.noEnabled &&
+			strings.HasPrefix(module, "evse_api_"):
+			msgs = append(msgs, enabledEvent(module))
+		default:
+		}
+	}
+
+	return msgs
+}
+
+func (b *fakeBus) push(t *testing.T, filter string, msg mqtt.Message) {
+	t.Helper()
+
+	b.mu.Lock()
+	out := b.subs[filter]
+	b.mu.Unlock()
+
+	out <- msg
+}
+
+func (b *fakeBus) messages() []mqtt.Message {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return append([]mqtt.Message(nil), b.published...)
+}
+
+// enabledEvent is the Enabled session event of an evse_api_N module.
+func enabledEvent(module string) mqtt.Message {
+	return mqtt.Message{
+		Topic: mqtt.APITopic(mqtt.EvseManagerConsumerAPI, module,
+			mqtt.EverestToModule, "session_event"),
+		Payload: []byte(`{"uuid":"","event":"Enabled","timestamp":""}`),
+	}
+}
+
+func heartbeatOf(api, module string) string {
+	return mqtt.APITopic(api, module, mqtt.EverestToModule, "heartbeat")
+}
+
+// readyModules are the heartbeats of a station with two EVSEs.
+func readyModules() []string {
+	return []string{
+		heartbeatOf(mqtt.AuthTokenProviderAPI, "token_api"),
+		heartbeatOf(mqtt.EvseManagerConsumerAPI, "evse_api_1"),
+		heartbeatOf(mqtt.EvseManagerConsumerAPI, "evse_api_2"),
+	}
+}
+
+func testProfile() profile.Profile {
+	return profile.Profile{
+		OCPPVersion:       profile.OCPP16,
+		StationID:         stationID,
+		CSMSURL:           "ws://localhost:8180/",
+		SecurityProfile:   profile.SecurityProfileNone,
+		BasicAuthPassword: "",
+		EVSEs:             twoEVSEs,
+		ConnectorType:     "cType2",
+		MaxCurrentA:       maxCurrentA,
+		Vendor:            "evcore",
+		Model:             "virtual-evse",
+		FirmwareVersion:   "0.1",
+	}
+}
+
+func testConfig(
+	t *testing.T,
+	runtime backend.Runtime,
+	bus station.Bus,
+) station.Config {
+	t.Helper()
+
+	return station.Config{
+		Profile:    testProfile(),
+		Dir:        filepath.Join(t.TempDir(), stationID),
+		EVerestDir: "",
+		Runtime:    runtime,
+		Image:      "",
+		Dial: func(context.Context) (station.Bus, error) {
+			return bus, nil
+		},
+		Demand: fullDemand(),
+	}
+}
+
+// started returns a running station with a fake runtime and bus.
+func started(t *testing.T) (*station.Station, *fakeRuntime, *fakeBus) {
+	t.Helper()
+
+	runtime := newRuntime(nil)
+	bus := newFakeBus(readyModules()...)
+
+	vevse, err := station.New(testConfig(t, runtime, bus))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	err = vevse.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = vevse.Stop(context.Background()) // already stopped is fine
+	})
+
+	return vevse, runtime, bus
+}
+
+func TestNew_invalidConfig(t *testing.T) {
+	t.Parallel()
+
+	runtime := newRuntime(nil)
+	bus := newFakeBus()
+	cases := map[string]func(*station.Config){
+		"profile":     func(c *station.Config) { c.Profile.EVSEs = first },
+		"demand":      func(c *station.Config) { c.Demand.CurrentA = first },
+		"dir":         func(c *station.Config) { c.Dir = "cp001" },
+		"everest dir": func(c *station.Config) { c.EVerestDir = "etc" },
+		"runtime":     func(c *station.Config) { c.Runtime = nil },
+		"dial":        func(c *station.Config) { c.Dial = nil },
+	}
+
+	for name, change := range cases {
+		cfg := testConfig(t, runtime, bus)
+		change(&cfg)
+
+		_, err := station.New(cfg)
+		if !errors.Is(err, station.ErrInvalidConfig) {
+			t.Errorf("%s: got %v, want ErrInvalidConfig", name, err)
+		}
+	}
+}
+
+func TestStart_writesFilesAndRuns(t *testing.T) {
+	t.Parallel()
+
+	vevse, runtime, _ := started(t)
+
+	if len(runtime.started) != one {
+		t.Fatalf("runtime started %d times, want 1", len(runtime.started))
+	}
+
+	got := runtime.started[first]
+	if got.Name != stationName {
+		t.Errorf("name %q", got.Name)
+	}
+
+	manager, err := os.ReadFile(filepath.Join(got.ConfigDir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `UserConfigPath: "` + got.ConfigDir + `/ocpp16.json"`
+	if !strings.Contains(string(manager), want) {
+		t.Errorf("config.yaml lacks %s", want)
+	}
+
+	if !errors.Is(vevse.Start(t.Context()), station.ErrRunning) {
+		t.Error("second Start: want ErrRunning")
+	}
+}
+
+func TestStart_everestDir(t *testing.T) {
+	t.Parallel()
+
+	runtime := newRuntime(nil)
+	cfg := testConfig(t, runtime, newFakeBus(readyModules()...))
+	cfg.EVerestDir = backend.ConfigMount
+
+	vevse, err := station.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = vevse.Stop(context.Background()) }()
+
+	manager, err := os.ReadFile(filepath.Join(cfg.Dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(string(manager), `"/etc/vevse/ocpp16.json"`) {
+		t.Error("config.yaml does not name the folder EVerest sees")
+	}
+
+	if got := runtime.started[first].ConfigDir; got != cfg.Dir {
+		t.Errorf("runtime got %q, want the host folder", got)
+	}
+}
+
+func TestStart_notReady(t *testing.T) {
+	t.Parallel()
+
+	runtime := newRuntime(nil)
+	// evse_api_2 never reports ready.
+	bus := newFakeBus(readyModules()[:two]...)
+
+	vevse, err := station.New(testConfig(t, runtime, bus))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), shortWait)
+	defer cancel()
+
+	err = vevse.Start(ctx)
+	if !errors.Is(err, station.ErrNotReady) {
+		t.Fatalf("got %v, want ErrNotReady", err)
+	}
+
+	if len(runtime.stops()) != one {
+		t.Error("a failed start must stop EVerest")
+	}
+}
+
+// The heartbeats come before the simulated car is ready; Start must also
+// wait for Enabled.
+func TestStart_waitsForEnabled(t *testing.T) {
+	t.Parallel()
+
+	bus := newFakeBus(readyModules()...)
+	bus.noEnabled = true
+
+	vevse, err := station.New(testConfig(t, newRuntime(nil), bus))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), shortWait)
+	defer cancel()
+
+	err = vevse.Start(ctx)
+	if !errors.Is(err, station.ErrNotReady) {
+		t.Fatalf("got %v, want ErrNotReady", err)
+	}
+}
+
+func TestStart_runtimeFails(t *testing.T) {
+	t.Parallel()
+
+	runtime := newRuntime(errFake)
+
+	vevse, err := station.New(testConfig(t, runtime, newFakeBus()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(t.Context())
+	if !errors.Is(err, errFake) {
+		t.Fatalf("got %v, want the runtime error", err)
+	}
+}
+
+func TestStart_dialRetries(t *testing.T) {
+	t.Parallel()
+
+	runtime := newRuntime(nil)
+	bus := newFakeBus(readyModules()...)
+	cfg := testConfig(t, runtime, bus)
+	attempts := first
+	cfg.Dial = func(context.Context) (station.Bus, error) {
+		attempts++
+		if attempts == one {
+			return nil, errFake
+		}
+
+		return bus, nil
+	}
+
+	vevse, err := station.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = vevse.Stop(t.Context())
+
+	if attempts != two {
+		t.Errorf("dialled %d times, want 2", attempts)
+	}
+}
+
+func TestStop(t *testing.T) {
+	t.Parallel()
+
+	vevse, runtime, _ := started(t)
+
+	err := vevse.Stop(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := runtime.stops()
+	if len(got) != one || got[first] != stationName {
+		t.Errorf("stopped %v", got)
+	}
+
+	if !errors.Is(vevse.Stop(t.Context()), station.ErrNotRunning) {
+		t.Error("second Stop: want ErrNotRunning")
+	}
+
+	if !errors.Is(vevse.PlugIn(evse1), station.ErrNotRunning) {
+		t.Error("PlugIn after Stop: want ErrNotRunning")
+	}
+}
+
+// carStep is one car command: the station call and the carsim command it
+// must publish.
+type carStep struct {
+	name string
+	run  func() error
+	want func() (carsim.Command, error)
+}
+
+func carSteps(vevse *station.Station) []carStep {
+	half := halfDemand()
+
+	return []carStep{
+		{
+			"plug in", func() error { return vevse.PlugIn(evse1) },
+			func() (carsim.Command, error) {
+				return carsim.PlugIn(evse1, fullDemand())
+			},
+		},
+		{
+			"set demand", func() error { return vevse.SetDemand(evse2, half) },
+			func() (carsim.Command, error) {
+				return carsim.SetDemand(evse2, half)
+			},
+		},
+		{
+			"pause", func() error { return vevse.Pause(evse2) },
+			func() (carsim.Command, error) {
+				return carsim.Pause(evse2), nil
+			},
+		},
+		{
+			"resume", func() error { return vevse.Resume(evse2) },
+			func() (carsim.Command, error) {
+				return carsim.SetDemand(evse2, half)
+			},
+		},
+		{
+			"plug in at 2", func() error { return vevse.PlugIn(evse2) },
+			func() (carsim.Command, error) {
+				return carsim.PlugIn(evse2, half)
+			},
+		},
+		{
+			"unplug", func() error { return vevse.Unplug(evse1) },
+			func() (carsim.Command, error) {
+				return carsim.Unplug(evse1), nil
+			},
+		},
+	}
+}
+
+func TestCarCommands(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, bus := started(t)
+
+	for index, step := range carSteps(vevse) {
+		want := runStep(t, step)
+
+		got := bus.messages()[index]
+		if got.Topic != want.Topic || string(got.Payload) != want.Payload {
+			t.Errorf("%s: got %s %q, want %s %q", step.name,
+				got.Topic, got.Payload, want.Topic, want.Payload)
+		}
+	}
+}
+
+// runStep runs the station call and returns the command it must publish.
+func runStep(t *testing.T, step carStep) carsim.Command {
+	t.Helper()
+
+	err := step.run()
+	if err != nil {
+		t.Fatalf("%s: %v", step.name, err)
+	}
+
+	want, err := step.want()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return want
+}
+
+func mustTime(t *testing.T, stamp string) time.Time {
+	t.Helper()
+
+	parsed, err := time.Parse(time.RFC3339, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return parsed
+}
+
+func TestCarCommands_errors(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, _ := started(t)
+
+	calls := map[string]func() error{
+		"plug in": func() error { return vevse.PlugIn(noSuchEVSE) },
+		"unplug":  func() error { return vevse.Unplug(first) },
+		"demand": func() error {
+			return vevse.SetDemand(noSuchEVSE, halfDemand())
+		},
+		"pause":  func() error { return vevse.Pause(noSuchEVSE) },
+		"resume": func() error { return vevse.Resume(noSuchEVSE) },
+		"token": func() error {
+			return vevse.PresentToken(noSuchEVSE,
+				station.Token{Value: cardUID, Type: station.TokenISO14443})
+		},
+	}
+
+	for name, call := range calls {
+		if !errors.Is(call(), station.ErrNoEVSE) {
+			t.Errorf("%s: want ErrNoEVSE", name)
+		}
+	}
+
+	err := vevse.SetDemand(evse1, carsim.Demand{CurrentA: first, Phases: one})
+	if !errors.Is(err, carsim.ErrInvalidDemand) {
+		t.Errorf("SetDemand: got %v, want ErrInvalidDemand", err)
+	}
+}
+
+func TestPresentToken(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, bus := started(t)
+
+	err := vevse.PresentToken(evse2,
+		station.Token{Value: cardUID, Type: station.TokenISO14443})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := bus.messages()[first]
+	want := `{"id_token":{"value":"AABBCCDD","type":"ISO14443"},` +
+		`"authorization_type":"RFID","connectors":[2]}`
+
+	if got.Topic != tokenT || string(got.Payload) != want {
+		t.Errorf("got %s %s, want %s %s", got.Topic, got.Payload, tokenT, want)
+	}
+
+	err = vevse.PresentToken(evse1, station.Token{Value: "", Type: ""})
+	if !errors.Is(err, station.ErrInvalidToken) {
+		t.Errorf("empty token: got %v, want ErrInvalidToken", err)
+	}
+}
+
+func sessionEvent(t *testing.T, module, name string) mqtt.Message {
+	t.Helper()
+
+	payload, err := json.Marshal(map[string]any{
+		"uuid":         "session-1",
+		"event":        name,
+		"timestamp":    eventStamp,
+		"connector_id": one,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return mqtt.Message{
+		Topic: mqtt.APITopic(mqtt.EvseManagerConsumerAPI, module,
+			mqtt.EverestToModule, "session_event"),
+		Payload: payload,
+	}
+}
+
+func receive(t *testing.T, events <-chan station.Event) (station.Event, bool) {
+	t.Helper()
+
+	select {
+	case event, open := <-events:
+		return event, open
+	case <-time.After(waitLimit):
+		t.Fatal("no event")
+
+		var none station.Event
+
+		return none, false
+	}
+}
+
+func TestEvents(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, bus := started(t)
+
+	events, err := vevse.Events(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Bad messages are skipped: a topic without an EVSE, a payload that is
+	// not a session event.
+	bus.push(t, eventsT, sessionEvent(t, "token_api", "Enabled"))
+	bus.push(t, eventsT, mqtt.Message{
+		Topic: sessionEvent(t, "evse_api_1", "").Topic, Payload: []byte("{"),
+	})
+	bus.push(t, eventsT, sessionEvent(t, "evse_api_2", "TransactionStarted"))
+
+	event, _ := receive(t, events)
+	want := station.Event{
+		EVSE:      evse2,
+		Name:      station.TransactionStarted,
+		SessionID: "session-1",
+		Time:      mustTime(t, eventStamp),
+	}
+
+	if event != want {
+		t.Errorf("got %+v, want %+v", event, want)
+	}
+}
+
+func TestEvents_endWithContext(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, _ := started(t)
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	events, err := vevse.Events(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cancel()
+
+	if _, open := receive(t, events); open {
+		t.Error("channel still open after ctx ended")
+	}
+}
+
+func TestEvents_endWithStop(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, _ := started(t)
+
+	events, err := vevse.Events(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Stop(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, open := receive(t, events); open {
+		t.Error("channel still open after Stop")
+	}
+
+	_, err = vevse.Events(t.Context())
+	if !errors.Is(err, station.ErrNotRunning) {
+		t.Errorf("Events after Stop: got %v, want ErrNotRunning", err)
+	}
+}

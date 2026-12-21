@@ -37,6 +37,10 @@ that bumps the EVerest version checks each row again
 | `execute_charging_session` is refused unless the car is at control pilot A or B; `modify_charging_session` replaces the running list at once; a list that ends stops the simulation ticks, so a list ends with `sleep 36000` | `modules/EV/EvManager/docs/index.rst` | `2026.10.0` |
 | `draw_power_regulated {A},{phases}` reads the current with `std::stod`; any phase value other than `3` means one phase | `EvManager/main/car_simulation.cpp` | `2026.10.0` |
 | `iec_wait_pwr_ready` plugs the car in (control pilot B) and waits until the EVSE drives a PWM duty cycle between 7 % and 97 %, which it does once the session is authorized | `EvManager/main/car_simulation.cpp` | `2026.10.0` |
+| `EvManager` enables the car simulation in `ready()` (`auto_enable`) and drops car commands that arrive before (log "Simulation disabled"); the API modules' heartbeats can come first, so the station waits for `Enabled` too | `EvManager/main/car_simulatorImpl.cpp`, run locally 2026-12-21 | `2026.10.0` |
+| `evse_manager_consumer_API` sends a session event `Enabled` for each EVSE once it can charge, before any session | `evse_manager_consumer_API.yaml` (`SessionEventEnum`), run locally 2026-12-21 | `2026.10.0` |
+| `IdToken.value` is at most 36 characters; `IdTokenType` is `Central`, `eMAID`, `MacAddress`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `NoAuthorization` | `types/authorization.yaml` | `2026.10.0` |
+| The manager runs with only `--prefix` and `--config`; it writes `everest_persistent_store.db` into its working directory, so the process backend runs it in the station folder | run locally 2026-12-21 | `2026.10.0` |
 | API modules used: `auth_token_provider_API`, `generic_error_raiser_API`, `evse_manager_consumer_API`, `ocpp_consumer_API`; later `evse_board_support_API`, `ev_board_support_API`, `powermeter_API` | `modules/API/EVerestAPI` | `2026.10.0` |
 
 ## Facts the config renderer relies on
