@@ -59,7 +59,16 @@ log() { echo "session: $*"; }
 
 vevse() { "$OUT/vevse" --server "$SERVER" "$@"; }
 
+# readable lets this user read the station folder. In the image, vevse
+# serve runs as root and keeps the station folder private (0700).
+readable() {
+	if [ "$VEVSE_IMAGE" != native ]; then
+		docker exec "$CONTAINER" chmod -R a+rX /var/lib/vevse 2>/dev/null || true
+	fi
+}
+
 check() { # timeout steps: wait for the steps, and keep their lines
+	readable
 	(cd "$HERE" && go run ./internal/cmd/sessioncheck -timeout "$1" -want "$2" "$LOGS") |
 		tee -a "$OUT/steps.txt"
 }
@@ -72,6 +81,7 @@ control() { # method path body: prints the HTTP status
 
 cleanup() {
 	vevse station stop --station "$STATION_ID" >/dev/null 2>&1 || true
+	readable
 	if [ "$VEVSE_IMAGE" = native ]; then
 		[ -n "${SERVE_PID:-}" ] && kill "$SERVE_PID" 2>/dev/null && wait "$SERVE_PID" 2>/dev/null
 	else
