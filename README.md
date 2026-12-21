@@ -148,6 +148,27 @@ Every package uses only the standard library, except these:
 | `google.golang.org/protobuf` | `vevseapi`, `server`, `cmd/vevse` | The runtime of the generated code |
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 
+## Image
+
+[image/Dockerfile](image/Dockerfile) builds the virtual-evse image
+([ADR 0004](docs/adr/0004-everest-image.md)): EVerest built from the
+everest-core release tag with the upstream build kit and no patches, and the
+Mosquitto broker. Only the EVerest modules that the rendered configuration
+uses are built. The `vevse` binary joins the image with the station API.
+
+```sh
+docker build -f image/Dockerfile -t virtual-evse:dev .
+image/check.sh virtual-evse:dev
+```
+
+The first build compiles EVerest and takes about an hour on four cores.
+On `linux/arm64` the everest-ci base image prints that the architecture is
+not officially supported. EVerest builds and its modules load there (the
+`Image` workflow checks it), but upstream does not test that platform, so
+on Apple silicon treat a failure as possibly arm64-specific. The
+`Image` workflow builds `linux/amd64` and `linux/arm64`, each on a native
+runner, and caches the EVerest layer.
+
 ## Documents
 
 | Document | Content |

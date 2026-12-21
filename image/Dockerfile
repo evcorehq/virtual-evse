@@ -1,0 +1,64 @@
+# syntax=docker/dockerfile:1
+# SPDX-License-Identifier: MIT
+#
+# The virtual-evse image (ADR 0004): upstream EVerest built from a release
+# tag with no patches, and the Mosquitto broker. Build it from the
+# repository root:
+#
+#   docker build -f image/Dockerfile -t virtual-evse:dev .
+#
+# EVEREST_VERSION pins the everest-core release tag. EVEREST_CI_VERSION pins
+# the everest-ci build kit that everest-core's own CI uses for that release
+# (ref_everest_ci in .github/workflows/on_pr.yaml). Bump them together, in a
+# pull request that checks docs/upstream.md again (ADR 0012).
+
+ARG EVEREST_CI_VERSION=v1.6.0
+ARG EVEREST_VERSION=2026.10.0
+
+# Stage 1: EVerest, built with the upstream build kit. Only the modules that
+# the rendered manager YAML uses are built (render/templates).
+FROM ghcr.io/everest/everest-ci/build-kit-base:${EVEREST_CI_VERSION} AS everest
+ARG EVEREST_VERSION
+ARG EVEREST_MODULES="OCPPmulti;EvseManager;Auth;YetiSimulator;EvManager;SlacSimulator;EnergyNode;EnergyManager;EvseSecurity;PersistentStore;System;EvAPI;ocpp_consumer_API;auth_token_provider_API;evse_manager_consumer_API;generic_error_raiser_API"
+# The same two fixes as everest-core's own .ci/build-kit/docker/Dockerfile:
+# the base image ships an edm older than everest-core needs, and sdbus-c++
+# needs libsystemd-dev.
+RUN python3 -m pip uninstall -y --break-system-packages edm_tool \
+ && apt-get update \
+ && apt-get -y install --no-install-recommends libsystemd-dev \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch "${EVEREST_VERSION}" \
+      https://github.com/EVerest/everest-core /src/everest-core
+# MinSizeRel is the build type everest-core's own CI gets (CMakeLists.txt
+# picks it when tests are on). GCC 12 of the build kit reports a false
+# -Warray-bounds in lib/everest/io (mdns.cpp), which that library builds
+# with -Werror; the flag keeps it a warning without touching the source
+# (ADR 0002). See docs/upstream.md.
+RUN cmake -S /src/everest-core -B /build -G Ninja \
+      -DCMAKE_BUILD_TYPE=MinSizeRel \
+      -DCMAKE_CXX_FLAGS=-Wno-error=array-bounds \
+      -DCMAKE_INSTALL_PREFIX=/opt/everest \
+      -DBUILD_TESTING=OFF \
+      -DEVEREST_BUILD_APPLICATIONS=OFF \
+      -DEVEREST_ENABLE_RUN_SCRIPT_GENERATION=OFF \
+      -DISO15118_2_GENERATE_AND_INSTALL_CERTIFICATES=OFF \
+      "-DEVEREST_INCLUDE_MODULES=${EVEREST_MODULES}" \
+ && ninja -C /build install/strip \
+ && rm -rf /build
+
+# Stage 2: the run image.
+FROM ghcr.io/everest/everest-ci/run-env-base:${EVEREST_CI_VERSION}
+ARG EVEREST_VERSION
+# No licenses label: the image holds our MIT code, EVerest (Apache-2.0),
+# Mosquitto (EPL-2.0 or BSD-3-Clause) and the Ubuntu packages of the base,
+# each under its own licence.
+LABEL org.opencontainers.image.source="https://github.com/evcorehq/virtual-evse" \
+      dev.evcore.everest.version="${EVEREST_VERSION}"
+RUN apt-get update \
+ && apt-get -y install --no-install-recommends mosquitto \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=everest /opt/everest /opt/everest
+ENV PATH=/opt/everest/bin:${PATH} \
+    LD_LIBRARY_PATH=/opt/everest/lib \
+    EVEREST_PREFIX=/opt/everest \
+    EVEREST_VERSION=${EVEREST_VERSION}
