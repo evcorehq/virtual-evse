@@ -64,7 +64,7 @@ type rawPacket struct {
 // appendString appends a length-prefixed UTF-8 string (MQTT 3.1.1
 // section 1.5.3). Callers keep text at most maxStringLength bytes.
 func appendString(buf []byte, text string) []byte {
-	size := uint16(len(text)) //nolint:gosec // bounded by the callers
+	size := uint16(len(text)) //nolint:gosec // callers check the length
 
 	buf = binary.BigEndian.AppendUint16(buf, size)
 
@@ -237,6 +237,22 @@ func decodeSuback(body []byte) (uint16, []byte, error) {
 	}
 
 	return binary.BigEndian.Uint16(body), body[lengthPrefixBytes:], nil
+}
+
+// validTopic checks a topic name: 1 to 65535 bytes and no wildcard (MQTT
+// 3.1.1 sections 3.3.2.1 and 4.7.3).
+func validTopic(topic string) error {
+	if topic == "" || len(topic) > maxStringLength {
+		return fmt.Errorf("%w: topic name must have 1 to %d bytes",
+			ErrProtocol, maxStringLength)
+	}
+
+	if strings.ContainsAny(topic, multiLevel+singleLevel) {
+		return fmt.Errorf("%w: topic name %q has a wildcard",
+			ErrProtocol, topic)
+	}
+
+	return nil
 }
 
 // The topic filter wildcards of MQTT 3.1.1 section 4.7.1.

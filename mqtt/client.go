@@ -97,7 +97,7 @@ func Dial(ctx context.Context, address, clientID string) (*Client, error) {
 
 	client, err := Connect(ctx, conn, clientID)
 	if err != nil {
-		_ = conn.Close() // the handshake error is the one to report
+		_ = conn.Close() // Connect leaves conn to its caller on an error
 
 		return nil, err
 	}
@@ -106,12 +106,19 @@ func Dial(ctx context.Context, address, clientID string) (*Client, error) {
 }
 
 // Connect runs the MQTT handshake on an open connection and returns the
-// client that owns it. The client closes conn when it is closed.
+// client that owns it. The client closes conn when it is closed. When
+// Connect returns an error, conn stays open and the caller closes it. The
+// client id has at most 65535 bytes (MQTT 3.1.1 section 1.5.3).
 func Connect(
 	ctx context.Context,
 	conn net.Conn,
 	clientID string,
 ) (*Client, error) {
+	if len(clientID) > maxStringLength {
+		return nil, fmt.Errorf("%w: client id over %d bytes",
+			ErrProtocol, maxStringLength)
+	}
+
 	deadline, ok := ctx.Deadline()
 	if ok {
 		_ = conn.SetDeadline(deadline) // net.Pipe and TCP both accept it
@@ -154,9 +161,15 @@ func Connect(
 	return client, nil
 }
 
-// Publish sends one message at QoS 0.
+// Publish sends one message at QoS 0. The topic name has 1 to 65535 bytes
+// and no wildcard (MQTT 3.1.1 sections 3.3.2.1 and 4.7.3).
 func (c *Client) Publish(topic string, payload []byte) error {
-	err := c.write(encodePublish(topic, payload))
+	err := validTopic(topic)
+	if err != nil {
+		return err
+	}
+
+	err = c.write(encodePublish(topic, payload))
 	if err != nil {
 		return fmt.Errorf("mqtt: publish %s: %w", topic, err)
 	}
@@ -217,7 +230,9 @@ func (c *Client) Err() error {
 const closeWait = time.Second
 
 // Close sends DISCONNECT, waiting at most one second, and closes the
-// connection.
+// connection. It always returns nil, so that Client is an io.Closer: the
+// connection closes whether DISCONNECT was sent or not. Close does not wait
+// for the read loop; wait on [Client.Done] for that.
 func (c *Client) Close() error {
 	_ = c.conn.SetWriteDeadline(time.Now().Add(closeWait))
 	_ = c.write(encodeDisconnect()) // best effort: the socket closes anyway

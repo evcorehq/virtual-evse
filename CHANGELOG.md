@@ -45,7 +45,9 @@ with the section names of Conventional Changelog. The project follows
 
 - `mqtt.Client`: an MQTT 3.1.1 client on the standard library, QoS 0 only:
   `Dial`, `Connect`, `Publish`, `Subscribe` (with the + and # wildcards),
-  `Done`, `Err`, `Close`, and `mqtt.Match` for topic filters. It talks to
+  `Done`, `Err`, `Close`, and `mqtt.Match` for topic filters. It refuses a
+  topic name that is empty, over 65535 bytes or holds a wildcard, and a
+  client id over 65535 bytes, with an error that wraps `ErrProtocol`. It talks to
   the EVerest broker in the same host or container, so no outside MQTT
   module is needed.
 - `mqtt` names the API types of the versioned EVerest API
