@@ -98,6 +98,7 @@ lists the `make` targets.
 | [docs/roadmap.md](docs/roadmap.md) | Phases, deliverables and exit criteria |
 | [docs/upstream.md](docs/upstream.md) | How we follow EVerest releases, and the facts we rely on |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records |
+| [docs/testing.md](docs/testing.md) | Testing policy: test levels, what a change owes, how to run them |
 | [AGENTS.md](AGENTS.md) | Rules for people and coding agents who change this repository |
 
 ## Principles
