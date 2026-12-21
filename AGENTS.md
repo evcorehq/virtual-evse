@@ -28,10 +28,11 @@ Read first:
 | `profile` | The station profile and its validation |
 | `render` | The EVerest files for a profile: manager YAML, and the 1.6 JSON or the 2.x device model variables |
 | `backend` | Start and stop a station; the runtime interface and the docker backend |
-| `mqtt` | The EVerest MQTT topic names |
+| `mqtt` | The EVerest MQTT topic names, and the MQTT client (QoS 0, standard library only) |
+| `carsim` | The car command strings of EvManager; the only package that knows them |
 
-The station API (`station`), the car commands (`carsim`), `vevse serve` and
-the CLI come in roadmap phase 3.
+The station API (`station`), `vevse serve` and the CLI come in roadmap
+phase 3.
 
 ## Prerequisites
 

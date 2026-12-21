@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MIT
+
+package carsim
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/evcorehq/virtual-evse/mqtt"
+)
+
+// ErrInvalidDemand is the error that [Demand.Validate] wraps.
+var ErrInvalidDemand = errors.New("invalid car demand")
+
+// Phase counts the car can draw on. EvManager treats any value other than
+// "3" as one phase.
+const (
+	SinglePhase = 1
+	ThreePhases = 3
+)
+
+// park is how long, in seconds, a list waits at its end. EvManager stops
+// following the control pilot when a list ends, so every list that leaves
+// the car plugged in ends with this sleep. 36000 seconds (10 hours) is the
+// value EvManager's own documentation and code use.
+const park = "sleep 36000"
+
+// noCurrent is zero ampere.
+const noCurrent = 0.0
+
+// shortestFloat and float64Bits make strconv.FormatFloat print the
+// shortest text that reads back as the same float64.
+const (
+	shortestFloat = -1
+	float64Bits   = 64
+)
+
+// Car command names of EvManager (car_simulatorImpl.cpp, everest-core
+// 2026.10.0).
+const (
+	cmdWaitPowerReady     = "iec_wait_pwr_ready"
+	cmdDrawPowerRegulated = "draw_power_regulated"
+	cmdPause              = "pause"
+	cmdUnplug             = "unplug"
+	separator             = ";"
+)
+
+// Command is one message to the simulated car.
+type Command struct {
+	// Topic is the MQTT topic.
+	Topic string
+	// Payload is the message text.
+	Payload string
+}
+
+// Demand is the power the car asks for in basic AC charging (IEC 61851).
+type Demand struct {
+	// CurrentA is the current per phase, in ampere. It must be above 0.
+	CurrentA float64
+	// Phases is [SinglePhase] or [ThreePhases].
+	Phases int
+}
+
+// Validate checks the demand. It returns an error that wraps
+// [ErrInvalidDemand], or nil.
+func (d Demand) Validate() error {
+	if !(d.CurrentA > noCurrent) { // also refuses NaN
+		return fmt.Errorf("%w: CurrentA %v is not above 0",
+			ErrInvalidDemand, d.CurrentA)
+	}
+
+	if d.Phases != SinglePhase && d.Phases != ThreePhases {
+		return fmt.Errorf("%w: Phases %d is not 1 or 3",
+			ErrInvalidDemand, d.Phases)
+	}
+
+	return nil
+}
+
+func (d Demand) draw() string {
+	return cmdDrawPowerRegulated + " " +
+		strconv.FormatFloat(d.CurrentA, 'g', shortestFloat, float64Bits) + "," +
+		strconv.Itoa(d.Phases)
+}
+
+func list(commands ...string) string {
+	return strings.Join(commands, separator)
+}
+
+// PlugIn connects the car to the connector. The car waits until the EVSE
+// offers power, which it does once the session is authorized, then draws
+// the demand until the next command.
+func PlugIn(connectorID int, demand Demand) (Command, error) {
+	err := demand.Validate()
+	if err != nil {
+		return Command{}, err
+	}
+
+	return Command{
+		Topic:   mqtt.CarTopic(connectorID, mqtt.CarExecuteChargingSession),
+		Payload: list(cmdWaitPowerReady, demand.draw(), park),
+	}, nil
+}
+
+// SetDemand changes the power the plugged-in car draws. It also resumes a
+// paused car.
+func SetDemand(connectorID int, demand Demand) (Command, error) {
+	err := demand.Validate()
+	if err != nil {
+		return Command{}, err
+	}
+
+	return Command{
+		Topic:   mqtt.CarTopic(connectorID, mqtt.CarModifyChargingSession),
+		Payload: list(demand.draw(), park),
+	}, nil
+}
+
+// Pause stops the car drawing power while it stays plugged in (control
+// pilot back to state B).
+func Pause(connectorID int) Command {
+	return Command{
+		Topic:   mqtt.CarTopic(connectorID, mqtt.CarModifyChargingSession),
+		Payload: list(cmdPause, park),
+	}
+}
+
+// Unplug disconnects the car.
+func Unplug(connectorID int) Command {
+	return Command{
+		Topic:   mqtt.CarTopic(connectorID, mqtt.CarModifyChargingSession),
+		Payload: cmdUnplug,
+	}
+}

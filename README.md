@@ -70,7 +70,8 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | [`profile`](profile) | One station: OCPP version, identity, CSMS URL, security profile, EVSEs |
 | [`render`](render) | The files EVerest reads for a profile |
 | [`backend`](backend) | Start and stop a station (docker backend) |
-| [`mqtt`](mqtt) | The EVerest MQTT topic names |
+| [`mqtt`](mqtt) | The EVerest MQTT topic names, and a small MQTT 3.1.1 client (QoS 0) on the standard library |
+| [`carsim`](carsim) | The commands of the simulated car: plug in, demand, pause, unplug |
 
 ```go
 files, err := render.Render(profile.Profile{

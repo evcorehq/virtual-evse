@@ -29,6 +29,11 @@ that bumps the EVerest version checks each row again
 | Car commands include `sleep`, `plugin`, `unplug`, `iec_wait_pwr_ready`, `draw_power_regulated`, `draw_power_fixed`, `pause`, `error_e`, `diode_fail`, `rcd_current`, `iso_*` | `modules/EV/EvManager/main` | `main` |
 | Car topics: `everest_external/nodered/{connector_id}/carsim/cmd/enable`, `.../execute_charging_session`, `.../modify_charging_session` | `EvManager/main/car_simulatorImpl.cpp` | `2026.10.0` |
 | Versioned API topics start with `everest_api/1/{api_type}/{module_id}/` and use `e2m` / `m2e` | `docs/source/reference/EVerest_API/*.yaml` | `main` |
+| `{api_type}` is the module name without `_API`: `auth_token_provider_API` publishes under `everest_api/1/auth_token_provider/` | `pathname` in `docs/source/reference/EVerest_API/*.yaml` | `2026.10.0` |
+| A token reaches `Auth` on `.../auth_token_provider/{module_id}/m2e/provided_token` as a `ProvidedIdToken` (`id_token.value`, `id_token.type`, `authorization_type`) | `auth_token_provider_API.yaml` | `2026.10.0` |
+| `execute_charging_session` is refused unless the car is at control pilot A or B; `modify_charging_session` replaces the running list at once; a list that ends stops the simulation ticks, so a list ends with `sleep 36000` | `modules/EV/EvManager/docs/index.rst` | `2026.10.0` |
+| `draw_power_regulated {A},{phases}` reads the current with `std::stod`; any phase value other than `3` means one phase | `EvManager/main/car_simulation.cpp` | `2026.10.0` |
+| `iec_wait_pwr_ready` plugs the car in (control pilot B) and waits until the EVSE drives a PWM duty cycle between 7 % and 97 %, which it does once the session is authorized | `EvManager/main/car_simulation.cpp` | `2026.10.0` |
 | API modules used: `auth_token_provider_API`, `generic_error_raiser_API`, `evse_manager_consumer_API`, `ocpp_consumer_API`; later `evse_board_support_API`, `ev_board_support_API`, `powermeter_API` | `modules/API/EVerestAPI` | `2026.10.0` |
 
 ## Facts the config renderer relies on
