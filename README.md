@@ -82,9 +82,10 @@ files, err := render.Render(profile.Profile{
     MaxCurrentA:   32,
     Vendor:        "evcore",
     Model:         "virtual-evse",
-})
+}, "/var/lib/vevse/cp001")
 // files["config.yaml"] is the EVerest manager configuration,
-// files["device-model.json"] the OCPP 2.0.1 settings.
+// files["device-model.json"] the OCPP 2.0.1 settings. Write them to
+// /var/lib/vevse/cp001; EVerest keeps the station's databases there.
 ```
 
 The module uses only the standard library today. [AGENTS.md](AGENTS.md)

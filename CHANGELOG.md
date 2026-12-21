@@ -8,6 +8,22 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- `render`: EVerest 2026.10.0 ignored the OCPP 1.6 settings, so a 1.6
+  station booted with EVerest's own identity, vendor and model. OCPPmulti
+  reads the legacy 1.6 JSON only during its one-time migration into the
+  device model. The manager configuration now turns that migration on,
+  takes `config.json` as the base and the rendered `ocpp16.json` as the user
+  config over it, and keeps every OCPP database in the station folder.
+  **Breaking:** `render.Render` takes the absolute station folder as its
+  second argument (`render.ErrInvalidDir` otherwise).
+- `render`: the manager configuration starts `token_api`
+  (`auth_token_provider_API`) and one `evse_api_N`
+  (`evse_manager_consumer_API`) per EVSE, for the station API.
+- `backend`: the docker backend mounts the station folder writable, since
+  EVerest writes its databases there.
+
 ### Build System
 
 - Adopt the testing policy in [docs/testing.md](docs/testing.md): each test

@@ -27,7 +27,8 @@ type Station struct {
 	// "ghcr.io/evcorehq/virtual-evse:2026.10.0".
 	Image string
 	// ConfigDir is the host folder that holds the rendered files. The
-	// backend mounts it read-only at /etc/vevse.
+	// backend mounts it at /etc/vevse, writable, because EVerest keeps the
+	// station's OCPP databases there (render.Render).
 	ConfigDir string
 	// Env holds extra environment variables for EVerest.
 	Env map[string]string
@@ -108,7 +109,7 @@ func execRun(ctx context.Context, name string, args ...string) error {
 	return fmt.Errorf("%s: %w", name, err)
 }
 
-// mountSpec returns the read-only bind mount of dir at [ConfigMount]. The
+// mountSpec returns the writable bind mount of dir at [ConfigMount]. The
 // --mount value is one CSV record, so a dir that holds a comma or a quote
 // is quoted; a colon needs nothing, unlike in --volume.
 func mountSpec(dir string) string {
@@ -119,7 +120,6 @@ func mountSpec(dir string) string {
 		"type=bind",
 		"source=" + dir,
 		"target=" + ConfigMount,
-		"readonly",
 	})
 	writer.Flush()
 

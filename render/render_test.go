@@ -28,6 +28,7 @@ const (
 	oneProfile  = 1
 	noEVSE      = 0
 	first       = 0
+	stationDir  = "/var/lib/vevse/cp001"
 )
 
 func station(version profile.Version, evses int) profile.Profile {
@@ -49,7 +50,7 @@ func station(version profile.Version, evses int) profile.Profile {
 func mustRender(t *testing.T, prof profile.Profile) render.Files {
 	t.Helper()
 
-	files, err := render.Render(prof)
+	files, err := render.Render(prof, stationDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,9 +61,20 @@ func mustRender(t *testing.T, prof profile.Profile) render.Files {
 func TestRender_invalidProfile(t *testing.T) {
 	t.Parallel()
 
-	_, err := render.Render(station(profile.OCPP16, noEVSE))
+	_, err := render.Render(station(profile.OCPP16, noEVSE), stationDir)
 	if !errors.Is(err, profile.ErrInvalidProfile) {
 		t.Fatalf("got %v, want ErrInvalidProfile", err)
+	}
+}
+
+func TestRender_relativeDir(t *testing.T) {
+	t.Parallel()
+
+	for _, dir := range []string{"", "station", "./cp001"} {
+		_, err := render.Render(station(profile.OCPP16, oneEVSE), dir)
+		if !errors.Is(err, render.ErrInvalidDir) {
+			t.Errorf("%q: got %v, want ErrInvalidDir", dir, err)
+		}
 	}
 }
 
@@ -104,9 +116,17 @@ func TestRender_manager16(t *testing.T) {
 
 	assertContains(t, manager,
 		"Mode: Only1.6",
-		"ChargePointConfigPath: ocpp16.json",
+		"EnableLegacyConfigMigration: true",
+		"ChargePointConfigPath: config.json",
+		`UserConfigPath: "/var/lib/vevse/cp001/ocpp16.json"`,
+		`DatabasePath: "/var/lib/vevse/cp001/ocpp16"`,
+		`DeviceModelDatabasePath: "/var/lib/vevse/cp001/device_model_storage.db"`,
 		"evse_manager_1:",
 		"evse_manager_2:",
+		"token_api:",
+		"module: auth_token_provider_API",
+		"evse_api_1:",
+		"evse_api_2:",
 		`connector_type: "cType2"`,
 		"fuse_limit_A: 16.0",
 		"fuse_limit_A: 32.0",
@@ -123,10 +143,17 @@ func TestRender_manager21(t *testing.T) {
 	files := mustRender(t, station(profile.OCPP21, oneEVSE))
 	manager := string(files[render.ManagerFile])
 
-	assertContains(t, manager, "Mode: Only2")
+	assertContains(t, manager,
+		"Mode: Only2",
+		`CoreDatabasePath: "/var/lib/vevse/cp001/ocpp201"`,
+		"token_api:",
+		"evse_api_1:",
+	)
 
-	if strings.Contains(manager, "ChargePointConfigPath") {
-		t.Error("2.1 manager config names ChargePointConfigPath")
+	for _, key := range []string{"ChargePointConfigPath", "UserConfigPath"} {
+		if strings.Contains(manager, key) {
+			t.Errorf("2.1 manager config names %s", key)
+		}
 	}
 }
 

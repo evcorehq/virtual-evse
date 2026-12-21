@@ -23,7 +23,10 @@ that bumps the EVerest version checks each row again
 | `OCPPmulti` runs OCPP 1.6, 2.0.1 and 2.1 | `modules/EVSE/OCPPmulti` | `2026.10.0` |
 | `Mode` takes `Only1.6`, `Only2`, `Prefer1.6`, `Prefer2`; default `Only2` | `OCPPmulti/manifest.yaml` | `2026.10.0` |
 | 2.0.1 or 2.1 is chosen by `InternalCtrlr.SupportedOcppVersions` | `lib/everest/ocpp/config/common/component_config/standardized/InternalCtrlr.json` | `main` |
-| 1.6 is configured by the legacy JSON (`ChargePointConfigPath`) or by the device model only | `OCPPmulti/docs/index.rst` | `main` |
+| 1.6 is configured by the device model. The legacy JSON is read only with `EnableLegacyConfigMigration: true`, once, while the device model database does not exist: the base (`ChargePointConfigPath`) with the user config (`UserConfigPath`) merged over it as a JSON merge patch | `OCPPmulti/manifest.yaml`, `charge_point_config_factory_v16.cpp` | `2026.10.0`, run locally 2026-12-21 |
+| A relative `ChargePointConfigPath` is read from `share/everest/modules/OCPP/`; of the files there, `config.json` passes the 1.6 schema and `config-docker.json` fails it (its `Custom` section) | `generic_ocpp.cpp` `update_path`, run locally | `2026.10.0` |
+| The OCPP databases default to fixed paths (`/tmp/ocpp_1_6_charge_point`, `share/.../device_model_storage.db`), so each station sets `DatabasePath`, `CoreDatabasePath`, `DeviceModelDatabasePath` and `EverestDeviceModelDatabasePath` in its own folder | `OCPPmulti/manifest.yaml` | `2026.10.0` |
+| `auth_token_provider_API` and `evse_manager_consumer_API` raise a communication fault unless the client checks in, so the renderer sets `cfg_communication_check_to_s: 0` | the modules' `manifest.yaml` | `2026.10.0` |
 | SIL configs exist: `config-sil-ocpp.yaml`, `config-sil-ocpp201.yaml`, `config-sil-ocpp-multi.yaml`, `config-sil-ocpp-API.yaml`, `config-sil-two-evse.yaml` | `config/` | `2026.10.0` |
 | Simulators: `YetiSimulator`, `EvManager`, `SlacSimulator`, `IMDSimulator`, `DCSupplySimulator` | `modules/Simulation`, `modules/EV` | `2026.10.0` |
 | Car commands include `sleep`, `plugin`, `unplug`, `iec_wait_pwr_ready`, `draw_power_regulated`, `draw_power_fixed`, `pause`, `error_e`, `diode_fail`, `rcd_current`, `iso_*` | `modules/EV/EvManager/main` | `main` |
@@ -33,7 +36,9 @@ that bumps the EVerest version checks each row again
 
 ## Facts the config renderer relies on
 
-To confirm when the renderer first starts EVerest (phase 3).
+Confirmed on 2026-12-21: EVerest 2026.10.0, built from the tag, started
+from the rendered files alone and ran a full OCPP 1.6 transaction (boot,
+authorize, start, meter values, stop).
 
 | Fact | Where | Checked at |
 | --- | --- | --- |

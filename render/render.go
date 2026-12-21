@@ -6,7 +6,9 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 	"text/template"
@@ -24,6 +26,17 @@ const (
 	// and 2.1 only).
 	DeviceModelFile = "device-model.json"
 )
+
+// ErrInvalidDir is the error Render wraps when the station folder is not
+// an absolute path.
+var ErrInvalidDir = errors.New("render: station folder must be absolute")
+
+// ocpp16BaseConfig is the libocpp 1.6 configuration that OCPPmulti
+// migrates into its device model on first start, before it applies
+// [OCPP16File] on top. A relative path is read from EVerest's
+// share/everest/modules/OCPP folder. config.json passes the 1.6 schema;
+// config-docker.json does not in 2026.10.0 (docs/upstream.md).
+const ocpp16BaseConfig = "config.json"
 
 // OCPPmulti modes (OCPPmulti manifest, everest-core 2026.10.0).
 const (
@@ -47,16 +60,23 @@ var managerTemplate string
 type Files map[string][]byte
 
 // Render validates the profile and returns the files EVerest needs for it:
-// [ManagerFile], and [OCPP16File] or [DeviceModelFile].
-func Render(prof profile.Profile) (Files, error) {
+// [ManagerFile], and [OCPP16File] or [DeviceModelFile]. dir is the
+// absolute folder where the caller writes the files. EVerest reads them
+// there and keeps the station's OCPP databases in it, so a new folder
+// starts a new station. It must be writable.
+func Render(prof profile.Profile, dir string) (Files, error) {
 	err := prof.Validate()
 	if err != nil {
 		return nil, fmt.Errorf("render: %w", err)
 	}
 
+	if !path.IsAbs(dir) {
+		return nil, fmt.Errorf("%w: %q", ErrInvalidDir, dir)
+	}
+
 	files := Files{}
 
-	manager, err := renderManager(prof)
+	manager, err := renderManager(prof, path.Clean(dir))
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +104,8 @@ type managerData struct {
 	GridLimitA            string
 	Mode                  string
 	ChargePointConfigPath string
+	UserConfigPath        string
+	Dir                   string
 }
 
 // Ampere values carry one decimal, as in the upstream configs.
@@ -105,7 +127,7 @@ func gridLimit(prof profile.Profile) string {
 	return formatAmpere(prof.MaxCurrentA * float64(prof.EVSEs))
 }
 
-func renderManager(prof profile.Profile) ([]byte, error) {
+func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 	data := managerData{
 		EVSEs:                 prof.EVSEs,
 		EVSEList:              make([]int, prof.EVSEs),
@@ -114,6 +136,8 @@ func renderManager(prof profile.Profile) ([]byte, error) {
 		GridLimitA:            gridLimit(prof),
 		Mode:                  modeOnly2,
 		ChargePointConfigPath: "",
+		UserConfigPath:        "",
+		Dir:                   dir,
 	}
 
 	// EVerest numbers EVSEs from 1.
@@ -123,7 +147,8 @@ func renderManager(prof profile.Profile) ([]byte, error) {
 
 	if prof.OCPPVersion == profile.OCPP16 {
 		data.Mode = modeOnly16
-		data.ChargePointConfigPath = OCPP16File
+		data.ChargePointConfigPath = ocpp16BaseConfig
+		data.UserConfigPath = path.Join(dir, OCPP16File)
 	}
 
 	tmpl, err := template.New(ManagerFile).Parse(managerTemplate)
@@ -147,9 +172,9 @@ func baseURL(prof profile.Profile) string {
 	return strings.TrimRight(prof.CSMSURL, "/") + "/"
 }
 
-// renderOCPP16 returns the libocpp 1.6 configuration: the sections and keys
-// of lib/everest/ocpp/config/v16/config-docker.json in everest-core
-// 2026.10.0, with the profile's values.
+// renderOCPP16 returns the libocpp 1.6 user configuration: the keys that
+// differ from the base configuration, with the profile's values. OCPPmulti
+// merges it over the base as a JSON merge patch (RFC 7396).
 func renderOCPP16(prof profile.Profile) ([]byte, error) {
 	security := map[string]any{
 		"SecurityProfile": prof.SecurityProfile,

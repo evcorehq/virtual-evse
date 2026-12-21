@@ -96,6 +96,8 @@ active_modules:
       token_provider:
         - module_id: ocpp
           implementation_id: auth_provider
+        - module_id: token_api
+          implementation_id: main
       token_validator:
         - module_id: ocpp
           implementation_id: auth_validator
@@ -109,8 +111,14 @@ active_modules:
     config_module:
       Mode: {{.Mode}}
 {{- if .ChargePointConfigPath}}
+      EnableLegacyConfigMigration: true
       ChargePointConfigPath: {{.ChargePointConfigPath}}
+      UserConfigPath: "{{.UserConfigPath}}"
+      DatabasePath: "{{.Dir}}/ocpp16"
 {{- end}}
+      CoreDatabasePath: "{{.Dir}}/ocpp201"
+      DeviceModelDatabasePath: "{{.Dir}}/device_model_storage.db"
+      EverestDeviceModelDatabasePath: "{{.Dir}}/everest_device_model_storage.db"
     connections:
       evse_manager:
 {{- range .EVSEList}}
@@ -170,5 +178,19 @@ active_modules:
 {{- end}}
   system:
     module: System
+  token_api:
+    module: auth_token_provider_API
+    config_module:
+      cfg_communication_check_to_s: 0
+{{- range .EVSEList}}
+  evse_api_{{.}}:
+    module: evse_manager_consumer_API
+    config_module:
+      cfg_communication_check_to_s: 0
+    connections:
+      evse_manager:
+        - module_id: evse_manager_{{.}}
+          implementation_id: evse
+{{- end}}
 
 x-module-layout: {}

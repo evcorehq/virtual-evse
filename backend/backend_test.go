@@ -36,7 +36,7 @@ func TestRunArgs(t *testing.T) {
 
 	want := []string{
 		"run", "--detach", "--name", name,
-		"--mount", "type=bind,source=/tmp/cp001,target=/etc/vevse,readonly",
+		"--mount", "type=bind,source=/tmp/cp001,target=/etc/vevse",
 		"--env", "A=1", "--env", "B=2",
 		image,
 	}
@@ -51,9 +51,9 @@ func TestRunArgs_mountQuoting(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		"/tmp/a:b": "type=bind,source=/tmp/a:b,target=/etc/vevse,readonly",
-		"/tmp/a,b": `type=bind,"source=/tmp/a,b",target=/etc/vevse,readonly`,
-		`/tmp/a"b`: `type=bind,"source=/tmp/a""b",target=/etc/vevse,readonly`,
+		"/tmp/a:b": "type=bind,source=/tmp/a:b,target=/etc/vevse",
+		"/tmp/a,b": `type=bind,"source=/tmp/a,b",target=/etc/vevse`,
+		`/tmp/a"b`: `type=bind,"source=/tmp/a""b",target=/etc/vevse`,
 	}
 	for dir, want := range cases {
 		s := station()
