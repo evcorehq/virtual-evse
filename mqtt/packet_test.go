@@ -16,6 +16,7 @@ import (
 
 const (
 	topicAB       = "a/b"
+	allBelowA     = "a/#"
 	finance       = "/finance"
 	wantProtocol  = "got %v, want ErrProtocol"
 	keepAliveTest = 30 * time.Second
@@ -74,7 +75,7 @@ func TestEncodeConnect(t *testing.T) {
 func TestEncodeSubscribe(t *testing.T) {
 	t.Parallel()
 
-	got := encodeSubscribe(packetIDTest, "a/#")
+	got := encodeSubscribe(packetIDTest, allBelowA)
 	want := wire(t, "82 08 0007 0003 612f23 00")
 
 	if !bytes.Equal(got, want) {
@@ -234,7 +235,7 @@ func TestDecodeSuback(t *testing.T) {
 func TestValidFilter(t *testing.T) {
 	t.Parallel()
 
-	good := []string{"a", topicAB, "#", "a/#", "+", "a/+/c", "+/+"}
+	good := []string{"a", topicAB, "#", allBelowA, "+", "a/+/c", "+/+"}
 	bad := []string{"", "a#", "a/#/b", "a+", "a/b+/c", "#/a"}
 
 	for _, filter := range good {
@@ -304,4 +305,25 @@ func FuzzReadPacket(f *testing.F) {
 		default:
 		}
 	})
+}
+
+// MQTT 3.1.1 sections 3.3.2.1 and 4.7.3: a topic name has at least one
+// byte, at most 65535, and no wildcard.
+func TestValidTopic(t *testing.T) {
+	t.Parallel()
+
+	tooLong := strings.Repeat("a", maxStringLength+lastOffset)
+	bad := []string{"", allBelowA, "a/+/b", "+", tooLong}
+
+	err := validTopic(topicAB)
+	if err != nil {
+		t.Errorf("%q: %v", topicAB, err)
+	}
+
+	for _, topic := range bad {
+		err := validTopic(topic)
+		if !errors.Is(err, ErrProtocol) {
+			t.Errorf("%.20q: got %v, want ErrProtocol", topic, err)
+		}
+	}
 }

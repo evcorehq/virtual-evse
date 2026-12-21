@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -54,11 +55,12 @@ const (
 	topicA       = "a"
 	sessionTopic = "everest_api/1/evse_manager_consumer/evse_1/e2m/" +
 		"session_event"
-	sessionsFilter = "everest_api/1/evse_manager_consumer/+/e2m/#"
-	enableTopic    = "everest_external/nodered/1/carsim/cmd/enable"
-	idBytes        = 2
-	loopback       = "127.0.0.1:0"
-	subackRefused  = 0x80 // MQTT 3.1.1 section 3.9.3
+	sessionsFilter  = "everest_api/1/evse_manager_consumer/+/e2m/#"
+	enableTopic     = "everest_external/nodered/1/carsim/cmd/enable"
+	idBytes         = 2
+	loopback        = "127.0.0.1:0"
+	subackRefused   = 0x80 // MQTT 3.1.1 section 3.9.3
+	wantProtocolErr = "got %v, want ErrProtocol"
 )
 
 // CONNACK bodies: session present 0, return code 0 (accepted) or 5 (not
@@ -385,5 +387,38 @@ func TestClientConcurrentUse(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// Publish refuses a topic name that MQTT 3.1.1 section 3.3.2.1 forbids,
+// before it writes anything.
+func TestClientPublishRefusesBadTopic(t *testing.T) {
+	t.Parallel()
+
+	client, _ := connected(t)
+
+	err := client.Publish("a/#", nil)
+	if !errors.Is(err, ErrProtocol) {
+		t.Errorf(wantProtocolErr, err)
+	}
+}
+
+// MQTT 3.1.1 section 1.5.3: the client id is a string of at most 65535
+// bytes.
+func TestConnectRefusesLongClientID(t *testing.T) {
+	t.Parallel()
+
+	clientEnd, brokerEnd := net.Pipe()
+
+	t.Cleanup(func() {
+		_ = clientEnd.Close()
+		_ = brokerEnd.Close()
+	})
+
+	long := strings.Repeat("a", maxStringLength+lastOffset)
+
+	_, err := Connect(testContext(t), clientEnd, long)
+	if !errors.Is(err, ErrProtocol) {
+		t.Errorf(wantProtocolErr, err)
 	}
 }
