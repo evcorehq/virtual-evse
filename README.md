@@ -130,6 +130,12 @@ vevse evse unplug --station cp001 --evse 1
 vevse station stop --station cp001
 ```
 
+`vevse serve` listens on 127.0.0.1:50051. The API has no TLS and no
+authentication, so a `--grpc` address off the loopback exposes the
+station controls and each profile's `basic_auth_password` in plain text.
+Each station runs in `<data-dir>/<station id>`; `serve` refuses the
+station ids `.` and `..`.
+
 [AGENTS.md](AGENTS.md) lists the `make` targets.
 
 ## Dependencies

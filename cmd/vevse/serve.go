@@ -51,7 +51,9 @@ func newServe() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&flags.grpc, "grpc", "127.0.0.1:50051",
-		"address of the gRPC API")
+		"address of the gRPC API; the API has no TLS and no auth, so "+
+			"an address off the loopback exposes the station controls "+
+			"and each profile's basic_auth_password")
 	cmd.Flags().StringVar(&flags.dataDir, "data-dir", "/var/lib/vevse",
 		"folder that holds one folder per station")
 	cmd.Flags().StringVar(&flags.prefix, "everest-prefix",
@@ -75,9 +77,14 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 			prof profile.Profile,
 			demand carsim.Demand,
 		) (*station.Station, error) {
+			dir, err := stationDir(flags.dataDir, prof.StationID)
+			if err != nil {
+				return nil, err
+			}
+
 			return station.New(station.Config{
 				Profile:    prof,
-				Dir:        filepath.Join(flags.dataDir, prof.StationID),
+				Dir:        dir,
 				EVerestDir: "",
 				Runtime:    runtime,
 				Image:      "",
@@ -119,4 +126,17 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 	defer cancel()
 
 	return srv.StopAll(stopCtx) //nolint:wrapcheck // a gRPC status
+}
+
+// stationDir returns the folder of the station id under dataDir. It
+// refuses an id that is not a single folder name inside dataDir, such as
+// "." or "..", which the station identity allows (identifierString).
+func stationDir(dataDir, stationID string) (string, error) {
+	dir := filepath.Join(dataDir, stationID)
+	if filepath.Dir(dir) != filepath.Clean(dataDir) {
+		return "", fmt.Errorf("%w: station id %q is not a folder name",
+			station.ErrInvalidConfig, stationID)
+	}
+
+	return dir, nil
 }

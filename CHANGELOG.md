@@ -57,7 +57,9 @@ with the section names of Conventional Changelog. The project follows
   `evse plug-in|unplug|pause|resume|demand`, `token present`, `events`
   and `version` are clients of it. They find the server with `--server` or
   `VEVSE_SERVER`, check the API version, print text or `--output json`,
-  and exit 0, 1 (refused), 2 (usage) or 3 (unreachable).
+  and exit 0, 1 (refused), 2 (usage) or 3 (unreachable). `serve`
+  refuses the station ids `.` and `..` (InvalidArgument), which would put
+  the station folder outside `--data-dir`.
 - `backend`: `ErrStationExists`, `ErrBrokerInUse` and `ErrNoStation`
   build on every platform, so clients on Windows can test for them.
 
