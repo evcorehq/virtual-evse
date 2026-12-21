@@ -1,0 +1,272 @@
+//go:build unix && !unit && !integration
+
+// SPDX-License-Identifier: MIT
+
+package backend_test
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/backend"
+)
+
+// The Process tests replace the broker and the EVerest manager with this
+// test binary: run under the name "broker" it listens on the broker
+// address, run as "manager" it writes its arguments to a file in its
+// working directory. Both wait for SIGTERM (docs/testing.md section 1).
+
+const (
+	fakeBroker  = "broker"
+	fakeManager = "manager"
+	argsFile    = "manager-args"
+	stationName = "cp003"
+	argsMode    = 0o600
+	exitOK      = 0
+	exitFailed  = 1
+	programArg  = 0
+	firstArg    = 1
+	oneSignal   = 1
+	binMode     = 0o700
+	waitLimit   = 10 * time.Second
+	pollEvery   = 20 * time.Millisecond
+)
+
+func TestMain(m *testing.M) {
+	switch filepath.Base(os.Args[programArg]) {
+	case fakeBroker:
+		os.Exit(runFakeBroker())
+	case fakeManager:
+		os.Exit(runFakeManager())
+	default:
+		m.Run()
+	}
+}
+
+func runFakeBroker() int {
+	var config net.ListenConfig
+
+	listener, err := config.Listen(context.Background(), "tcp",
+		backend.BrokerAddress)
+	if err != nil {
+		return exitFailed
+	}
+
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+
+			_ = conn.Close() // the fake only accepts
+		}
+	}()
+
+	awaitTerm()
+
+	return exitOK
+}
+
+func runFakeManager() int {
+	args := strings.Join(
+		os.Args[firstArg:],
+		" ",
+	) + " " + os.Getenv(
+		"VEVSE_TEST",
+	)
+
+	// argsFile is a constant name in the working directory.
+	//nolint:gosec // see above
+	err := os.WriteFile(argsFile, []byte(args), argsMode)
+	if err != nil {
+		return exitFailed
+	}
+
+	awaitTerm()
+
+	return exitOK
+}
+
+func awaitTerm() {
+	terms := make(chan os.Signal, oneSignal)
+	signal.Notify(terms, syscall.SIGTERM)
+	<-terms
+}
+
+// fakes holds the fake EVerest prefix and the fake broker program.
+type fakes struct {
+	prefix string
+	broker string
+}
+
+// fakePrefix links the test binary as <prefix>/bin/manager and as
+// <prefix>/broker.
+func fakePrefix(t *testing.T) fakes {
+	t.Helper()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	prefix := t.TempDir()
+	bin := filepath.Join(prefix, "bin")
+
+	err = os.Mkdir(bin, binMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	broker := filepath.Join(prefix, fakeBroker)
+	for _, link := range []string{filepath.Join(bin, fakeManager), broker} {
+		err = os.Symlink(self, link)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return fakes{prefix: prefix, broker: broker}
+}
+
+func awaitFile(t *testing.T, path string) string {
+	t.Helper()
+
+	deadline := time.Now().Add(waitLimit)
+	for time.Now().Before(deadline) {
+		data, err := os.ReadFile(path) //nolint:gosec // a test temp file
+		if err == nil {
+			return string(data)
+		}
+
+		time.Sleep(pollEvery)
+	}
+
+	t.Fatalf("%s not written", path)
+
+	return ""
+}
+
+// Not parallel: the broker address is fixed.
+//
+//nolint:paralleltest // see above
+func TestProcess_startStop(t *testing.T) {
+	fake := fakePrefix(t)
+	prefix := fake.prefix
+	dir := t.TempDir()
+	process := &backend.Process{Prefix: prefix, Broker: fake.broker}
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	err := process.Start(ctx, backend.Station{
+		Name:      stationName,
+		Image:     "",
+		ConfigDir: dir,
+		Env:       map[string]string{"VEVSE_TEST": "env-ok"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := awaitFile(t, filepath.Join(dir, argsFile))
+	want := "--prefix " + prefix + " --config " +
+		filepath.Join(dir, "config.yaml") + " env-ok"
+
+	if got != want {
+		t.Errorf("manager got %q, want %q", got, want)
+	}
+
+	err = process.Start(ctx, backend.Station{
+		Name: stationName, Image: "", ConfigDir: dir, Env: nil,
+	})
+	if !errors.Is(err, backend.ErrStationExists) {
+		t.Errorf("second Start: got %v, want ErrStationExists", err)
+	}
+
+	err = process.Stop(ctx, stationName)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, log := range []string{backend.ManagerLog, backend.BrokerLog} {
+		_, err = os.Stat(filepath.Join(dir, log))
+		if err != nil {
+			t.Errorf("no %s: %v", log, err)
+		}
+	}
+}
+
+// Not parallel: the last case binds the broker address.
+//
+//nolint:paralleltest // see above
+func TestProcess_errors(t *testing.T) {
+	ctx := t.Context()
+	process := &backend.Process{Prefix: "", Broker: ""}
+
+	invalid := []backend.Station{
+		{Name: "", Image: "", ConfigDir: t.TempDir(), Env: nil},
+		{Name: stationName, Image: "", ConfigDir: "relative", Env: nil},
+	}
+	for _, station := range invalid {
+		err := process.Start(ctx, station)
+		if !errors.Is(err, backend.ErrInvalidStation) {
+			t.Errorf("%+v: got %v, want ErrInvalidStation", station, err)
+		}
+	}
+
+	err := process.Stop(ctx, "unknown")
+	if !errors.Is(err, backend.ErrNoStation) {
+		t.Errorf("Stop: got %v, want ErrNoStation", err)
+	}
+
+	missing := &backend.Process{
+		Prefix: t.TempDir(),
+		Broker: filepath.Join(t.TempDir(), "no-broker"),
+	}
+
+	err = missing.Start(ctx, backend.Station{
+		Name: stationName, Image: "", ConfigDir: t.TempDir(), Env: nil,
+	})
+	if err == nil {
+		t.Error("Start with no broker program: want an error")
+	}
+}
+
+// Not parallel: the broker address is fixed.
+//
+//nolint:paralleltest // see above
+func TestProcess_noManager(t *testing.T) {
+	process := &backend.Process{
+		Prefix: t.TempDir(),
+		Broker: fakePrefix(t).broker,
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	err := process.Start(ctx, backend.Station{
+		Name: stationName, Image: "", ConfigDir: t.TempDir(), Env: nil,
+	})
+	if err == nil {
+		t.Fatal("Start with no manager: want an error")
+	}
+
+	// The broker must be gone, so the address is free again.
+	var config net.ListenConfig
+
+	listener, err := config.Listen(ctx, "tcp", backend.BrokerAddress)
+	if err != nil {
+		t.Fatalf("broker still runs: %v", err)
+	}
+
+	_ = listener.Close() // only the bind mattered
+}
