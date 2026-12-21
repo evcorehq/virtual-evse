@@ -339,6 +339,22 @@ func TestDialHandshake(t *testing.T) {
 	_ = client.Close()
 }
 
+// answerSubscribes plays a broker that grants every SUBSCRIBE until the
+// connection closes.
+func answerSubscribes(far broker) {
+	for {
+		got, err := readPacket(far.reader)
+		if err != nil {
+			return
+		}
+
+		if got.kind == packetSubscribe {
+			far.send(packet(packetSuback, noFlags,
+				append(got.body[:idBytes], noFlags)))
+		}
+	}
+}
+
 // Publish and Subscribe are safe for concurrent use: run them at once
 // under -race while the broker answers each packet.
 func TestClientConcurrentUse(t *testing.T) {
@@ -348,36 +364,26 @@ func TestClientConcurrentUse(t *testing.T) {
 
 	client, far := connected(t)
 
-	go func() {
-		for {
-			got, err := readPacket(far.reader)
-			if err != nil {
-				return
-			}
+	go answerSubscribes(far)
 
-			if got.kind == packetSubscribe {
-				far.send(packet(packetSuback, noFlags,
-					append(got.body[:idBytes], noFlags)))
-			}
-		}
-	}()
+	errs := make(chan error, callers+callers)
 
 	var group sync.WaitGroup
 
 	for range callers {
-		group.Go(func() {
-			err := client.Publish(topicA, nil)
-			if err != nil {
-				t.Error(err)
-			}
-		})
+		group.Go(func() { errs <- client.Publish(topicA, nil) })
 		group.Go(func() {
 			_, err := client.Subscribe(testContext(t), topicA)
-			if err != nil {
-				t.Error(err)
-			}
+			errs <- err
 		})
 	}
 
 	group.Wait()
+	close(errs)
+
+	for err := range errs {
+		if err != nil {
+			t.Error(err)
+		}
+	}
 }
