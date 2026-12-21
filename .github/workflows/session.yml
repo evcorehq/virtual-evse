@@ -26,9 +26,11 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
     inputs:
+      # Bump the pin when the rig's engine refs move: the engine leg tests
+      # the gateway and core commits that rig/engine/compose.yaml names.
       rig-ref:
         description: ocpp-conformance branch, tag or commit
-        default: 8f02adb277867e83ee971f04b32812a49bd94b4d
+        default: fbc163e24c21ddeccae50503d146af2794c814b3
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -57,7 +59,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: evcorehq/ocpp-conformance
-          ref: ${{ inputs.rig-ref || '8f02adb277867e83ee971f04b32812a49bd94b4d' }}
+          ref: ${{ inputs.rig-ref || 'fbc163e24c21ddeccae50503d146af2794c814b3' }}
           path: rig-checkout
           persist-credentials: false
 
