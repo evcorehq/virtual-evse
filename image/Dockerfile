@@ -13,11 +13,12 @@
 # pull request that checks docs/upstream.md again (ADR 0012).
 
 ARG EVEREST_CI_VERSION=v1.6.0
+ARG EVEREST_VERSION=2026.10.0
 
 # Stage 1: EVerest, built with the upstream build kit. Only the modules that
 # the rendered manager YAML uses are built (render/templates).
 FROM ghcr.io/everest/everest-ci/build-kit-base:${EVEREST_CI_VERSION} AS everest
-ARG EVEREST_VERSION=2026.10.0
+ARG EVEREST_VERSION
 ARG EVEREST_MODULES="OCPPmulti;EvseManager;Auth;YetiSimulator;EvManager;SlacSimulator;EnergyNode;EnergyManager;EvseSecurity;PersistentStore;System;EvAPI;ocpp_consumer_API;auth_token_provider_API;evse_manager_consumer_API;generic_error_raiser_API"
 # The same two fixes as everest-core's own .ci/build-kit/docker/Dockerfile:
 # the base image ships an edm older than everest-core needs, and sdbus-c++
@@ -41,9 +42,11 @@ RUN cmake -S /src/everest-core -B /build -G Ninja \
 
 # Stage 2: the run image.
 FROM ghcr.io/everest/everest-ci/run-env-base:${EVEREST_CI_VERSION}
-ARG EVEREST_VERSION=2026.10.0
+ARG EVEREST_VERSION
+# No licenses label: the image holds our MIT code, EVerest (Apache-2.0),
+# Mosquitto (EPL-2.0 or BSD-3-Clause) and the Ubuntu packages of the base,
+# each under its own licence.
 LABEL org.opencontainers.image.source="https://github.com/evcorehq/virtual-evse" \
-      org.opencontainers.image.licenses="MIT AND Apache-2.0" \
       dev.evcore.everest.version="${EVEREST_VERSION}"
 RUN apt-get update \
  && apt-get -y install --no-install-recommends mosquitto \
