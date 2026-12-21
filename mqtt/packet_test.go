@@ -313,7 +313,7 @@ func TestValidTopic(t *testing.T) {
 	t.Parallel()
 
 	tooLong := strings.Repeat("a", maxStringLength+lastOffset)
-	bad := []string{"", allBelowA, "a/+/b", "+", tooLong}
+	bad := []string{"", allBelowA, "a/+/b", singleLevel, tooLong}
 
 	err := validTopic(topicAB)
 	if err != nil {
