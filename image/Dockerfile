@@ -29,8 +29,14 @@ RUN python3 -m pip uninstall -y --break-system-packages edm_tool \
  && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch "${EVEREST_VERSION}" \
       https://github.com/EVerest/everest-core /src/everest-core
+# MinSizeRel is the build type everest-core's own CI gets (CMakeLists.txt
+# picks it when tests are on). GCC 12 of the build kit reports a false
+# -Warray-bounds in lib/everest/io (mdns.cpp), which that library builds
+# with -Werror; the flag keeps it a warning without touching the source
+# (ADR 0002). See docs/upstream.md.
 RUN cmake -S /src/everest-core -B /build -G Ninja \
-      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_BUILD_TYPE=MinSizeRel \
+      -DCMAKE_CXX_FLAGS=-Wno-error=array-bounds \
       -DCMAKE_INSTALL_PREFIX=/opt/everest \
       -DBUILD_TESTING=OFF \
       -DEVEREST_BUILD_APPLICATIONS=OFF \
