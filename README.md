@@ -103,7 +103,11 @@ docker build -f image/Dockerfile -t virtual-evse:dev .
 image/check.sh virtual-evse:dev
 ```
 
-The first build compiles EVerest and takes about an hour on four cores. The
+The first build compiles EVerest and takes about an hour on four cores.
+On `linux/arm64` the everest-ci base image prints that the architecture is
+not officially supported. EVerest builds and its modules load there (the
+`Image` workflow checks it), but upstream does not test that platform, so
+on Apple silicon treat a failure as possibly arm64-specific. The
 `Image` workflow builds `linux/amd64` and `linux/arm64`, each on a native
 runner, and caches the EVerest layer.
 

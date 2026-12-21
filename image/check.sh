@@ -20,13 +20,15 @@ MODULES=(
 	generic_error_raiser_API
 )
 
-docker run --rm "$IMAGE" manager --help >/dev/null
+docker run --rm --entrypoint manager "$IMAGE" --help >/dev/null
 echo "ok: manager runs"
 
 for module in "${MODULES[@]}"; do
 	binary="/opt/everest/libexec/everest/modules/$module/$module"
-	docker run --rm "$IMAGE" test -x "$binary"
-	missing="$(docker run --rm "$IMAGE" sh -c "ldd '$binary' | grep 'not found' || true")"
+	docker run --rm --entrypoint test "$IMAGE" -x "$binary"
+	# The run-env-base entry point prints a banner on some architectures, so
+	# bypass it: only ldd's output is checked.
+	missing="$(docker run --rm --entrypoint ldd "$IMAGE" "$binary" | grep 'not found' || true)"
 	if [ -n "$missing" ]; then
 		echo "FAIL: module $module misses shared libraries:" >&2
 		echo "$missing" >&2
@@ -35,5 +37,5 @@ for module in "${MODULES[@]}"; do
 	echo "ok: module $module"
 done
 
-docker run --rm "$IMAGE" sh -c 'mosquitto -h | head -1' | grep -q mosquitto
+docker run --rm --entrypoint sh "$IMAGE" -c 'mosquitto -h | head -1' | grep -q mosquitto
 echo "ok: mosquitto runs"
