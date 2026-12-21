@@ -86,6 +86,8 @@ files, err := render.Render(profile.Profile{
 // files["config.yaml"] is the EVerest manager configuration,
 // files["device-model.json"] the OCPP 2.0.1 settings. Write them to
 // /var/lib/vevse/cp001; EVerest keeps the station's databases there.
+// The folder is the path EVerest sees: under the docker backend, pass
+// backend.ConfigMount ("/etc/vevse").
 ```
 
 The module uses only the standard library today. [AGENTS.md](AGENTS.md)

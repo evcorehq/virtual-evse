@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+	"unicode"
 
 	"github.com/evcorehq/virtual-evse/profile"
 )
@@ -28,8 +29,10 @@ const (
 )
 
 // ErrInvalidDir is the error Render wraps when the station folder is not
-// an absolute path.
-var ErrInvalidDir = errors.New("render: station folder must be absolute")
+// an absolute path, or holds a character that the quoted YAML values of
+// the manager configuration cannot hold as is: a double quote, a backslash
+// or a control character.
+var ErrInvalidDir = errors.New("render: invalid station folder")
 
 // ocpp16BaseConfig is the libocpp 1.6 configuration that OCPPmulti
 // migrates into its device model on first start, before it applies
@@ -60,17 +63,22 @@ var managerTemplate string
 type Files map[string][]byte
 
 // Render validates the profile and returns the files EVerest needs for it:
-// [ManagerFile], and [OCPP16File] or [DeviceModelFile]. dir is the
-// absolute folder where the caller writes the files. EVerest reads them
-// there and keeps the station's OCPP databases in it, so a new folder
-// starts a new station. It must be writable.
+// [ManagerFile], and [OCPP16File] or [DeviceModelFile].
+//
+// dir is the station folder as EVerest sees it: an absolute path that
+// EVerest can write to. The files name it, because EVerest reads
+// [OCPP16File] there and keeps the station's OCPP databases in it, so a
+// new folder starts a new station. When EVerest runs in a container, dir
+// is the path inside the container, not the host folder: under the docker
+// backend it is
+// [github.com/evcorehq/virtual-evse/backend.ConfigMount] ("/etc/vevse").
 func Render(prof profile.Profile, dir string) (Files, error) {
 	err := prof.Validate()
 	if err != nil {
 		return nil, fmt.Errorf("render: %w", err)
 	}
 
-	if !path.IsAbs(dir) {
+	if !validDir(dir) {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidDir, dir)
 	}
 
@@ -267,4 +275,20 @@ func marshal(v any) ([]byte, error) {
 	}
 
 	return append(data, '\n'), nil
+}
+
+// validDir reports whether dir is absolute and can stand in a YAML double
+// quoted scalar as is.
+func validDir(dir string) bool {
+	if !path.IsAbs(dir) {
+		return false
+	}
+
+	for _, r := range dir {
+		if r == '"' || r == '\\' || unicode.IsControl(r) {
+			return false
+		}
+	}
+
+	return true
 }

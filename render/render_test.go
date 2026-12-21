@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
 )
@@ -67,10 +68,13 @@ func TestRender_invalidProfile(t *testing.T) {
 	}
 }
 
-func TestRender_relativeDir(t *testing.T) {
+func TestRender_invalidDir(t *testing.T) {
 	t.Parallel()
 
-	for _, dir := range []string{"", "station", "./cp001"} {
+	for _, dir := range []string{
+		"", "station", "./cp001",
+		`/var/lib/"cp001"`, `/var/lib\cp001`, "/var/lib/cp\n001",
+	} {
 		_, err := render.Render(station(profile.OCPP16, oneEVSE), dir)
 		if !errors.Is(err, render.ErrInvalidDir) {
 			t.Errorf("%q: got %v, want ErrInvalidDir", dir, err)
@@ -272,6 +276,26 @@ func TestRender_noPassword(t *testing.T) {
 				strings.Contains(text, "BasicAuthPassword") {
 				t.Errorf("%s %s holds a password", version, name)
 			}
+		}
+	}
+}
+
+func TestRender_containerDir(t *testing.T) {
+	t.Parallel()
+
+	files, err := render.Render(station(profile.OCPP16, oneEVSE),
+		backend.ConfigMount)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	manager := string(files[render.ManagerFile])
+	for _, want := range []string{
+		`UserConfigPath: "/etc/vevse/ocpp16.json"`,
+		`DatabasePath: "/etc/vevse/ocpp16"`,
+	} {
+		if !strings.Contains(manager, want) {
+			t.Errorf("manager configuration lacks %s", want)
 		}
 	}
 }
