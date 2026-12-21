@@ -110,6 +110,7 @@ func (r *fakeRuntime) stops() []string {
 type fakeBus struct {
 	ready     []string
 	noEnabled bool
+	disabled  bool
 
 	mu        sync.Mutex
 	subs      map[string]chan mqtt.Message
@@ -121,6 +122,7 @@ func newFakeBus(ready ...string) *fakeBus {
 	return &fakeBus{
 		ready:     ready,
 		noEnabled: false,
+		disabled:  false,
 		mu:        sync.Mutex{},
 		subs:      map[string]chan mqtt.Message{},
 		published: nil,
@@ -186,12 +188,21 @@ func (b *fakeBus) answer(filter string) []mqtt.Message {
 			)
 		case filter == eventsT && !b.noEnabled &&
 			strings.HasPrefix(module, "evse_api_"):
-			msgs = append(msgs, enabledEvent(module))
+			msgs = append(msgs, enabledEvent(module, b.bootEvent()))
 		default:
 		}
 	}
 
 	return msgs
+}
+
+// bootEvent is what every ready EVSE reports at boot.
+func (b *fakeBus) bootEvent() station.EventName {
+	if b.disabled {
+		return station.Disabled
+	}
+
+	return station.Enabled
 }
 
 func (b *fakeBus) push(t *testing.T, filter string, msg mqtt.Message) {
@@ -212,11 +223,12 @@ func (b *fakeBus) messages() []mqtt.Message {
 }
 
 // enabledEvent is the Enabled session event of an evse_api_N module.
-func enabledEvent(module string) mqtt.Message {
+func enabledEvent(module string, name station.EventName) mqtt.Message {
 	return mqtt.Message{
 		Topic: mqtt.APITopic(mqtt.EvseManagerConsumerAPI, module,
 			mqtt.EverestToModule, "session_event"),
-		Payload: []byte(`{"uuid":"","event":"Enabled","timestamp":""}`),
+		Payload: []byte(`{"uuid":"","event":"` + string(name) +
+			`","timestamp":""}`),
 	}
 }
 
@@ -428,6 +440,71 @@ func TestStart_waitsForEnabled(t *testing.T) {
 	if !errors.Is(err, station.ErrNotReady) {
 		t.Fatalf("got %v, want ErrNotReady", err)
 	}
+}
+
+// An EVSE made Inoperative stays so across a restart (OCPP 1.6 section
+// 5.2); EVerest then reports Disabled at boot, and the station is ready.
+func TestStart_disabledIsReady(t *testing.T) {
+	t.Parallel()
+
+	bus := newFakeBus(readyModules()...)
+	bus.disabled = true
+
+	vevse, err := station.New(testConfig(t, newRuntime(nil), bus))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = vevse.Stop(t.Context())
+}
+
+// While EVerest boots, the other methods answer at once.
+func TestStart_otherCallsDoNotWait(t *testing.T) {
+	t.Parallel()
+
+	bus := newFakeBus(readyModules()...)
+	cfg := testConfig(t, newRuntime(nil), bus)
+	dialing := make(chan struct{})
+	release := make(chan struct{})
+	cfg.Dial = func(context.Context) (station.Bus, error) {
+		close(dialing)
+		<-release
+
+		return bus, nil
+	}
+
+	vevse, err := station.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan error, one)
+
+	go func() { started <- vevse.Start(t.Context()) }()
+
+	<-dialing
+
+	if !errors.Is(vevse.PlugIn(evse1), station.ErrNotRunning) {
+		t.Error("PlugIn while starting: want ErrNotRunning")
+	}
+
+	if !errors.Is(vevse.Start(t.Context()), station.ErrRunning) {
+		t.Error("Start while starting: want ErrRunning")
+	}
+
+	close(release)
+
+	err = <-started
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = vevse.Stop(t.Context())
 }
 
 func TestStart_runtimeFails(t *testing.T) {

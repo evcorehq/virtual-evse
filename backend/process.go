@@ -32,9 +32,13 @@ const (
 	DefaultBroker = "mosquitto" //nolint:misspell // the program name
 )
 
-// ErrStationExists is the error [Process.Start] wraps when a station of
-// that name runs already.
-var ErrStationExists = errors.New("station runs already")
+// ErrStationExists is the error [Process.Start] wraps when a station runs
+// already: the process backend runs one station at a time.
+var ErrStationExists = errors.New("a station runs already")
+
+// ErrBrokerInUse is the error [Process.Start] wraps when another program
+// already serves [BrokerAddress], or when the started broker exits.
+var ErrBrokerInUse = errors.New("broker address in use")
 
 // ErrNoStation is the error [Process.Stop] wraps for an unknown name.
 var ErrNoStation = errors.New("no such station")
@@ -62,8 +66,15 @@ type Process struct {
 	// means [DefaultBroker].
 	Broker string
 
-	mu      sync.Mutex
-	running map[string][]*exec.Cmd
+	mu       sync.Mutex
+	name     string
+	children []*child
+}
+
+// child is a started program and a channel that closes when it exits.
+type child struct {
+	cmd    *exec.Cmd
+	exited chan struct{}
 }
 
 var _ Runtime = (*Process)(nil)
@@ -83,7 +94,7 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if _, ok := p.running[station.Name]; ok {
+	if p.children != nil {
 		return fmt.Errorf(wrapStart, station.Name, ErrStationExists)
 	}
 
@@ -94,16 +105,13 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 
 	manager, err := p.startManager(station)
 	if err != nil {
-		stopGroup(broker)
+		broker.kill()
 
 		return fmt.Errorf(wrapStart, station.Name, err)
 	}
 
-	if p.running == nil {
-		p.running = map[string][]*exec.Cmd{}
-	}
-
-	p.running[station.Name] = []*exec.Cmd{manager, broker}
+	p.name = station.Name
+	p.children = []*child{manager, broker}
 
 	return nil
 }
@@ -112,47 +120,55 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 // SIGTERM to each process group and SIGKILL when ctx ends first.
 func (p *Process) Stop(ctx context.Context, name string) error {
 	p.mu.Lock()
-	cmds, ok := p.running[name]
-	delete(p.running, name)
-	p.mu.Unlock()
+	defer p.mu.Unlock()
 
-	if !ok {
+	if p.children == nil || name != p.name {
 		return fmt.Errorf("stop station %s: %w", name, ErrNoStation)
 	}
 
-	for _, cmd := range cmds {
-		terminate(ctx, cmd)
+	for _, running := range p.children {
+		running.terminate(ctx)
 	}
+
+	p.name = ""
+	p.children = nil
 
 	return nil
 }
 
+// startBroker refuses an address that some program serves already, starts
+// the broker, waits until it accepts connections and checks that the
+// connection reached it, not another program that took the address.
 func (p *Process) startBroker(
 	ctx context.Context,
 	dir string,
-) (*exec.Cmd, error) {
+) (*child, error) {
+	if brokerAnswers(ctx) {
+		return nil, ErrBrokerInUse
+	}
+
 	program := p.Broker
 	if program == "" {
 		program = DefaultBroker
 	}
 
-	cmd, err := startLogged(filepath.Join(dir, BrokerLog), dir, nil,
+	broker, err := startLogged(filepath.Join(dir, BrokerLog), dir, nil,
 		program, "-p", brokerPort)
 	if err != nil {
 		return nil, err
 	}
 
-	err = awaitBroker(ctx)
+	err = awaitBroker(ctx, broker)
 	if err != nil {
-		stopGroup(cmd)
+		broker.kill()
 
 		return nil, err
 	}
 
-	return cmd, nil
+	return broker, nil
 }
 
-func (p *Process) startManager(station Station) (*exec.Cmd, error) {
+func (p *Process) startManager(station Station) (*child, error) {
 	prefix := p.Prefix
 	if prefix == "" {
 		prefix = DefaultPrefix
@@ -177,7 +193,7 @@ func startLogged(
 	env []string,
 	program string,
 	args ...string,
-) (*exec.Cmd, error) {
+) (*child, error) {
 	// The log path is the station folder plus a constant file name.
 	logFile, err := os.OpenFile(logPath, //nolint:gosec // see above
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND, logMode)
@@ -207,56 +223,81 @@ func startLogged(
 		return nil, fmt.Errorf("run %s: %w", program, err)
 	}
 
-	return cmd, nil
+	started := &child{cmd: cmd, exited: make(chan struct{})}
+
+	go func() {
+		_ = cmd.Wait() // the exit status of a stopped program tells nothing
+
+		close(started.exited)
+	}()
+
+	return started, nil
 }
 
-func awaitBroker(ctx context.Context) error {
+// brokerAnswers reports whether some program accepts connections at
+// [BrokerAddress].
+func brokerAnswers(ctx context.Context) bool {
 	var dialer net.Dialer
 
-	for {
-		conn, err := dialer.DialContext(ctx, "tcp", BrokerAddress)
-		if err == nil {
-			_ = conn.Close() // the broker accepted; that is all we need
+	conn, err := dialer.DialContext(ctx, "tcp", BrokerAddress)
+	if err != nil {
+		return false
+	}
 
-			return nil
+	_ = conn.Close() // only the answer mattered
+
+	return true
+}
+
+// awaitBroker waits until the broker accepts connections. A broker that
+// exits first could not bind the address.
+func awaitBroker(ctx context.Context, broker *child) error {
+	for {
+		select {
+		case <-broker.exited:
+			return ErrBrokerInUse
+		default:
+		}
+
+		if brokerAnswers(ctx) {
+			return broker.alive()
 		}
 
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("broker not ready: %w", err)
+			return fmt.Errorf("broker not ready: %w", ctx.Err())
+		case <-broker.exited:
+			return ErrBrokerInUse
 		case <-time.After(brokerRetry):
 		}
 	}
 }
 
+// alive returns ErrBrokerInUse when the child has exited.
+func (c *child) alive() error {
+	select {
+	case <-c.exited:
+		return ErrBrokerInUse
+	default:
+		return nil
+	}
+}
+
 // terminate sends SIGTERM to the process group, and SIGKILL when ctx
 // ends before the leader exits.
-func terminate(ctx context.Context, cmd *exec.Cmd) {
-	exited := make(chan struct{})
-
-	go func() {
-		_ = cmd.Wait() // the exit status of a stopped station tells nothing
-
-		close(exited)
-	}()
-
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) // gone already is fine
+func (c *child) terminate(ctx context.Context) {
+	_ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGTERM) // gone is fine
 
 	select {
-	case <-exited:
+	case <-c.exited:
 	case <-ctx.Done():
 	}
 
-	kill(cmd) // also ends children that outlive the leader
-	<-exited
+	c.kill() // also ends children that outlive the leader
 }
 
-// stopGroup kills the process group at once and waits for the leader.
-func stopGroup(cmd *exec.Cmd) {
-	kill(cmd)
-	_ = cmd.Wait() // the exit status of a killed process tells nothing
-}
-
-func kill(cmd *exec.Cmd) {
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // gone already is fine
+// kill kills the process group at once and waits for the leader.
+func (c *child) kill() {
+	_ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGKILL) // gone is fine
+	<-c.exited
 }

@@ -33,7 +33,9 @@ const maxTokenLength = 36
 // reader.
 const authorizationRFID = "RFID"
 
-// Token is an identification token, such as an RFID card.
+// Token is an identification token, such as an RFID card. OCPP 1.6 sends
+// its value as idTag, a CiString20Type (section 7.25), so a 1.6 station
+// can only send values of 20 characters or less; EVerest accepts up to 36.
 type Token struct {
 	// Value is the token id, for example the card UID "AABBCCDD".
 	Value string

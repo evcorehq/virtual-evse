@@ -147,11 +147,14 @@ func (c Config) everestDir() string {
 type Station struct {
 	cfg Config
 
-	mu     sync.Mutex
-	bus    Bus
-	demand map[int]carsim.Demand
-	stop   context.CancelFunc
-	done   chan struct{}
+	// mu guards the fields below. Start does not hold it while EVerest
+	// boots, so the other methods answer ErrNotRunning meanwhile.
+	mu       sync.Mutex
+	starting bool
+	bus      Bus
+	demand   map[int]carsim.Demand
+	stop     context.CancelFunc
+	done     chan struct{}
 
 	// watchMu guards watchers. Only forward sends to a watcher; a watcher
 	// is closed once, by whoever removes it from the map.
@@ -169,6 +172,7 @@ func New(cfg Config) (*Station, error) {
 	return &Station{
 		cfg:      cfg,
 		mu:       sync.Mutex{},
+		starting: false,
 		bus:      nil,
 		demand:   map[int]carsim.Demand{},
 		stop:     nil,
@@ -184,17 +188,29 @@ func (s *Station) Profile() profile.Profile {
 }
 
 // Start powers the station on: it renders the EVerest files into Dir,
-// starts EVerest, connects to its broker and waits until every EVSE can
-// take a session (the EVerest API modules report ready and every EVSE
-// reports [Enabled]). ctx bounds the whole start; give
-// it a minute or more, since EVerest takes tens of seconds to boot.
+// starts EVerest, connects to its broker and waits until every EVSE is up:
+// the EVerest API modules report ready and every EVSE reports [Enabled],
+// or [Disabled] when the CSMS made it Inoperative before a restart.
+// EVerest reports one of them at boot (docs/upstream.md); a version that
+// reported neither would make Start wait until ctx ends. ctx bounds the
+// whole start; give it a minute or more, since EVerest takes tens of
+// seconds to boot.
 func (s *Station) Start(ctx context.Context) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	if s.bus != nil || s.starting {
+		s.mu.Unlock()
 
-	if s.bus != nil {
 		return ErrRunning
 	}
+
+	s.starting = true
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		s.starting = false
+		s.mu.Unlock()
+	}()
 
 	err := s.writeFiles()
 	if err != nil {
@@ -382,11 +398,15 @@ func (s *Station) connect(ctx context.Context) error {
 
 	// The forward loop outlives Start's ctx; Stop ends it.
 	loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+
+	s.mu.Lock()
 	s.bus = bus
 	s.stop = cancel
-	s.done = make(chan struct{})
+	s.done = done
+	s.mu.Unlock()
 
-	go s.forward(loopCtx, beats, events, s.done)
+	go s.forward(loopCtx, beats, events, done)
 
 	return nil
 }
@@ -542,10 +562,12 @@ func (s *Station) currentDemand(evse int) carsim.Demand {
 	return demand
 }
 
-// enabledOf returns the [enabledKey] of an Enabled event, or "".
+// enabledOf returns the [enabledKey] of an Enabled or Disabled event, or
+// "". Disabled counts: an EVSE that the CSMS made Inoperative (OCPP 1.6
+// section 5.2) stays so across a reboot, and is ready all the same.
 func enabledOf(msg mqtt.Message) string {
 	event, ok := parseEvent(msg)
-	if !ok || event.Name != Enabled {
+	if !ok || (event.Name != Enabled && event.Name != Disabled) {
 		return ""
 	}
 

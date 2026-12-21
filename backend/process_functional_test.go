@@ -25,6 +25,7 @@ import (
 // working directory. Both wait for SIGTERM (docs/testing.md section 1).
 
 const (
+	network     = "tcp"
 	fakeBroker  = "broker"
 	fakeManager = "manager"
 	argsFile    = "manager-args"
@@ -54,7 +55,7 @@ func TestMain(m *testing.M) {
 func runFakeBroker() int {
 	var config net.ListenConfig
 
-	listener, err := config.Listen(context.Background(), "tcp",
+	listener, err := config.Listen(context.Background(), network,
 		backend.BrokerAddress)
 	if err != nil {
 		return exitFailed
@@ -185,11 +186,18 @@ func TestProcess_startStop(t *testing.T) {
 		t.Errorf("manager got %q, want %q", got, want)
 	}
 
+	// One station at a time, whatever its name: a second broker could not
+	// bind the address and the second manager would join the first bus.
 	err = process.Start(ctx, backend.Station{
-		Name: stationName, Image: "", ConfigDir: dir, Env: nil,
+		Name: "cp004", Image: "", ConfigDir: t.TempDir(), Env: nil,
 	})
 	if !errors.Is(err, backend.ErrStationExists) {
 		t.Errorf("second Start: got %v, want ErrStationExists", err)
+	}
+
+	err = process.Stop(ctx, "cp004")
+	if !errors.Is(err, backend.ErrNoStation) {
+		t.Errorf("Stop of another name: got %v, want ErrNoStation", err)
 	}
 
 	err = process.Stop(ctx, stationName)
@@ -197,8 +205,14 @@ func TestProcess_startStop(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	checkLogs(t, dir)
+}
+
+func checkLogs(t *testing.T, dir string) {
+	t.Helper()
+
 	for _, log := range []string{backend.ManagerLog, backend.BrokerLog} {
-		_, err = os.Stat(filepath.Join(dir, log))
+		_, err := os.Stat(filepath.Join(dir, log))
 		if err != nil {
 			t.Errorf("no %s: %v", log, err)
 		}
@@ -263,10 +277,54 @@ func TestProcess_noManager(t *testing.T) {
 	// The broker must be gone, so the address is free again.
 	var config net.ListenConfig
 
-	listener, err := config.Listen(ctx, "tcp", backend.BrokerAddress)
+	listener, err := config.Listen(ctx, network, backend.BrokerAddress)
 	if err != nil {
 		t.Fatalf("broker still runs: %v", err)
 	}
 
 	_ = listener.Close() // only the bind mattered
+}
+
+// Not parallel: the broker address is fixed.
+//
+//nolint:paralleltest // see above
+func TestProcess_foreignBroker(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	var config net.ListenConfig
+
+	listener, err := config.Listen(ctx, network, backend.BrokerAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = listener.Close() }() // the test owns it
+
+	fake := fakePrefix(t)
+	process := &backend.Process{Prefix: fake.prefix, Broker: fake.broker}
+
+	err = process.Start(ctx, backend.Station{
+		Name: stationName, Image: "", ConfigDir: t.TempDir(), Env: nil,
+	})
+	if !errors.Is(err, backend.ErrBrokerInUse) {
+		t.Fatalf("got %v, want ErrBrokerInUse", err)
+	}
+}
+
+// Not parallel: the broker address is fixed.
+//
+//nolint:paralleltest // see above
+func TestProcess_brokerExits(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	process := &backend.Process{Prefix: t.TempDir(), Broker: "false"}
+
+	err := process.Start(ctx, backend.Station{
+		Name: stationName, Image: "", ConfigDir: t.TempDir(), Env: nil,
+	})
+	if !errors.Is(err, backend.ErrBrokerInUse) {
+		t.Fatalf("got %v, want ErrBrokerInUse", err)
+	}
 }
