@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: MIT
+
+syntax = "proto3";
+
+package vevse.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/evcorehq/virtual-evse/vevseapi;vevseapi";
+
+// The station API of virtual-evse over gRPC (ADR 0008, ADR 0013). This file
+// is the contract: Octane and the vevse CLI are clients of it, and
+// `vevse serve` is the server.
+//
+// Every call names a station by its identity, the station_id of its
+// profile. A call speaks of physical events only: plug in a car, present a
+// card, unplug. The server never sends an OCPP message itself; EVerest
+// decides which OCPP messages a physical event causes, as a real charger
+// would.
+//
+// EVSEs are numbered from 1 and have one connector each, with the same
+// number.
+//
+// Errors use the gRPC status codes:
+//
+//   - INVALID_ARGUMENT: a wrong profile, EVSE number, demand or token.
+//   - NOT_FOUND: no station with that identity.
+//   - ALREADY_EXISTS: a station with that identity runs, or the server
+//     cannot run another one at the same time.
+//   - FAILED_PRECONDITION: the station is not running.
+//   - DEADLINE_EXCEEDED: EVerest did not report ready in time.
+//   - INTERNAL: anything else.
+
+// StationService drives virtual charging stations.
+service StationService {
+  // GetVersion returns the API version of the server, so a client can
+  // check that both sides speak the same one.
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+
+  // StartStation powers a station on and returns once every EVSE is up.
+  rpc StartStation(StartStationRequest) returns (StartStationResponse);
+
+  // StopStation powers a station off. The server keeps its folder, so the
+  // next start boots the same station again.
+  rpc StopStation(StopStationRequest) returns (StopStationResponse);
+
+  // PlugIn connects a car to an EVSE. It charges once the session is
+  // authorized.
+  rpc PlugIn(PlugInRequest) returns (PlugInResponse);
+
+  // Unplug disconnects the car from an EVSE.
+  rpc Unplug(UnplugRequest) returns (UnplugResponse);
+
+  // SetDemand changes the power the car at an EVSE draws.
+  rpc SetDemand(SetDemandRequest) returns (SetDemandResponse);
+
+  // Pause makes the car at an EVSE stop drawing power while it stays
+  // plugged in.
+  rpc Pause(PauseRequest) returns (PauseResponse);
+
+  // Resume makes a paused car draw its demand again.
+  rpc Resume(ResumeRequest) returns (ResumeResponse);
+
+  // PresentToken shows an identification token at an EVSE, as a driver
+  // holds an RFID card to the reader.
+  rpc PresentToken(PresentTokenRequest) returns (PresentTokenResponse);
+
+  // WatchEvents streams the session events of every EVSE of a station
+  // from the moment of the call, until the client cancels or the station
+  // stops.
+  rpc WatchEvents(WatchEventsRequest) returns (stream WatchEventsResponse);
+}
+
+// GetVersionRequest has no fields.
+message GetVersionRequest {}
+
+// GetVersionResponse names the API version.
+message GetVersionResponse {
+  // The API version, "v1" for this file.
+  string api_version = 1;
+}
+
+// Profile is one virtual charging station.
+message Profile {
+  // The OCPP version: "1.6", "2.0.1" or "2.1".
+  string ocpp_version = 1;
+  // The charging station identity: 1 to 48 characters from a-z, A-Z, 0-9
+  // and *-_=+|@. (OCPP-J section 3.1.1).
+  string station_id = 2;
+  // The base WebSocket URL of the CSMS, without the station identity.
+  string csms_url = 3;
+  // The security profile, 0 (none) to 3.
+  int32 security_profile = 4;
+  // The HTTP Basic password, for security profiles 1 and 2.
+  string basic_auth_password = 5;
+  // The number of EVSEs, one connector each.
+  int32 evses = 6;
+  // The EVerest connector type, for example "cType2".
+  string connector_type = 7;
+  // The maximum current per phase of each EVSE, in ampere.
+  double max_current_a = 8;
+  // Reported in BootNotification.
+  string vendor = 9;
+  string model = 10;
+  string firmware_version = 11;
+}
+
+// Demand is the power a car draws.
+message Demand {
+  // The current per phase, in ampere. It must be above 0.
+  double current_a = 1;
+  // The number of phases: 1 or 3.
+  int32 phases = 2;
+}
+
+// StartStationRequest names the station to start.
+message StartStationRequest {
+  // The station profile. Its station_id names the station in every
+  // other call.
+  Profile profile = 1;
+  // The power a newly plugged-in car draws.
+  Demand demand = 2;
+}
+
+// StartStationResponse has no fields.
+message StartStationResponse {}
+
+// StopStationRequest names the station to stop.
+message StopStationRequest {
+  string station_id = 1;
+}
+
+// StopStationResponse has no fields.
+message StopStationResponse {}
+
+// PlugInRequest names the EVSE.
+message PlugInRequest {
+  string station_id = 1;
+  int32 evse = 2;
+}
+
+// PlugInResponse has no fields.
+message PlugInResponse {}
+
+// UnplugRequest names the EVSE.
+message UnplugRequest {
+  string station_id = 1;
+  int32 evse = 2;
+}
+
+// UnplugResponse has no fields.
+message UnplugResponse {}
+
+// SetDemandRequest names the EVSE and the new demand.
+message SetDemandRequest {
+  string station_id = 1;
+  int32 evse = 2;
+  Demand demand = 3;
+}
+
+// SetDemandResponse has no fields.
+message SetDemandResponse {}
+
+// PauseRequest names the EVSE.
+message PauseRequest {
+  string station_id = 1;
+  int32 evse = 2;
+}
+
+// PauseResponse has no fields.
+message PauseResponse {}
+
+// ResumeRequest names the EVSE.
+message ResumeRequest {
+  string station_id = 1;
+  int32 evse = 2;
+}
+
+// ResumeResponse has no fields.
+message ResumeResponse {}
+
+// Token is an identification token, such as an RFID card.
+message Token {
+  // The token id, for example the card UID "AABBCCDD". OCPP 1.6 sends it
+  // as idTag, at most 20 characters (IdToken, section 7.28).
+  string value = 1;
+  // The EVerest token type, usually "ISO14443".
+  string type = 2;
+}
+
+// PresentTokenRequest names the EVSE and the token.
+message PresentTokenRequest {
+  string station_id = 1;
+  int32 evse = 2;
+  Token token = 3;
+}
+
+// PresentTokenResponse has no fields.
+message PresentTokenResponse {}
+
+// WatchEventsRequest names the station.
+message WatchEventsRequest {
+  string station_id = 1;
+}
+
+// WatchEventsResponse is one session event of one EVSE.
+message WatchEventsResponse {
+  // The EVSE number, from 1.
+  int32 evse = 1;
+  // What happened, as EVerest names it, for example "TransactionStarted".
+  string name = 2;
+  // EVerest's id of the charging session.
+  string session_id = 3;
+  // When EVerest reported the event; unset when it sent no time.
+  google.protobuf.Timestamp time = 4;
+}

@@ -31,6 +31,10 @@ Read first:
 | `mqtt` | The EVerest MQTT topic names, and the MQTT client (QoS 0, standard library only) |
 | `carsim` | The car command strings of EvManager; the only package that knows them |
 | `station` | The station API: start, stop, plug in, present a token, session events |
+| `server` | The station API over gRPC (implements `vevseapi`) |
+| `vevseapi` | Generated from `proto/vevse/v1/station.proto` by `make proto`; never edit by hand |
+| `cmd/vevse` | The `vevse` command: `serve` and its client commands |
+| `internal/testutil` | Fakes of EVerest (runtime and bus) for the server and CLI tests |
 
 The station API (`station`), `vevse serve` and the CLI come in roadmap
 phase 3.

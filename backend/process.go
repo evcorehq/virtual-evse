@@ -6,7 +6,6 @@ package backend
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -31,17 +30,6 @@ const (
 	// DefaultBroker is the broker program of the virtual-evse image.
 	DefaultBroker = "mosquitto" //nolint:misspell // the program name
 )
-
-// ErrStationExists is the error [Process.Start] wraps when a station runs
-// already: the process backend runs one station at a time.
-var ErrStationExists = errors.New("a station runs already")
-
-// ErrBrokerInUse is the error [Process.Start] wraps when another program
-// already serves [BrokerAddress], or when the started broker exits.
-var ErrBrokerInUse = errors.New("broker address in use")
-
-// ErrNoStation is the error [Process.Stop] wraps for an unknown name.
-var ErrNoStation = errors.New("no such station")
 
 const (
 	wrapStart   = "start station %s: %w"

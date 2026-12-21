@@ -222,6 +222,48 @@ jobs:
       - name: Lint Markdown
         run: make lint-md
 
+  # The protos must pass buf lint, the committed Go code must
+  # be what buf generate writes, and a pull request must not break the
+  # protos of its base commit (buf breaking). make proto-check installs buf
+  # and the plugins at the versions the Makefile pins.
+  proto:
+    name: Protos (buf)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # buf needs a newer Go than the go.mod minimum, so this job uses the
+      # latest stable Go. The generated code does not depend on it.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      # A pull request is compared with the commit it branches from, a push
+      # to main with the commit it replaces.
+      - name: Lint, generate and check for breaking changes
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base=""
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            base="$(git merge-base "${PR_BASE_SHA}" HEAD)"
+          elif [[ -n "${PUSH_BEFORE}" && "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ]] \
+            && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            base="${PUSH_BEFORE}"
+          fi
+          make proto-check PROTO_BASE="${base}"
+
   apidiff:
     name: API diff
     runs-on: ubuntu-latest
@@ -359,6 +401,7 @@ jobs:
       - vet
       - scripts
       - docs
+      - proto
       - apidiff
     steps:
       - name: Verify all checks passed

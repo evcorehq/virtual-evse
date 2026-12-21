@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: MIT
+
+// Package testutil holds the hand-written fakes that the server and CLI
+// tests use in place of EVerest (docs/testing.md section 1): a Runtime that
+// records its calls and a Bus that answers like the EVerest API modules.
+package testutil
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/evcorehq/virtual-evse/backend"
+	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/mqtt"
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/station"
+)
+
+const (
+	heartbeatFilter = "everest_api/1/+/+/e2m/heartbeat"
+	// EventsFilter is the filter the station subscribes to for events.
+	EventsFilter = "everest_api/1/evse_manager_consumer/+/e2m/session_event"
+	evseModule   = "evse_api_"
+	firstEVSE    = 1
+	extraBuffer  = 1
+)
+
+// Runtime records Start and Stop and does nothing else.
+type Runtime struct {
+	mu      sync.Mutex
+	started []string
+	stopped []string
+}
+
+// Start records the station name.
+func (r *Runtime) Start(_ context.Context, st backend.Station) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.started = append(r.started, st.Name)
+
+	return nil
+}
+
+// Stop records the station name.
+func (r *Runtime) Stop(_ context.Context, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.stopped = append(r.stopped, name)
+
+	return nil
+}
+
+// Stopped returns the names Stop was called with.
+func (r *Runtime) Stopped() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]string(nil), r.stopped...)
+}
+
+// Bus answers a new heartbeat subscription with the heartbeats of
+// token_api and of evse_api_1 to evse_api_N, and a new event subscription
+// with Enabled for every EVSE. It records what the station publishes.
+type Bus struct {
+	evses int
+
+	mu        sync.Mutex
+	subs      map[string]chan mqtt.Message
+	published []mqtt.Message
+	closed    bool
+}
+
+// NewBus returns a bus for a station with evses EVSEs.
+func NewBus(evses int) *Bus {
+	return &Bus{
+		evses:     evses,
+		mu:        sync.Mutex{},
+		subs:      map[string]chan mqtt.Message{},
+		published: nil,
+		closed:    false,
+	}
+}
+
+// Publish records the message.
+func (b *Bus) Publish(topic string, payload []byte) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.published = append(b.published,
+		mqtt.Message{Topic: topic, Payload: payload})
+
+	return nil
+}
+
+// Subscribe returns a channel that already holds EVerest's answer.
+func (b *Bus) Subscribe(
+	_ context.Context,
+	filter string,
+) (<-chan mqtt.Message, error) {
+	out := make(chan mqtt.Message, b.evses+b.evses+extraBuffer)
+
+	for evse := firstEVSE; evse <= b.evses; evse++ {
+		module := evseModule + strconv.Itoa(evse)
+
+		switch filter {
+		case heartbeatFilter:
+			out <- heartbeat(mqtt.EvseManagerConsumerAPI, module)
+		case EventsFilter:
+			out <- Event(evse, station.Enabled, "")
+		default:
+		}
+	}
+
+	if filter == heartbeatFilter {
+		out <- heartbeat(mqtt.AuthTokenProviderAPI, "token_api")
+	}
+
+	b.mu.Lock()
+	b.subs[filter] = out
+	b.mu.Unlock()
+
+	return out, nil
+}
+
+// Close closes every subscription once.
+func (b *Bus) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if !b.closed {
+		b.closed = true
+
+		for _, out := range b.subs {
+			close(out)
+		}
+	}
+
+	return nil
+}
+
+// Push sends a message on the subscription of filter.
+func (b *Bus) Push(filter string, msg mqtt.Message) {
+	b.mu.Lock()
+	out := b.subs[filter]
+	b.mu.Unlock()
+
+	out <- msg
+}
+
+// Published returns the topics the station published, in order.
+func (b *Bus) Published() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	topics := make([]string, len(b.published))
+	for index, msg := range b.published {
+		topics[index] = msg.Topic
+	}
+
+	return topics
+}
+
+// Event returns a session event message of an EVSE.
+func Event(evse int, name station.EventName, sessionID string) mqtt.Message {
+	return mqtt.Message{
+		Topic: mqtt.APITopic(mqtt.EvseManagerConsumerAPI,
+			evseModule+strconv.Itoa(evse), mqtt.EverestToModule,
+			"session_event"),
+		Payload: []byte(`{"uuid":"` + sessionID + `","event":"` +
+			string(name) + `","timestamp":"2026-12-21T12:00:00Z"}`),
+	}
+}
+
+func heartbeat(api, module string) mqtt.Message {
+	return mqtt.Message{
+		Topic:   mqtt.APITopic(api, module, mqtt.EverestToModule, "heartbeat"),
+		Payload: []byte("1"),
+	}
+}
+
+// Stations builds stations on fakes, in folders under dir, and keeps the
+// bus of each one by station identity.
+type Stations struct {
+	Dir     string
+	Runtime *Runtime
+
+	mu    sync.Mutex
+	buses map[string]*Bus
+}
+
+// NewStations returns a station factory for the folder dir.
+func NewStations(dir string) *Stations {
+	return &Stations{
+		Dir:     dir,
+		Runtime: &Runtime{mu: sync.Mutex{}, started: nil, stopped: nil},
+		mu:      sync.Mutex{},
+		buses:   map[string]*Bus{},
+	}
+}
+
+// New builds a station on a new fake bus; it has the shape of
+// server.NewStationFunc.
+func (f *Stations) New(
+	prof profile.Profile,
+	demand carsim.Demand,
+) (*station.Station, error) {
+	bus := NewBus(prof.EVSEs)
+
+	f.mu.Lock()
+	f.buses[prof.StationID] = bus
+	f.mu.Unlock()
+
+	vevse, err := station.New(station.Config{
+		Profile:    prof,
+		Dir:        strings.TrimSuffix(f.Dir, "/") + "/" + prof.StationID,
+		EVerestDir: "",
+		Runtime:    f.Runtime,
+		Image:      "",
+		Dial: func(context.Context) (station.Bus, error) {
+			return bus, nil
+		},
+		Demand: demand,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("testutil: %w", err)
+	}
+
+	return vevse, nil
+}
+
+// Bus returns the bus of a station.
+func (f *Stations) Bus(stationID string) *Bus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.buses[stationID]
+}

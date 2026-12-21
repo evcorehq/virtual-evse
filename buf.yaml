@@ -1,0 +1,12 @@
+# buf configuration, as in evcorehq/ocppapi. The protos live under proto/.
+# buf lints them, checks them for breaking changes and runs the code
+# generators. Use it through make proto and make proto-check.
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

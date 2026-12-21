@@ -46,6 +46,23 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The station API over gRPC (roadmap phase 3, ADR 0008):
+  `proto/vevse/v1/station.proto` is the contract, `vevseapi` holds the
+  generated Go code, and the package `server` implements it on top of
+  `station`, with the gRPC status codes the .proto names. `make proto` and
+  `make proto-check` (CI job "Protos (buf)") lint the protos, regenerate
+  the code and check for breaking changes, as in evcorehq/ocppapi.
+- The `vevse` command (ADR 0013): `vevse serve` runs stations with the
+  process backend and serves the API; `station start|stop`,
+  `evse plug-in|unplug|pause|resume|demand`, `token present`, `events`
+  and `version` are clients of it. They find the server with `--server` or
+  `VEVSE_SERVER`, check the API version, print text or `--output json`,
+  and exit 0, 1 (refused), 2 (usage) or 3 (unreachable). `serve`
+  refuses the station ids `.` and `..` (InvalidArgument), which would put
+  the station folder outside `--data-dir`.
+- `backend`: `ErrStationExists`, `ErrBrokerInUse` and `ErrNoStation`
+  build on every platform, so clients on Windows can test for them.
+
 - Add the package `station` (roadmap phase 3): one virtual charging station,
   driven in physical terms. `New`, `Start`, `Stop`, `PlugIn`, `Unplug`,
   `SetDemand`, `Pause`, `Resume`, `PresentToken` and `Events`. `Start`

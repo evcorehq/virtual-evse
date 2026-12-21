@@ -18,6 +18,17 @@ import (
 // misses a required field.
 var ErrInvalidStation = errors.New("invalid station")
 
+// ErrStationExists is the error [Process.Start] wraps when a station runs
+// already: the process backend runs one station at a time.
+var ErrStationExists = errors.New("a station runs already")
+
+// ErrBrokerInUse is the error [Process.Start] wraps when another program
+// already serves [BrokerAddress], or when the started broker exits.
+var ErrBrokerInUse = errors.New("broker address in use")
+
+// ErrNoStation is the error [Process.Stop] wraps for an unknown name.
+var ErrNoStation = errors.New("no such station")
+
 // Station is what a backend needs to run one station.
 type Station struct {
 	// Name names the station's container or process group. It must be
