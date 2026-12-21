@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 #
 # Checks a built virtual-evse image: the EVerest manager runs, every module
-# that the rendered manager YAML uses is installed, and the broker runs.
+# that the rendered manager YAML uses is installed and finds all its shared
+# libraries, and the broker runs.
 #
 # Usage: image/check.sh <image>
 
@@ -23,7 +24,14 @@ docker run --rm "$IMAGE" manager --help >/dev/null
 echo "ok: manager runs"
 
 for module in "${MODULES[@]}"; do
-	docker run --rm "$IMAGE" test -x "/opt/everest/libexec/everest/modules/$module/$module"
+	binary="/opt/everest/libexec/everest/modules/$module/$module"
+	docker run --rm "$IMAGE" test -x "$binary"
+	missing="$(docker run --rm "$IMAGE" sh -c "ldd '$binary' | grep 'not found' || true")"
+	if [ -n "$missing" ]; then
+		echo "FAIL: module $module misses shared libraries:" >&2
+		echo "$missing" >&2
+		exit 1
+	fi
 	echo "ok: module $module"
 done
 
