@@ -5,10 +5,10 @@ the real [EVerest](https://github.com/EVerest/everest-core) charging stack with
 simulated hardware, so the OCPP traffic comes from production charger code, not
 from a script.
 
-Status: roadmap phase 2, the Go module skeleton. The packages `profile`,
-`render`, `backend` and `mqtt` exist; the station API and the `vevse` binary
-come in phase 3. The phase 1 spike in [spike/](spike/README.md) runs EVerest
-against CitrineOS.
+Status: roadmap phase 3. The packages `profile`, `render`, `backend`,
+`mqtt`, `carsim` and the station API `station` exist; the `vevse` binary
+with its gRPC API comes next. The phase 1 spike in
+[spike/](spike/README.md) runs EVerest against CitrineOS.
 
 ## Why
 
@@ -69,8 +69,10 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | --- | --- |
 | [`profile`](profile) | One station: OCPP version, identity, CSMS URL, security profile, EVSEs |
 | [`render`](render) | The files EVerest reads for a profile |
-| [`backend`](backend) | Start and stop a station (docker backend) |
-| [`mqtt`](mqtt) | The EVerest MQTT topic names |
+| [`backend`](backend) | Start and stop a station (docker and process backends) |
+| [`mqtt`](mqtt) | The EVerest MQTT topic names, and a small MQTT 3.1.1 client (QoS 0) on the standard library |
+| [`carsim`](carsim) | The commands of the simulated car: plug in, demand, pause, unplug |
+| [`station`](station) | One station in physical terms: start, plug in, present a token, session events |
 
 ```go
 files, err := render.Render(profile.Profile{
@@ -82,9 +84,33 @@ files, err := render.Render(profile.Profile{
     MaxCurrentA:   32,
     Vendor:        "evcore",
     Model:         "virtual-evse",
-})
+}, "/var/lib/vevse/cp001")
 // files["config.yaml"] is the EVerest manager configuration,
-// files["device-model.json"] the OCPP 2.0.1 settings.
+// files["device-model.json"] the OCPP 2.0.1 settings. Write them to
+// /var/lib/vevse/cp001; EVerest keeps the station's databases there.
+// The folder is the path EVerest sees: under the docker backend, pass
+// backend.ConfigMount ("/etc/vevse").
+```
+
+A station with EVerest installed on this host, driven through one OCPP 1.6
+session:
+
+```go
+vevse, err := station.New(station.Config{
+    Profile: prof, // an OCPP 1.6 profile, as above
+    Dir:     "/var/lib/vevse/cp001",
+    Runtime: &backend.Process{},
+    Dial:    station.DialBroker(backend.BrokerAddress, "vevse-cp001"),
+    Demand:  carsim.Demand{CurrentA: 16, Phases: carsim.ThreePhases},
+})
+// handle err
+err = vevse.Start(ctx) // boots EVerest; BootNotification goes out
+events, err := vevse.Events(ctx)
+err = vevse.PlugIn(1)
+err = vevse.PresentToken(1, station.Token{Value: "AABBCCDD", Type: station.TokenISO14443})
+// events: Authorized, TransactionStarted, ChargingStarted ...
+err = vevse.Unplug(1) // StopTransaction goes out
+err = vevse.Stop(ctx)
 ```
 
 The module uses only the standard library today. [AGENTS.md](AGENTS.md)

@@ -1,0 +1,584 @@
+// SPDX-License-Identifier: MIT
+
+package station
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/backend"
+	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/mqtt"
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/render"
+)
+
+// Errors of the station API. They are wrapped, so test them with
+// errors.Is.
+var (
+	// ErrInvalidConfig means a [Config] field is missing or wrong.
+	ErrInvalidConfig = errors.New("station: invalid config")
+	// ErrNoEVSE means the EVSE number is not 1 to the profile's EVSEs.
+	ErrNoEVSE = errors.New("station: no such EVSE")
+	// ErrNotRunning means the station is not started, or is stopped.
+	ErrNotRunning = errors.New("station: not running")
+	// ErrRunning means Start was called on a running station.
+	ErrRunning = errors.New("station: already running")
+	// ErrNotReady means EVerest did not report ready before the context
+	// of Start ended.
+	ErrNotReady = errors.New("station: EVerest not ready")
+)
+
+// Module ids and topic names of the rendered manager configuration
+// (render package) and of the EVerest API.
+const (
+	tokenModule   = "token_api"
+	evseModulePfx = "evse_api_"
+	heartbeat     = "heartbeat"
+	sessionEvent  = "session_event"
+	providedToken = "provided_token"
+	anyLevel      = "+"
+	clientPrefix  = "vevse-"
+	firstEVSE     = 1
+	fileMode      = 0o600
+	dirMode       = 0o700
+)
+
+// noneLeft is the length of an empty set.
+const noneLeft = 0
+
+// Error formats.
+const (
+	wrapStation = "station: %w"
+	wrapTwo     = "%w: %w"
+)
+
+// dialRetry is the pause between two attempts to reach the broker while
+// EVerest starts.
+const dialRetry = 500 * time.Millisecond
+
+// stopWait bounds the clean-up after a failed start.
+const stopWait = 30 * time.Second
+
+// Bus publishes and subscribes on the EVerest broker. [mqtt.Client]
+// implements it; tests use a fake.
+type Bus interface {
+	Publish(topic string, payload []byte) error
+	Subscribe(ctx context.Context, filter string) (<-chan mqtt.Message, error)
+	Close() error
+}
+
+// DialFunc connects to the station's broker.
+type DialFunc func(ctx context.Context) (Bus, error)
+
+// DialBroker returns a [DialFunc] for the MQTT broker at address
+// (host:port), with clientID as the MQTT client id.
+func DialBroker(address, clientID string) DialFunc {
+	return func(ctx context.Context) (Bus, error) {
+		return mqtt.Dial(ctx, address, clientID)
+	}
+}
+
+// Config is what a station needs.
+type Config struct {
+	// Profile is the station profile. It must be valid.
+	Profile profile.Profile
+	// Dir is the absolute station folder on this host. Start creates it
+	// and writes the rendered files there; EVerest keeps the station's
+	// databases in it.
+	Dir string
+	// EVerestDir is the station folder as EVerest sees it. Empty means
+	// Dir, which is right when EVerest runs on this host (backend.Process).
+	// Under backend.Docker it is backend.ConfigMount.
+	EVerestDir string
+	// Runtime starts and stops EVerest, for example a *backend.Process.
+	Runtime backend.Runtime
+	// Image is the virtual-evse image, for the docker backend.
+	Image string
+	// Dial connects to the station's MQTT broker. [DialBroker] returns
+	// one for a broker address.
+	Dial DialFunc
+	// Demand is the power a newly plugged-in car draws.
+	Demand carsim.Demand
+}
+
+func (c Config) validate() error {
+	err := c.Profile.Validate()
+	if err != nil {
+		return fmt.Errorf(wrapTwo, ErrInvalidConfig, err)
+	}
+
+	err = c.Demand.Validate()
+	if err != nil {
+		return fmt.Errorf(wrapTwo, ErrInvalidConfig, err)
+	}
+
+	switch {
+	case !filepath.IsAbs(c.Dir):
+		return fmt.Errorf("%w: Dir %q is not absolute", ErrInvalidConfig, c.Dir)
+	case c.EVerestDir != "" && !filepath.IsAbs(c.EVerestDir):
+		return fmt.Errorf("%w: EVerestDir %q is not absolute",
+			ErrInvalidConfig, c.EVerestDir)
+	case c.Runtime == nil:
+		return fmt.Errorf("%w: no Runtime", ErrInvalidConfig)
+	case c.Dial == nil:
+		return fmt.Errorf("%w: no Dial", ErrInvalidConfig)
+	default:
+		return nil
+	}
+}
+
+func (c Config) everestDir() string {
+	if c.EVerestDir == "" {
+		return c.Dir
+	}
+
+	return c.EVerestDir
+}
+
+// Station is one virtual charging station. Its methods are safe for
+// concurrent use.
+type Station struct {
+	cfg Config
+
+	// mu guards the fields below. Start does not hold it while EVerest
+	// boots, so the other methods answer ErrNotRunning meanwhile.
+	mu       sync.Mutex
+	starting bool
+	bus      Bus
+	demand   map[int]carsim.Demand
+	stop     context.CancelFunc
+	done     chan struct{}
+
+	// watchMu guards watchers. Only forward sends to a watcher; a watcher
+	// is closed once, by whoever removes it from the map.
+	watchMu  sync.Mutex
+	watchers map[*watcher]struct{}
+}
+
+// New checks the config and returns a stopped station.
+func New(cfg Config) (*Station, error) {
+	err := cfg.validate()
+	if err != nil {
+		return nil, err
+	}
+
+	return &Station{
+		cfg:      cfg,
+		mu:       sync.Mutex{},
+		starting: false,
+		bus:      nil,
+		demand:   map[int]carsim.Demand{},
+		stop:     nil,
+		done:     nil,
+		watchMu:  sync.Mutex{},
+		watchers: map[*watcher]struct{}{},
+	}, nil
+}
+
+// Profile returns the station profile.
+func (s *Station) Profile() profile.Profile {
+	return s.cfg.Profile
+}
+
+// Start powers the station on: it renders the EVerest files into Dir,
+// starts EVerest, connects to its broker and waits until every EVSE is up:
+// the EVerest API modules report ready and every EVSE reports [Enabled],
+// or [Disabled] when the CSMS made it Inoperative before a restart.
+// EVerest reports one of them at boot (docs/upstream.md); a version that
+// reported neither would make Start wait until ctx ends. ctx bounds the
+// whole start; give it a minute or more, since EVerest takes tens of
+// seconds to boot.
+func (s *Station) Start(ctx context.Context) error {
+	s.mu.Lock()
+	if s.bus != nil || s.starting {
+		s.mu.Unlock()
+
+		return ErrRunning
+	}
+
+	s.starting = true
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		s.starting = false
+		s.mu.Unlock()
+	}()
+
+	err := s.writeFiles()
+	if err != nil {
+		return err
+	}
+
+	err = s.cfg.Runtime.Start(ctx, backend.Station{
+		Name:      s.name(),
+		Image:     s.cfg.Image,
+		ConfigDir: s.cfg.Dir,
+		Env:       nil,
+	})
+	if err != nil {
+		return fmt.Errorf("station: start EVerest: %w", err)
+	}
+
+	err = s.connect(ctx)
+	if err != nil {
+		s.stopRuntime(ctx)
+
+		return err
+	}
+
+	return nil
+}
+
+// Stop powers the station off. It keeps the station folder, which holds
+// the logs and the OCPP databases, so the next Start boots the same
+// station again.
+func (s *Station) Stop(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.bus == nil {
+		return ErrNotRunning
+	}
+
+	_ = s.bus.Close() // the runtime stop below is what matters
+	s.bus = nil
+	s.stop()
+	<-s.done
+
+	err := s.cfg.Runtime.Stop(ctx, s.name())
+	if err != nil {
+		return fmt.Errorf("station: stop EVerest: %w", err)
+	}
+
+	return nil
+}
+
+// PlugIn connects a car to the EVSE. The car charges once the session is
+// authorized.
+func (s *Station) PlugIn(evse int) error {
+	err := s.checkEVSE(evse)
+	if err != nil {
+		return err
+	}
+
+	cmd, err := carsim.PlugIn(evse, s.currentDemand(evse))
+	if err != nil {
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	return s.publish(cmd.Topic, []byte(cmd.Payload))
+}
+
+// Unplug disconnects the car from the EVSE.
+func (s *Station) Unplug(evse int) error {
+	err := s.checkEVSE(evse)
+	if err != nil {
+		return err
+	}
+
+	cmd := carsim.Unplug(evse)
+
+	return s.publish(cmd.Topic, []byte(cmd.Payload))
+}
+
+// SetDemand changes the power the car at the EVSE draws. A car plugged in
+// later at that EVSE draws it too.
+func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
+	err := s.checkEVSE(evse)
+	if err != nil {
+		return err
+	}
+
+	cmd, err := carsim.SetDemand(evse, demand)
+	if err != nil {
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	s.mu.Lock()
+	s.demand[evse] = demand
+	s.mu.Unlock()
+
+	return s.publish(cmd.Topic, []byte(cmd.Payload))
+}
+
+// Pause makes the car at the EVSE stop drawing power while it stays
+// plugged in.
+func (s *Station) Pause(evse int) error {
+	err := s.checkEVSE(evse)
+	if err != nil {
+		return err
+	}
+
+	cmd := carsim.Pause(evse)
+
+	return s.publish(cmd.Topic, []byte(cmd.Payload))
+}
+
+// Resume makes a paused car at the EVSE draw its demand again.
+func (s *Station) Resume(evse int) error {
+	err := s.checkEVSE(evse)
+	if err != nil {
+		return err
+	}
+
+	cmd, err := carsim.SetDemand(evse, s.currentDemand(evse))
+	if err != nil {
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	return s.publish(cmd.Topic, []byte(cmd.Payload))
+}
+
+// PresentToken shows an identification token at the EVSE, as a driver
+// holds an RFID card to the reader. EVerest then authorizes it, locally or
+// with the CSMS, as its OCPP settings say.
+func (s *Station) PresentToken(evse int, token Token) error {
+	err := s.checkEVSE(evse)
+	if err != nil {
+		return err
+	}
+
+	err = token.Validate()
+	if err != nil {
+		return err
+	}
+
+	payload, err := json.Marshal(providedIDToken{
+		IDToken:           idToken(token),
+		AuthorizationType: authorizationRFID,
+		Connectors:        []int{evse},
+	})
+	if err != nil {
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	return s.publish(mqtt.APITopic(mqtt.AuthTokenProviderAPI, tokenModule,
+		mqtt.ModuleToEverest, providedToken), payload)
+}
+
+// connect dials the broker, retrying while EVerest starts, subscribes to
+// the events, waits for the ready heartbeats and starts forward.
+func (s *Station) connect(ctx context.Context) error {
+	bus, err := s.dial(ctx)
+	if err != nil {
+		return err
+	}
+
+	beats, err := bus.Subscribe(ctx, mqtt.APITopic(anyLevel, anyLevel,
+		mqtt.EverestToModule, heartbeat))
+	if err != nil {
+		_ = bus.Close() // the subscribe error is reported
+
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	events, err := bus.Subscribe(ctx, mqtt.APITopic(
+		mqtt.EvseManagerConsumerAPI, anyLevel, mqtt.EverestToModule,
+		sessionEvent))
+	if err != nil {
+		_ = bus.Close() // the subscribe error is reported
+
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	err = s.awaitReady(ctx, beats, events)
+	if err != nil {
+		_ = bus.Close() // the readiness error is reported
+
+		return err
+	}
+
+	// The forward loop outlives Start's ctx; Stop ends it.
+	loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+
+	s.mu.Lock()
+	s.bus = bus
+	s.stop = cancel
+	s.done = done
+	s.mu.Unlock()
+
+	go s.forward(loopCtx, beats, events, done)
+
+	return nil
+}
+
+// dial returns the [Bus] that Config.Dial makes.
+//
+//nolint:ireturn // Bus is the station's port to the broker
+func (s *Station) dial(ctx context.Context) (Bus, error) {
+	for {
+		bus, err := s.cfg.Dial(ctx)
+		if err == nil {
+			return bus, nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%w: broker: %w", ErrNotReady, err)
+		case <-time.After(dialRetry):
+		}
+	}
+}
+
+// awaitReady waits until EVerest can take a session at every EVSE: a
+// heartbeat of token_api and of every evse_api_N, which the API modules
+// start in ready(), and an Enabled session event of every EVSE. The
+// simulated car (EvManager) only takes commands after its own ready(), so
+// the heartbeats alone are too early; EvseManager reports Enabled once
+// OCPP lets the EVSE charge, which is later.
+func (s *Station) awaitReady(
+	ctx context.Context,
+	beats, events <-chan mqtt.Message,
+) error {
+	waiting := map[string]bool{
+		mqtt.APITopic(mqtt.AuthTokenProviderAPI, tokenModule,
+			mqtt.EverestToModule, heartbeat): true,
+	}
+
+	for evse := firstEVSE; evse <= s.cfg.Profile.EVSEs; evse++ {
+		waiting[mqtt.APITopic(mqtt.EvseManagerConsumerAPI, evseModule(evse),
+			mqtt.EverestToModule, heartbeat)] = true
+		waiting[enabledKey(evse)] = true
+	}
+
+	for len(waiting) > noneLeft {
+		key, err := nextReady(ctx, beats, events)
+		if err != nil {
+			return err
+		}
+
+		delete(waiting, key)
+	}
+
+	return nil
+}
+
+// nextReady returns the readiness key of the next message: the topic of a
+// heartbeat, the [enabledKey] of an Enabled event, or "" for another
+// event.
+func nextReady(
+	ctx context.Context,
+	beats, events <-chan mqtt.Message,
+) (string, error) {
+	var (
+		msg  mqtt.Message
+		open bool
+	)
+
+	select {
+	case msg, open = <-beats:
+		if open {
+			return msg.Topic, nil
+		}
+	case msg, open = <-events:
+		if open {
+			return enabledOf(msg), nil
+		}
+	case <-ctx.Done():
+		return "", fmt.Errorf(wrapTwo, ErrNotReady, ctx.Err())
+	}
+
+	return "", fmt.Errorf("%w: broker connection lost", ErrNotReady)
+}
+
+func (s *Station) stopRuntime(startCtx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(startCtx),
+		stopWait)
+	defer cancel()
+
+	_ = s.cfg.Runtime.Stop(ctx, s.name()) // the start error is reported
+}
+
+func (s *Station) name() string {
+	return clientPrefix + s.cfg.Profile.StationID
+}
+
+func (s *Station) writeFiles() error {
+	files, err := render.Render(s.cfg.Profile, s.cfg.everestDir())
+	if err != nil {
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	err = os.MkdirAll(s.cfg.Dir, dirMode)
+	if err != nil {
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	for name, data := range files {
+		err = os.WriteFile(filepath.Join(s.cfg.Dir, name), data, fileMode)
+		if err != nil {
+			return fmt.Errorf(wrapStation, err)
+		}
+	}
+
+	return nil
+}
+
+// publish sends one message on the running station's bus.
+func (s *Station) publish(topic string, payload []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.bus == nil {
+		return ErrNotRunning
+	}
+
+	err := s.bus.Publish(topic, payload)
+	if err != nil {
+		return fmt.Errorf(wrapStation, err)
+	}
+
+	return nil
+}
+
+func (s *Station) checkEVSE(evse int) error {
+	if evse < firstEVSE || evse > s.cfg.Profile.EVSEs {
+		return fmt.Errorf("%w: %d of %d", ErrNoEVSE, evse, s.cfg.Profile.EVSEs)
+	}
+
+	return nil
+}
+
+// currentDemand returns what the car at an EVSE draws: the last SetDemand,
+// or the configured demand.
+func (s *Station) currentDemand(evse int) carsim.Demand {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	demand, ok := s.demand[evse]
+	if !ok {
+		return s.cfg.Demand
+	}
+
+	return demand
+}
+
+// enabledOf returns the [enabledKey] of an Enabled or Disabled event, or
+// "". Disabled counts: an EVSE that the CSMS made Inoperative (OCPP 1.6
+// section 5.2) stays so across a reboot, and is ready all the same.
+func enabledOf(msg mqtt.Message) string {
+	event, ok := parseEvent(msg)
+	if !ok || (event.Name != Enabled && event.Name != Disabled) {
+		return ""
+	}
+
+	return enabledKey(event.EVSE)
+}
+
+// enabledKey names the Enabled event of an EVSE in awaitReady's set.
+func enabledKey(evse int) string {
+	return fmt.Sprintf("%s/%d", Enabled, evse)
+}
+
+func evseModule(evse int) string {
+	return fmt.Sprintf("%s%d", evseModulePfx, evse)
+}

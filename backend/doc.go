@@ -2,9 +2,11 @@
 
 // Package backend starts and stops the EVerest stack of a station.
 //
-// [Runtime] is the interface that runs one station. This package has the
-// docker backend ([Docker]), which runs one container per station from the
-// virtual-evse image (ADR 0005). The process backend, which runs EVerest
-// and the broker as child processes, comes with the image in roadmap
-// phase 3.
+// [Runtime] is the interface that runs one station (ADR 0005). This
+// package has two backends:
+//
+//   - [Docker] runs one container per station from the virtual-evse image.
+//   - [Process] runs the MQTT broker and the EVerest manager as child
+//     processes, on Linux with EVerest installed and inside the image. It
+//     runs one station at a time, on the broker at [BrokerAddress].
 package backend

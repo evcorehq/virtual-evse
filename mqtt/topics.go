@@ -18,6 +18,20 @@ const (
 	ModuleToEverest Direction = "m2e"
 )
 
+// The API types of the versioned EVerest API modules that virtual-evse
+// uses. The topic uses the API name without the "_API" suffix of the
+// module name: module auth_token_provider_API publishes under
+// everest_api/1/auth_token_provider/ (EVerest docs, reference/EVerest_API,
+// everest-core 2026.10.0).
+//
+//nolint:gosec // G101: an API name, not a credential
+const (
+	AuthTokenProviderAPI   = "auth_token_provider"
+	EvseManagerConsumerAPI = "evse_manager_consumer"
+	GenericErrorRaiserAPI  = "generic_error_raiser"
+	OCPPConsumerAPI        = "ocpp_consumer"
+)
+
 // CarCommand is a command topic of the simulated car.
 type CarCommand string
 
@@ -33,7 +47,10 @@ const (
 const separator = "/"
 
 // APITopic returns the topic of a versioned EVerest API message, for
-// example everest_api/1/evse_manager_consumer_API/evse_api_1/e2m/session.
+// example everest_api/1/evse_manager_consumer/evse_api_1/e2m/session_event.
+// apiType is one of the API type constants, such as
+// [EvseManagerConsumerAPI]; moduleID is the module id in the EVerest
+// configuration.
 func APITopic(apiType, moduleID string, dir Direction, name string) string {
 	return strings.Join([]string{
 		"everest_api", "1", apiType, moduleID, string(dir), name,

@@ -31,7 +31,7 @@ func ExampleRender() {
 		Vendor:            "example vendor",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
-	})
+	}, "/var/lib/vevse/cp-example")
 	if err != nil {
 		fmt.Println(err)
 
@@ -43,7 +43,10 @@ func ExampleRender() {
 
 	fmt.Println(hasSettings)
 	fmt.Println(strings.Contains(manager, "Mode: Only1.6"))
+	fmt.Println(strings.Contains(manager,
+		`UserConfigPath: "/var/lib/vevse/cp-example/ocpp16.json"`))
 	// Output:
+	// true
 	// true
 	// true
 }

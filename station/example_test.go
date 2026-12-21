@@ -1,0 +1,59 @@
+//go:build !functional && !integration
+
+// SPDX-License-Identifier: MIT
+
+package station_test
+
+import (
+	"fmt"
+
+	"github.com/evcorehq/virtual-evse/backend"
+	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/station"
+)
+
+// Configure an OCPP 1.6 station that runs EVerest on this host. Start,
+// PlugIn, PresentToken and Unplug then drive one charging session.
+func ExampleNew() {
+	const (
+		maxCurrentA = 32
+		carCurrentA = 16
+		oneEVSE     = 1
+	)
+
+	vevse, err := station.New(station.Config{
+		Profile: profile.Profile{
+			OCPPVersion:       profile.OCPP16,
+			StationID:         "cp-example",
+			CSMSURL:           "ws://csms.example:8180/",
+			SecurityProfile:   profile.SecurityProfileNone,
+			BasicAuthPassword: "",
+			EVSEs:             oneEVSE,
+			ConnectorType:     "cType2",
+			MaxCurrentA:       maxCurrentA,
+			Vendor:            "example vendor",
+			Model:             "virtual-evse",
+			FirmwareVersion:   "0.1",
+		},
+		Dir:        "/var/lib/vevse/cp-example",
+		EVerestDir: "",
+		Runtime:    &backend.Process{Prefix: "", Broker: ""},
+		Image:      "",
+		Dial: station.DialBroker(backend.BrokerAddress,
+			"vevse-cp-example"),
+		Demand: carsim.Demand{
+			CurrentA: carCurrentA,
+			Phases:   carsim.ThreePhases,
+		},
+	})
+	if err != nil {
+		fmt.Println(err)
+
+		return
+	}
+
+	fmt.Println(vevse.Profile().StationID)
+	// Output:
+	// cp-example
+}

@@ -8,6 +8,24 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- `render`: EVerest 2026.10.0 ignored the OCPP 1.6 settings, so a 1.6
+  station booted with EVerest's own identity, vendor and model. OCPPmulti
+  reads the legacy 1.6 JSON only during its one-time migration into the
+  device model. The manager configuration now turns that migration on,
+  takes `config.json` as the base and the rendered `ocpp16.json` as the user
+  config over it, and keeps every OCPP database in the station folder.
+  **Breaking:** `render.Render` takes the station folder as EVerest sees it
+  as its second argument (`backend.ConfigMount` under the docker backend).
+  It must be absolute and hold no double quote, backslash or control
+  character (`render.ErrInvalidDir` otherwise).
+- `render`: the manager configuration starts `token_api`
+  (`auth_token_provider_API`) and one `evse_api_N`
+  (`evse_manager_consumer_API`) per EVSE, for the station API.
+- `backend`: the docker backend mounts the station folder writable, since
+  EVerest writes its databases there.
+
 ### Build System
 
 - Add bats tests of the release scripts (`scripts/*.bats`, from the shared
@@ -28,6 +46,36 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Add the package `station` (roadmap phase 3): one virtual charging station,
+  driven in physical terms. `New`, `Start`, `Stop`, `PlugIn`, `Unplug`,
+  `SetDemand`, `Pause`, `Resume`, `PresentToken` and `Events`. `Start`
+  renders the EVerest files, starts EVerest through a runtime backend and
+  waits until the API modules report ready and every EVSE reports
+  `Enabled`, or `Disabled` when it was made Inoperative before a restart.
+  The API talks to EVerest over MQTT only and never sends an OCPP message.
+  `Config.EVerestDir` names the station folder as EVerest sees it
+  (`backend.ConfigMount` under the docker backend).
+- `backend.Process`: the process backend (ADR 0005). It runs one station
+  at a time (`ErrStationExists`). It starts the MQTT broker on
+  `127.0.0.1:1883`, unless another program serves that address or the
+  broker exits (`ErrBrokerInUse`), then the EVerest manager with the
+  station folder as working directory, and logs both to that folder. `Stop` sends
+  SIGTERM to each process group, and SIGKILL when the context ends.
+- `mqtt.Client`: an MQTT 3.1.1 client on the standard library, QoS 0 only:
+  `Dial`, `Connect`, `Publish`, `Subscribe` (with the + and # wildcards),
+  `Done`, `Err`, `Close`, and `mqtt.Match` for topic filters. It refuses a
+  topic name that is empty, over 65535 bytes or holds a wildcard, and a
+  client id over 65535 bytes, with an error that wraps `ErrProtocol`. It talks to
+  the EVerest broker in the same host or container, so no outside MQTT
+  module is needed.
+- `mqtt` names the API types of the versioned EVerest API
+  (`AuthTokenProviderAPI`, `EvseManagerConsumerAPI`,
+  `GenericErrorRaiserAPI`, `OCPPConsumerAPI`). The topic uses the API name
+  without the `_API` suffix of the module, so the examples of `APITopic`
+  are corrected.
+- Add the package `carsim` (roadmap phase 3, ADR 0006): `PlugIn`,
+  `SetDemand`, `Pause` and `Unplug` build the EvManager command lists, and
+  `Demand` holds the current and phase count the car draws.
 - Add the Go module `github.com/evcorehq/virtual-evse` (roadmap phase 2)
   with the packages `profile` (station profile and validation), `render`
   (EVerest manager YAML, OCPP 1.6 JSON, OCPP 2.0.1 and 2.1 device model
