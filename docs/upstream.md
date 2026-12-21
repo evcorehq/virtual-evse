@@ -38,6 +38,8 @@ that bumps the EVerest version checks each row again
 | --- | --- | --- |
 | The build kit image is `ghcr.io/everest/everest-ci/build-kit-base`; everest-core removes its old `edm_tool` and adds `libsystemd-dev` on top | `.ci/build-kit/docker/Dockerfile` | `2026.10.0` |
 | `EVEREST_INCLUDE_MODULES` (a CMake list) builds only the named modules | `cmake/everest-generate.cmake` | `2026.10.0` |
+| everest-core's CI builds with tests on, which makes the build type `MinSizeRel` | `CMakeLists.txt`, `.ci/build-kit/scripts/compile.sh` | `2026.10.0` |
+| `lib/everest/io` builds with `-Werror`; GCC 12 of the build kit reports a false `-Warray-bounds` in `src/mdns/mdns.cpp` (memcpy in `stl_algobase.h`), so the image passes `-Wno-error=array-bounds` | `lib/everest/io/src/CMakeLists.txt`, CI job of PR 9 | `2026.10.0` |
 | everest-ci publishes `ghcr.io/everest/everest-ci/run-env-base`, the runtime base our image starts from | everest-ci `v1.6.0` | `v1.6.0` |
 
 ## Facts the config renderer relies on
