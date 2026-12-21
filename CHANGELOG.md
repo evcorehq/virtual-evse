@@ -43,6 +43,19 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `mqtt.Client`: an MQTT 3.1.1 client on the standard library, QoS 0 only:
+  `Dial`, `Connect`, `Publish`, `Subscribe` (with the + and # wildcards),
+  `Done`, `Err`, `Close`, and `mqtt.Match` for topic filters. It talks to
+  the EVerest broker in the same host or container, so no outside MQTT
+  module is needed.
+- `mqtt` names the API types of the versioned EVerest API
+  (`AuthTokenProviderAPI`, `EvseManagerConsumerAPI`,
+  `GenericErrorRaiserAPI`, `OCPPConsumerAPI`). The topic uses the API name
+  without the `_API` suffix of the module, so the examples of `APITopic`
+  are corrected.
+- Add the package `carsim` (roadmap phase 3, ADR 0006): `PlugIn`,
+  `SetDemand`, `Pause` and `Unplug` build the EvManager command lists, and
+  `Demand` holds the current and phase count the car draws.
 - Add the Go module `github.com/evcorehq/virtual-evse` (roadmap phase 2)
   with the packages `profile` (station profile and validation), `render`
   (EVerest manager YAML, OCPP 1.6 JSON, OCPP 2.0.1 and 2.1 device model

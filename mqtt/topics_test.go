@@ -14,9 +14,9 @@ import (
 func TestAPITopic(t *testing.T) {
 	t.Parallel()
 
-	got := mqtt.APITopic("ocpp_consumer_API", "ocpp_api",
+	got := mqtt.APITopic(mqtt.OCPPConsumerAPI, "ocpp_api",
 		mqtt.ModuleToEverest, "connect")
-	want := "everest_api/1/ocpp_consumer_API/ocpp_api/m2e/connect"
+	want := "everest_api/1/ocpp_consumer/ocpp_api/m2e/connect"
 
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
@@ -36,8 +36,11 @@ func ExampleCarTopic() {
 }
 
 func ExampleAPITopic() {
-	fmt.Println(mqtt.APITopic("evse_manager_consumer_API", "evse_api_1",
+	fmt.Println(mqtt.APITopic(mqtt.EvseManagerConsumerAPI, "evse_api_1",
 		mqtt.EverestToModule, "session_event"))
+	fmt.Println(mqtt.APITopic(mqtt.AuthTokenProviderAPI, "token_api",
+		mqtt.ModuleToEverest, "provided_token"))
 	// Output:
-	// everest_api/1/evse_manager_consumer_API/evse_api_1/e2m/session_event
+	// everest_api/1/evse_manager_consumer/evse_api_1/e2m/session_event
+	// everest_api/1/auth_token_provider/token_api/m2e/provided_token
 }

@@ -1,0 +1,66 @@
+//go:build !functional && !integration
+
+// SPDX-License-Identifier: MIT
+
+package carsim_test
+
+import (
+	"errors"
+	"math"
+	"testing"
+
+	"github.com/evcorehq/virtual-evse/carsim"
+)
+
+const (
+	amps       = 16
+	someAmps   = 6.5
+	noAmps     = 0
+	minusAmps  = -1
+	twoPhases  = 2
+	connector1 = 1
+)
+
+func TestDemandValidate(t *testing.T) {
+	t.Parallel()
+
+	one := carsim.SinglePhase
+	tests := []struct {
+		name    string
+		current float64
+		phases  int
+		want    error
+	}{
+		{"one phase", amps, one, nil},
+		{"three phases", someAmps, carsim.ThreePhases, nil},
+		{"zero current", noAmps, one, carsim.ErrInvalidDemand},
+		{"negative current", minusAmps, one, carsim.ErrInvalidDemand},
+		{"NaN current", math.NaN(), one, carsim.ErrInvalidDemand},
+		{"two phases", amps, twoPhases, carsim.ErrInvalidDemand},
+	}
+
+	for _, test := range tests {
+		demand := carsim.Demand{CurrentA: test.current, Phases: test.phases}
+
+		err := demand.Validate()
+		if !errors.Is(err, test.want) {
+			t.Errorf("%s: got %v, want %v", test.name, err, test.want)
+		}
+	}
+}
+
+func TestPlugInAndSetDemandRefuseBadDemand(t *testing.T) {
+	t.Parallel()
+
+	bad := carsim.Demand{CurrentA: noAmps, Phases: carsim.SinglePhase}
+
+	_, err := carsim.PlugIn(connector1, bad)
+	if !errors.Is(err, carsim.ErrInvalidDemand) {
+		t.Errorf("PlugIn: got %v, want ErrInvalidDemand", err)
+	}
+
+	_, err = carsim.SetDemand(connector1, bad)
+	if !errors.Is(err, carsim.ErrInvalidDemand) {
+		t.Errorf("SetDemand: got %v, want ErrInvalidDemand", err)
+	}
+}
