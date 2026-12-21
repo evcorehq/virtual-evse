@@ -120,7 +120,8 @@ func TestRender_manager16(t *testing.T) {
 		"ChargePointConfigPath: config.json",
 		`UserConfigPath: "/var/lib/vevse/cp001/ocpp16.json"`,
 		`DatabasePath: "/var/lib/vevse/cp001/ocpp16"`,
-		`DeviceModelDatabasePath: "/var/lib/vevse/cp001/device_model_storage.db"`,
+		`DeviceModelDatabasePath: "/var/lib/vevse/cp001/device_model_`+"`"+` +
+			`storage.db"`,
 		"evse_manager_1:",
 		"evse_manager_2:",
 		"token_api:",
