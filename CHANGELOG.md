@@ -37,6 +37,15 @@ with the section names of Conventional Changelog. The project follows
   of the shared `/tmp/everest_ocpp_logs`, so stations no longer mix their
   logs.
 
+### Tests
+
+- `rig/session.sh` runs a full OCPP 1.6 session (boot, authorize, start,
+  meter values, stop) of a station in the image against a CSMS of the
+  conformance rig, CitrineOS v2.1.0 or the evcore engine, and checks it in
+  the station's OCPP message log (`internal/ocpplog`,
+  `internal/cmd/sessioncheck`). The `Session` workflow runs it for both
+  targets.
+
 ### Build System
 
 - Add bats tests of the release scripts (`scripts/*.bats`, from the shared
