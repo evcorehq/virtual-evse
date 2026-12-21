@@ -1,4 +1,10 @@
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
+github.com/evcorehq/ocpp16j v1.1.0 h1:Xt6afu74ZPNiZS6y8XYGLeYTL29gmAbTrPpDOtNO6U8=
+github.com/evcorehq/ocpp16j v1.1.0/go.mod h1:2Q+sM8CyQFWOdsxwGqp/h/AkBg+b5wNOzXDHByhdPnY=
+github.com/evcorehq/ocpp16messages v1.3.0 h1:K+hdKToe30+EAZrEU2YOStqet4NMnd1UJXtPgWtHfLk=
+github.com/evcorehq/ocpp16messages v1.3.0/go.mod h1:Cc/hUcK+WlazZKgxEJYijISXFCMwA+XYd3zzt8nihQ0=
+github.com/evcorehq/ocpp16types v1.2.0 h1:HK7fqyYlL7GiGoeNqcDhKw3Ni8yIqxtC3JNaJ0wDDY4=
+github.com/evcorehq/ocpp16types v1.2.0/go.mod h1:cLktvs0djJfvocNf6Wvh1k64V5xzHIuKf6L0bbjYc2Q=
 github.com/golang/protobuf v1.5.4 h1:i7eJL8qZTpSEXOPTxNKhASYpMn+8e5Q6AdndVa1dWek=
 github.com/golang/protobuf v1.5.4/go.mod h1:lnTiLA8Wa4RWRcIUkrtSVa5nRhsEGBg48fD6rSs7xps=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=

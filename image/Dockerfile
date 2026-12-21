@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MIT
 #
 # The virtual-evse image (ADR 0004): upstream EVerest built from a release
-# tag with no patches, and the Mosquitto broker. Build it from the
-# repository root:
+# tag with no patches, the Mosquitto broker and the vevse command. It runs
+# `vevse serve` (process backend) by default. Build it from the repository
+# root:
 #
 #   docker build -f image/Dockerfile -t virtual-evse:dev .
 #
@@ -14,6 +15,10 @@
 
 ARG EVEREST_CI_VERSION=v1.6.0
 ARG EVEREST_VERSION=2026.10.0
+# GO_IMAGE builds vevse: the golang image, pinned by digest so that a moved
+# tag cannot change the build. Keep it at or above the go line of go.mod,
+# and bump tag and digest together.
+ARG GO_IMAGE=golang:1.26@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3
 
 # Stage 1: EVerest, built with the upstream build kit. Only the modules that
 # the rendered manager YAML uses are built (render/templates).
@@ -46,7 +51,15 @@ RUN cmake -S /src/everest-core -B /build -G Ninja \
  && ninja -C /build install/strip \
  && rm -rf /build
 
-# Stage 2: the run image.
+# Stage 2: the vevse command, static, from this repository.
+FROM ${GO_IMAGE} AS vevse
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -o /out/vevse ./cmd/vevse
+
+# Stage 3: the run image.
 FROM ghcr.io/everest/everest-ci/run-env-base:${EVEREST_CI_VERSION}
 ARG EVEREST_VERSION
 # No licenses label: the image holds our MIT code, EVerest (Apache-2.0),
@@ -62,3 +75,10 @@ ENV PATH=/opt/everest/bin:${PATH} \
     LD_LIBRARY_PATH=/opt/everest/lib \
     EVEREST_PREFIX=/opt/everest \
     EVEREST_VERSION=${EVEREST_VERSION}
+COPY --from=vevse /out/vevse /usr/local/bin/vevse
+# One folder per station (vevse serve --data-dir). The API listens on every
+# interface of the container, so publish it on the loopback only, for
+# example `docker run -p 127.0.0.1:50051:50051`: it has no TLS and no auth.
+RUN mkdir -p /var/lib/vevse
+EXPOSE 50051
+CMD ["vevse", "serve", "--grpc", "0.0.0.0:50051", "--data-dir", "/var/lib/vevse"]

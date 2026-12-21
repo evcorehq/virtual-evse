@@ -32,6 +32,23 @@ with the section names of Conventional Changelog. The project follows
   (`evse_manager_consumer_API`) per EVSE, for the station API.
 - `backend`: the docker backend mounts the station folder writable, since
   EVerest writes its databases there.
+- `render`: EVerest writes the OCPP message log of a station to its own
+  folder, `render.OCPPLogDir` (`ocpp-logs`) in the station folder, instead
+  of the shared `/tmp/everest_ocpp_logs`, so stations no longer mix their
+  logs.
+
+### Tests
+
+- `rig/session.sh` runs a full OCPP 1.6 session (boot, authorize, start,
+  meter values, stop) of a station in the image against a CSMS of the
+  conformance rig, CitrineOS v2.1.0 or the evcore engine, and checks it in
+  the station's OCPP message log (`internal/ocpplog`,
+  `internal/cmd/sessioncheck`). The check reads each frame with
+  `ocpp16j.Parse` and each CSMS confirmation with `ocpp16j.DecodePayload`
+  into the `ocpp16messages` types, so a CSMS answer that is not valid
+  OCPP 1.6 fails its step. The `Session` workflow runs it for both
+  targets. New dependencies: `github.com/evcorehq/ocpp16j`,
+  `ocpp16messages` and `ocpp16types` (ADR 0003).
 
 ### Build System
 
@@ -44,6 +61,10 @@ with the section names of Conventional Changelog. The project follows
   configuration uses, and adds Mosquitto. The `Image` workflow builds
   `linux/amd64` and `linux/arm64` on native runners and runs
   `image/check.sh`.
+- The image holds the `vevse` command, built on the golang image pinned by
+  digest, and runs `vevse serve` on port 50051 by default;
+  `image/check.sh` checks that it answers. The `Image` workflow also runs
+  when Go code changes.
 - Adopt the testing policy in [docs/testing.md](docs/testing.md): each test
   file has one level (unit, functional, integration or end-to-end) set by its
   name and build constraint. CI runs every level once under `-race`, holds

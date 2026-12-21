@@ -7,9 +7,11 @@ from a script.
 
 Status: roadmap phase 3. The packages `profile`, `render`, `backend`,
 `mqtt`, `carsim` and the station API `station` exist, and the `vevse`
-command serves that API over gRPC. The image does not hold `vevse` yet.
+command serves that API over gRPC. The image runs `vevse serve`.
 The phase 1 spike in [spike/](spike/README.md) runs EVerest against
-CitrineOS.
+CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6 session
+of a station in the image against CitrineOS v2.1.0 and the evcore engine,
+with the compose files of the conformance rig.
 
 ## Why
 
@@ -147,6 +149,9 @@ Every package uses only the standard library, except these:
 | `google.golang.org/grpc` | `vevseapi`, `server`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
 | `google.golang.org/protobuf` | `vevseapi`, `server`, `cmd/vevse` | The runtime of the generated code |
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
+| `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J frames of the station's message log ([ADR 0003](docs/adr/0003-go.md)) |
+| `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
+| `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |
 
 ## Image
 
@@ -154,12 +159,22 @@ Every package uses only the standard library, except these:
 ([ADR 0004](docs/adr/0004-everest-image.md)): EVerest built from the
 everest-core release tag with the upstream build kit and no patches, and the
 Mosquitto broker. Only the EVerest modules that the rendered configuration
-uses are built. The `vevse` binary joins the image with the station API.
+uses are built. It also holds the `vevse` command, and its default command
+is `vevse serve` (process backend) on port 50051 with one folder per
+station in `/var/lib/vevse`.
 
 ```sh
 docker build -f image/Dockerfile -t virtual-evse:dev .
 image/check.sh virtual-evse:dev
+docker run -d --name vevse -p 127.0.0.1:50051:50051 virtual-evse:dev
+vevse station start --profile cp001.json        # native CLI, server in the container
+docker exec vevse vevse events --station cp001  # CLI inside the container
 ```
+
+Publish the port on the loopback only: the API has no TLS and no
+authentication. EVerest writes every OCPP message of a station to
+`<data-dir>/<station id>/ocpp-logs/` (`render.OCPPLogDir`); mount a host
+folder on `/var/lib/vevse` to keep them.
 
 The first build compiles EVerest and takes about an hour on four cores.
 On `linux/arm64` the everest-ci base image prints that the architecture is

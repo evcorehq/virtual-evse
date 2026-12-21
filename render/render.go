@@ -28,6 +28,11 @@ const (
 	DeviceModelFile = "device-model.json"
 )
 
+// OCPPLogDir is the folder, inside the station folder, where EVerest writes
+// the log of every OCPP message it sends and receives (OCPPmulti
+// MessageLogPath). Each connection starts a new log file there.
+const OCPPLogDir = "ocpp-logs"
+
 // ErrInvalidDir is the error Render wraps when the station folder is not
 // an absolute path, or holds a character that the quoted YAML values of
 // the manager configuration cannot hold as is: a double quote, a backslash
@@ -67,7 +72,8 @@ type Files map[string][]byte
 //
 // dir is the station folder as EVerest sees it: an absolute path that
 // EVerest can write to. The files name it, because EVerest reads
-// [OCPP16File] there and keeps the station's OCPP databases in it. When
+// [OCPP16File] there and keeps the station's OCPP databases and
+// [OCPPLogDir] in it. When
 // EVerest runs in a container, dir is the path inside the container, not
 // the host folder: under the docker backend it is
 // [github.com/evcorehq/virtual-evse/backend.ConfigMount] ("/etc/vevse").
@@ -200,6 +206,9 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 			"ChargePointModel":      prof.Model,
 			"ChargePointVendor":     prof.Vendor,
 			"FirmwareVersion":       prof.FirmwareVersion,
+			// The base config.json logs no message; "log" writes them as
+			// text to [OCPPLogDir].
+			"LogMessagesFormat": []string{"log"},
 		},
 		"Core": map[string]any{
 			"NumberOfConnectors": prof.EVSEs,
