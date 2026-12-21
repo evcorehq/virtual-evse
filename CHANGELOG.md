@@ -49,8 +49,9 @@ with the section names of Conventional Changelog. The project follows
   renders the EVerest files, starts EVerest through a runtime backend and
   waits until the API modules report ready and every EVSE reports
   `Enabled`, or `Disabled` when it was made Inoperative before a restart.
-  The API talks to EVerest over MQTT only and never sends an OCPP message. `Config.EVerestDir` names the station folder as EVerest
-  sees it (`backend.ConfigMount` under the docker backend).
+  The API talks to EVerest over MQTT only and never sends an OCPP message.
+  `Config.EVerestDir` names the station folder as EVerest sees it
+  (`backend.ConfigMount` under the docker backend).
 - `backend.Process`: the process backend (ADR 0005). It runs one station
   at a time (`ErrStationExists`). It starts the MQTT broker on
   `127.0.0.1:1883`, unless another program serves that address or the
