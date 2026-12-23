@@ -20,6 +20,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- `station`: `Config.EVerestDir` is checked as a slash path (`path.IsAbs`),
+  since it is the folder EVerest sees on Linux. On Windows the host check
+  (`filepath.IsAbs`) refused `/etc/vevse`, the docker backend's folder.
+
 - `render`: EVerest 2026.10.0 ignored the OCPP 1.6 settings, so a 1.6
   station booted with EVerest's own identity, vendor and model. OCPPmulti
   reads the legacy 1.6 JSON only during its one-time migration into the
@@ -38,6 +42,14 @@ with the section names of Conventional Changelog. The project follows
   logs.
 
 ### Tests
+
+- The test fakes and the session check test pass on Windows again. The
+  fake station factory joined a Windows host folder and the station id
+  with "/" and used that path as the folder EVerest sees, which
+  `render.Render` refuses. It now gives EVerest a Linux path, as the docker
+  backend does. The session check test no longer writes a log file with a
+  colon in its name, which Windows refuses. TestStart_otherCallsDoNotWait
+  fails instead of hanging when Start ends before it dials.
 
 - `rig/session.sh` runs a full OCPP 1.6 session (boot, authorize, start,
   meter values, stop) of a station in the image against a CSMS of the

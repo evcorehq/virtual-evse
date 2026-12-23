@@ -8,8 +8,9 @@ package testutil
 import (
 	"context"
 	"fmt"
+	"path"
+	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/evcorehq/virtual-evse/backend"
@@ -183,6 +184,9 @@ func heartbeat(api, module string) mqtt.Message {
 	}
 }
 
+// everestRoot is the folder of the stations as the fake EVerest sees it.
+const everestRoot = "/var/lib/vevse"
+
 // Stations builds stations on fakes, in folders under dir, and keeps the
 // bus of each one by station identity.
 type Stations struct {
@@ -216,9 +220,11 @@ func (f *Stations) New(
 	f.mu.Unlock()
 
 	vevse, err := station.New(station.Config{
-		Profile:    prof,
-		Dir:        strings.TrimSuffix(f.Dir, "/") + "/" + prof.StationID,
-		EVerestDir: "",
+		Profile: prof,
+		Dir:     filepath.Join(f.Dir, prof.StationID),
+		// EVerest runs on Linux and sees a slash path, also when the
+		// tests run on Windows, as with the docker backend.
+		EVerestDir: path.Join(everestRoot, prof.StationID),
 		Runtime:    f.Runtime,
 		Image:      "",
 		Dial: func(context.Context) (station.Bus, error) {

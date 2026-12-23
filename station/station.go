@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sync"
 	"time"
@@ -93,9 +94,10 @@ type Config struct {
 	// and writes the rendered files there; EVerest keeps the station's
 	// databases in it.
 	Dir string
-	// EVerestDir is the station folder as EVerest sees it. Empty means
-	// Dir, which is right when EVerest runs on this host (backend.Process).
-	// Under backend.Docker it is backend.ConfigMount.
+	// EVerestDir is the station folder as EVerest sees it: an absolute
+	// slash path, since EVerest runs on Linux. Empty means Dir, which is
+	// right when EVerest runs on this host (backend.Process). Under
+	// backend.Docker it is backend.ConfigMount.
 	EVerestDir string
 	// Runtime starts and stops EVerest, for example a *backend.Process.
 	Runtime backend.Runtime
@@ -122,7 +124,7 @@ func (c Config) validate() error {
 	switch {
 	case !filepath.IsAbs(c.Dir):
 		return fmt.Errorf("%w: Dir %q is not absolute", ErrInvalidConfig, c.Dir)
-	case c.EVerestDir != "" && !filepath.IsAbs(c.EVerestDir):
+	case c.EVerestDir != "" && !path.IsAbs(c.EVerestDir):
 		return fmt.Errorf("%w: EVerestDir %q is not absolute",
 			ErrInvalidConfig, c.EVerestDir)
 	case c.Runtime == nil:
