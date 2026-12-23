@@ -269,9 +269,10 @@ func testConfig(
 	t.Helper()
 
 	return station.Config{
-		Profile:    testProfile(),
-		Dir:        filepath.Join(t.TempDir(), stationID),
-		EVerestDir: "",
+		Profile: testProfile(),
+		Dir:     filepath.Join(t.TempDir(), stationID),
+		// The folder EVerest sees is a slash path on every host OS.
+		EVerestDir: "/var/lib/vevse/" + stationID,
 		Runtime:    runtime,
 		Image:      "",
 		Dial: func(context.Context) (station.Bus, error) {
@@ -352,7 +353,7 @@ func TestStart_writesFilesAndRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := `UserConfigPath: "` + got.ConfigDir + `/ocpp16.json"`
+	want := `UserConfigPath: "/var/lib/vevse/` + stationID + `/ocpp16.json"`
 	if !strings.Contains(string(manager), want) {
 		t.Errorf("config.yaml lacks %s", want)
 	}
@@ -487,7 +488,12 @@ func TestStart_otherCallsDoNotWait(t *testing.T) {
 
 	go func() { started <- vevse.Start(t.Context()) }()
 
-	<-dialing
+	// A Start that fails before it dials must fail the test, not hang it.
+	select {
+	case <-dialing:
+	case err := <-started:
+		t.Fatalf("Start ended before it dialed: %v", err)
+	}
 
 	if !errors.Is(vevse.PlugIn(evse1), station.ErrNotRunning) {
 		t.Error("PlugIn while starting: want ErrNotRunning")
