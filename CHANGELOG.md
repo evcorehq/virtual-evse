@@ -39,6 +39,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Tests
 
+- The test fakes and the session check test pass on Windows again. The
+  fake station factory joined a Windows host folder and the station id
+  with "/" and used that path as the folder EVerest sees, which
+  `render.Render` refuses. It now gives EVerest a Linux path, as the docker
+  backend does. The session check test no longer writes a log file with a
+  colon in its name, which Windows refuses.
+
 - `rig/session.sh` runs a full OCPP 1.6 session (boot, authorize, start,
   meter values, stop) of a station in the image against a CSMS of the
   conformance rig, CitrineOS v2.1.0 or the evcore engine, and checks it in

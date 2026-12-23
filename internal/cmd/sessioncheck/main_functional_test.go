@@ -25,7 +25,9 @@ func TestRun_session(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	name := filepath.Join(dir, "2026-12-21T18:45:34.183Z.log")
+	// EVerest puts colons in the name; Windows refuses them, so the test
+	// uses dashes.
+	name := filepath.Join(dir, "2026-12-21T18-45-34.183Z.log")
 
 	err = os.WriteFile(name, log, filePerm) //nolint:gosec // a temp folder
 	if err != nil {
