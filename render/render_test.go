@@ -242,52 +242,78 @@ func TestRender_meterInterval(t *testing.T) {
 	}
 }
 
-// connectionData returns the connectionData of the only network connection
-// profile.
-func connectionData(
-	t *testing.T,
-	model map[string]map[string]any,
-) map[string]any {
+// model is the content of the device model file.
+type model struct {
+	Variables map[string]map[string]any `json:"variables"`
+	EVSEs     int                       `json:"evses"`
+}
+
+func mustModel(t *testing.T, prof profile.Profile) model {
 	t.Helper()
 
-	internalCtrlr := model["InternalCtrlr"]
+	var got model
 
-	profiles, isList := internalCtrlr["NetworkConnectionProfiles"].([]any)
-	if !isList || len(profiles) != oneProfile {
-		t.Fatalf("NetworkConnectionProfiles = %v", profiles)
+	err := json.Unmarshal(mustRender(t, prof)[render.DeviceModelFile], &got)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	slot, isMap := profiles[first].(map[string]any)
-	if !isMap {
-		t.Fatalf("profile = %v", profiles[first])
-	}
-
-	data, isMap := slot["connectionData"].(map[string]any)
-	if !isMap {
-		t.Fatalf("connectionData = %v", slot["connectionData"])
-	}
-
-	return data
+	return got
 }
+
+type (
+	// connection is the only entry of NetworkConnectionProfiles.
+	connection struct {
+		Data connectionData `json:"connectionData"`
+	}
+
+	connectionData struct {
+		Version string `json:"ocppVersion"`
+		URL     string `json:"ocppCsmsUrl"`
+	}
+)
 
 func checkDeviceModel(t *testing.T, version profile.Version, sub, enum string) {
 	t.Helper()
 
-	files := mustRender(t, station(version, oneEVSE))
-	model := decode(t, files[render.DeviceModelFile])
-
-	got := model["InternalCtrlr"]["SupportedOcppVersions"]
-	if got != sub {
-		t.Errorf("%s: SupportedOcppVersions = %v", version, got)
+	got := mustModel(t, station(version, oneEVSE))
+	if got.EVSEs != oneEVSE {
+		t.Errorf("%s: evses = %d", version, got.EVSEs)
 	}
 
-	data := connectionData(t, model)
-	if data["ocppVersion"] != enum || data["ocppCsmsUrl"] != wantURL {
-		t.Errorf("%s: connectionData = %v", version, data)
+	for name, want := range map[string]any{
+		"InternalCtrlr.SupportedOcppVersions":             sub,
+		"InternalCtrlr.ChargePointVendor":                 vendor,
+		"InternalCtrlr.AllowSecurityLevelZeroConnections": false,
+		"SecurityCtrlr.Identity":                          stationID,
+		"SecurityCtrlr.BasicAuthPassword":                 password,
+	} {
+		component, variable, _ := strings.Cut(name, ".")
+		if got.Variables[component][variable] != want {
+			t.Errorf("%s: %s = %v, want %v",
+				version, name, got.Variables[component][variable], want)
+		}
 	}
 
-	if model["SecurityCtrlr"]["BasicAuthPassword"] != password {
-		t.Errorf("%s: SecurityCtrlr = %v", version, model["SecurityCtrlr"])
+	checkConnection(t, got, connectionData{Version: enum, URL: wantURL})
+}
+
+func checkConnection(t *testing.T, got model, want connectionData) {
+	t.Helper()
+
+	var connections []connection
+
+	text := fmt.Sprint(
+		got.Variables["InternalCtrlr"]["NetworkConnectionProfiles"],
+	)
+
+	err := json.Unmarshal([]byte(text), &connections)
+	if err != nil || len(connections) != oneProfile {
+		t.Fatalf("NetworkConnectionProfiles = %s: %v", text, err)
+	}
+
+	if data := connections[first].Data; data != want {
+		t.Errorf("connectionData = %v, want %v", data, want)
 	}
 }
 

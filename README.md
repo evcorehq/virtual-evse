@@ -9,7 +9,7 @@ Status: roadmap phase 3. The packages `profile`, `render`, `backend`,
 `mqtt`, `carsim` and the station API `station` exist, and the `vevse`
 command serves that API over gRPC. The image runs `vevse serve`.
 The phase 1 spike in [spike/](spike/README.md) runs EVerest against
-CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6 session
+CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6 or OCPP 2.1 session
 of a station in the image against CitrineOS v2.1.0 and the evcore engine,
 with the compose files of the conformance rig. `vevse fleet` runs up to 100
 stations at once ([ADR 0015](docs/adr/0015-fleets.md)).
@@ -98,7 +98,8 @@ files, err := render.Render(profile.Profile{
     Model:         "virtual-evse",
 }, "/var/lib/vevse/cp001")
 // files["config.yaml"] is the EVerest manager configuration,
-// files["device-model.json"] the OCPP 2.0.1 settings. Write them to
+// files["device-model.json"] the OCPP 2.0.1 settings; the backend makes
+// EVerest's component config folder from them. Write them to
 // /var/lib/vevse/cp001; EVerest keeps the station's databases there.
 // The folder is the path EVerest sees.
 ```
@@ -318,6 +319,9 @@ Every package uses only the standard library, except these:
 | `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J messages of a station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
 | `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |
+| `github.com/evcorehq/ocpp21j` | `internal/ocpplog` | Reads the OCPP-J frames of an OCPP 2.1 station ([ADR 0003](docs/adr/0003-go.md)) |
+| `github.com/evcorehq/ocpp21messages` | `internal/ocpplog` | Decodes the messages of the 2.1 session |
+| `github.com/evcorehq/ocpp21types` | `internal/ocpplog` | The 2.1 status values and event types the session checks |
 
 ## Image
 

@@ -96,10 +96,13 @@ linters:
             - charm.land/bubbletea/v2
             - charm.land/bubbles/v2
             - charm.land/lipgloss/v2
-            # OCPP-J framing and 1.6 payloads (ADR 0003): internal/ocpplog.
+            # OCPP-J framing and payloads (ADR 0003): internal/ocpplog.
             - github.com/evcorehq/ocpp16j
             - github.com/evcorehq/ocpp16messages
             - github.com/evcorehq/ocpp16types
+            - github.com/evcorehq/ocpp21j
+            - github.com/evcorehq/ocpp21messages
+            - github.com/evcorehq/ocpp21types
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

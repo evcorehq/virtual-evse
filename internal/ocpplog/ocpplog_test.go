@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/internal/ocpplog"
+	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/station"
 )
 
@@ -54,17 +55,36 @@ const (
 `
 )
 
+// session checks the whole session of a version.
+func session(
+	t *testing.T, frames []ocpplog.Frame, version profile.Version,
+) []ocpplog.Result {
+	t.Helper()
+
+	steps, err := ocpplog.Steps(version)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := ocpplog.Check(frames, version, steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return results
+}
+
 func check(t *testing.T, log string) map[string]ocpplog.Result {
 	t.Helper()
 
 	frames, err := ocpplog.Parse(strings.NewReader(
-		"t0: SYS> Connected \n\n" + log))
+		"t0: SYS> Connected \n\n"+log), profile.OCPP16)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
 
 	results := map[string]ocpplog.Result{}
-	for _, result := range ocpplog.Check(frames, ocpplog.Steps16()) {
+	for _, result := range session(t, frames, profile.OCPP16) {
 		results[result.Step] = result
 	}
 
@@ -78,10 +98,10 @@ func TestCheck_results(t *testing.T) {
 
 	want := map[string]string{
 		ocpplog.StepBoot:      "answered Accepted",
-		ocpplog.StepAuthorize: "not sent",
+		ocpplog.StepAuthorize: notSent,
 		ocpplog.StepStart:     "sent, CALLERROR InternalError",
-		ocpplog.StepMeter:     "not sent",
-		ocpplog.StepStop:      "answered",
+		ocpplog.StepMeter:     notSent,
+		ocpplog.StepStop:      answered,
 	}
 	for step, detail := range want {
 		got := results[step]
@@ -117,7 +137,7 @@ func TestCheck_invalidConfirmation(t *testing.T) {
 
 	got := check(t, boot+bootInvalid)[ocpplog.StepBoot]
 	if got.Passed ||
-		!strings.HasPrefix(got.Detail, "sent, answer is not valid OCPP 1.6") {
+		!strings.HasPrefix(got.Detail, "sent, answer is not valid") {
 		t.Errorf("boot: %v", got)
 	}
 }
@@ -126,7 +146,8 @@ func TestParse_malformed(t *testing.T) {
 	t.Parallel()
 
 	_, err := ocpplog.Parse(strings.NewReader(
-		"t1: ChargePoint>CentralSystem Heartbeat\n[2, \"h\"\n"))
+		"t1: ChargePoint>CentralSystem Heartbeat\n[2, \"h\"\n"),
+		profile.OCPP16)
 	if !errors.Is(err, ocpplog.ErrMalformed) {
 		t.Errorf("got %v, want ErrMalformed", err)
 	}
@@ -140,6 +161,78 @@ func TestResult_String(t *testing.T) {
 	got := result.String()
 	if !strings.Contains(got, "pass") || !strings.HasPrefix(got, "Authorize") {
 		t.Errorf("got %q", got)
+	}
+}
+
+// OCPP 2.0.1 has no session check.
+func TestVersionWithoutACheck(t *testing.T) {
+	t.Parallel()
+
+	_, parseErr := ocpplog.Parse(strings.NewReader(boot), profile.OCPP201)
+	_, checkErr := ocpplog.Check(nil, profile.OCPP201, nil)
+	_, stepsErr := ocpplog.Steps(profile.OCPP201)
+
+	for _, err := range []error{parseErr, checkErr, stepsErr} {
+		if !errors.Is(err, ocpplog.ErrVersion) {
+			t.Errorf("error = %v, want ErrVersion", err)
+		}
+	}
+}
+
+const (
+	notSent  = "not sent"
+	answered = "answered"
+
+	started21 = `t3: ChargePoint>CentralSystem TransactionEvent
+[2, "s1", "TransactionEvent", {"eventType": "Started",
+ "timestamp": "2026-12-25T18:00:00Z", "triggerReason": "CablePluggedIn",
+ "seqNo": 0, "transactionInfo": {"transactionId": "T1"}}]
+
+`
+	ended21 = `t5: ChargePoint>CentralSystem TransactionEvent
+[2, "e1", "TransactionEvent", {"eventType": "Ended",
+ "timestamp": "2026-12-25T18:10:00Z", "triggerReason": "EVDeparted",
+ "seqNo": 1, "transactionInfo": {"transactionId": "T1"},
+ "meterValue": [{"timestamp": "2026-12-25T18:10:00Z",
+  "sampledValue": [{"value": 5}]}]}]
+
+`
+	send21 = `t6: ChargePoint>CentralSystem NotifyPeriodicEventStream
+[6, "n1", "NotifyPeriodicEventStream", {}]
+
+`
+)
+
+// The steps of a transaction are TransactionEvents, and one with a meter
+// value is the step MeterValues (OCPP 2.1 Part 2, E02, E06 and J02).
+func TestCheck_session21(t *testing.T) {
+	t.Parallel()
+
+	log := boot + bootAccepted + started21 + `t4: CentralSystem>ChargePoint  R
+[3, "s1", {"idTokenInfo": {"status": "Invalid"}}]
+
+` + ended21 + send21 + `t7: CentralSystem>ChargePoint  R
+[3, "e1", {}]
+
+`
+
+	frames, err := ocpplog.Parse(strings.NewReader(log), profile.OCPP21)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]string{
+		ocpplog.StepBoot:      "answered Accepted",
+		ocpplog.StepAuthorize: notSent,
+		ocpplog.StepStarted:   "sent, answered Invalid",
+		ocpplog.StepMeter:     answered,
+		ocpplog.StepEnded:     answered,
+	}
+	for _, result := range session(t, frames, profile.OCPP21) {
+		if result.Detail != want[result.Step] {
+			t.Errorf("%s: detail %q, want %q",
+				result.Step, result.Detail, want[result.Step])
+		}
 	}
 }
 

@@ -24,7 +24,7 @@ const (
 	// OCPP16File is the libocpp 1.6 JSON configuration (OCPP 1.6 only).
 	OCPP16File = "ocpp16.json"
 	// DeviceModelFile holds the device model variables to set (OCPP 2.0.1
-	// and 2.1 only).
+	// and 2.1 only). [ComponentConfig] turns it into the files EVerest reads.
 	DeviceModelFile = "device-model.json"
 )
 
@@ -32,6 +32,11 @@ const (
 // the log of every OCPP message it sends and receives (OCPPmulti
 // MessageLogPath). Each connection starts a new log file there.
 const OCPPLogDir = "ocpp-logs"
+
+// ComponentConfigDir is the folder, inside the station folder, where EVerest
+// reads the device model of an OCPP 2.0.1 or 2.1 station (OCPPmulti
+// DeviceModelConfigPath). Its files come from [ComponentConfig].
+const ComponentConfigDir = "component_config"
 
 // ErrInvalidDir is the error Render wraps when the station folder is not
 // an absolute path, or holds a character that the quoted YAML values of
@@ -79,7 +84,7 @@ type Files map[string][]byte
 func Render(prof profile.Profile, dir string) (Files, error) {
 	err := prof.Validate()
 	if err != nil {
-		return nil, fmt.Errorf("render: %w", err)
+		return nil, fmt.Errorf(wrapRender, err)
 	}
 
 	if !validDir(dir) {
@@ -117,6 +122,7 @@ type managerData struct {
 	Mode                  string
 	ChargePointConfigPath string
 	UserConfigPath        string
+	DeviceModelConfigPath string
 	Dir                   string
 }
 
@@ -153,6 +159,7 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		Mode:                  modeOnly2,
 		ChargePointConfigPath: "",
 		UserConfigPath:        "",
+		DeviceModelConfigPath: "",
 		Dir:                   dir,
 	}
 
@@ -165,6 +172,8 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		data.Mode = modeOnly16
 		data.ChargePointConfigPath = ocpp16BaseConfig
 		data.UserConfigPath = path.Join(dir, OCPP16File)
+	} else {
+		data.DeviceModelConfigPath = path.Join(dir, ComponentConfigDir)
 	}
 
 	tmpl, err := template.New(ManagerFile).Parse(managerTemplate)
@@ -249,8 +258,17 @@ func subprotocol(version profile.Version) string {
 	return "ocpp2.1"
 }
 
-// renderDeviceModel returns the device model variables to set, by
-// component and variable name.
+const wrapRender = "render: %w"
+
+// deviceModel is the content of [DeviceModelFile].
+type deviceModel struct {
+	// Variables are the values to set, by component and variable name.
+	Variables map[string]map[string]any `json:"variables"`
+	// EVSEs is the number of EVSEs, each with one connector.
+	EVSEs int `json:"evses"`
+}
+
+// renderDeviceModel returns the device model of the station.
 func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 	connection := map[string]any{
 		"configurationSlot": configurationSlot,
@@ -264,6 +282,12 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 		},
 	}
 
+	// The value of the variable is a text that holds JSON.
+	connections, err := json.Marshal([]any{connection})
+	if err != nil {
+		return nil, fmt.Errorf(wrapRender, err)
+	}
+
 	security := map[string]any{
 		"Identity":        prof.StationID,
 		"SecurityProfile": prof.SecurityProfile,
@@ -272,22 +296,30 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 		security["BasicAuthPassword"] = prof.BasicAuthPassword
 	}
 
-	model := map[string]any{
-		"InternalCtrlr": map[string]any{
-			"ChargePointId":             prof.StationID,
-			"NetworkConnectionProfiles": []any{connection},
-			"SupportedOcppVersions":     subprotocol(prof.OCPPVersion),
+	return marshal(deviceModel{
+		EVSEs: prof.EVSEs,
+		Variables: map[string]map[string]any{
+			"Connector": {"ConnectorType": prof.ConnectorType},
+			"InternalCtrlr": {
+				"AllowSecurityLevelZeroConnections": prof.SecurityProfile ==
+					profile.SecurityProfileNone,
+				"ChargeBoxSerialNumber":     prof.StationID,
+				"ChargePointModel":          prof.Model,
+				"ChargePointVendor":         prof.Vendor,
+				"FirmwareVersion":           prof.FirmwareVersion,
+				"LogMessagesFormat":         "log",
+				"NetworkConnectionProfiles": string(connections),
+				"SupportedOcppVersions":     subprotocol(prof.OCPPVersion),
+			},
+			"SecurityCtrlr": security,
 		},
-		"SecurityCtrlr": security,
-	}
-
-	return marshal(model)
+	})
 }
 
 func marshal(v any) ([]byte, error) {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		return nil, fmt.Errorf("render: %w", err)
+		return nil, fmt.Errorf(wrapRender, err)
 	}
 
 	return append(data, '\n'), nil

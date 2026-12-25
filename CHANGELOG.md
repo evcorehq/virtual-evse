@@ -10,6 +10,12 @@ with the section names of Conventional Changelog. The project follows
 
 ### BREAKING CHANGES
 
+- `render`: `device-model.json` has a new format: `variables`, by component
+  and name, and `evses`, the number of EVSEs. The manager configuration of an
+  OCPP 2.0.1 or 2.1 station names the folder `component_config`
+  (`render.ComponentConfigDir`) instead of this file. A caller that starts
+  EVerest without the package `backend` makes that folder with
+  `render.ComponentConfig`.
 - `render.Render` takes the station folder as EVerest sees it as its second
   argument, and refuses a folder that is not absolute or that holds a
   double quote, a backslash or a control character
@@ -28,6 +34,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- `render`, `backend`: EVerest ignored the settings of an OCPP 2.0.1 or 2.1
+  station, because it reads a folder with one file for each component. The
+  process backend now makes that folder from the EVerest installation and the
+  profile. The image has the component files of the EVSEs, which EVerest
+  does not install by default.
 - `station`: `Config.EVerestDir` is checked as a slash path (`path.IsAbs`),
   since it is the folder EVerest sees on Linux. On Windows the host check
   (`filepath.IsAbs`) refused a folder such as `/etc/vevse`.
@@ -121,6 +132,11 @@ with the section names of Conventional Changelog. The project follows
   charging session: `wrong-card`, `unplug-early`, `car-pause`, `car-fault`
   and `reboot`. `--seed` repeats the same events. The new package `chance`
   draws them.
+- `rig/session.sh` runs a full OCPP 2.1 session with `OCPP_VERSION=2.1`, and
+  the workflow Session runs it against CitrineOS v2.1.0 and the engine.
+- `render.ComponentConfig` returns the device model of an OCPP 2.0.1 or 2.1
+  station, and `render.ErrDeviceModel` reports a device model that does not
+  fit the installed one.
 - `vevse fleet` runs up to 100 stations with one profile and one script
   ([ADR 0015](docs/adr/0015-fleets.md)): `run`, `start`, `status`, `do`,
   `speed`, `stop` and `list`. It counts the completed and failed sessions,

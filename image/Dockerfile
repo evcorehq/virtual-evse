@@ -71,6 +71,12 @@ RUN apt-get update \
  && apt-get -y install --no-install-recommends mosquitto \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=everest /opt/everest /opt/everest
+# The components of the EVSEs and the connectors for OCPP 2.x. EVerest installs
+# them only with LIBOCPP_INSTALL_CUSTOM_COMPONENT_CONFIG; this copy keeps the
+# cached build.
+COPY --from=everest \
+     /src/everest-core/lib/everest/ocpp/config/common/component_config/custom \
+     /opt/everest/share/everest/modules/OCPP201/component_config/custom
 ENV PATH=/opt/everest/bin:${PATH} \
     LD_LIBRARY_PATH=/opt/everest/lib \
     EVEREST_PREFIX=/opt/everest \

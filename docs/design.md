@@ -72,8 +72,11 @@ Upstream ships SIL configurations in `config/`, for example
 2. **Config renderer.** Turns a profile into the files EVerest reads: the
    manager YAML for the `OCPPmulti` module, plus the OCPP settings: the legacy
    1.6 JSON file (`ChargePointConfigPath`) or the device model component
-   files (`DeviceModelConfigPath`), which serve 1.6 and 2.x. Templates start
-   from the upstream SIL files of the pinned EVerest release.
+   files (`DeviceModelConfigPath`), which serve 1.6 and 2.x. For 2.x the
+   renderer writes only the values that differ (`device-model.json`), and the
+   runtime lays them over the component files of the EVerest installation
+   (`render.ComponentConfig`). Templates start from the upstream SIL files of
+   the pinned EVerest release.
 3. **Runtime.** Starts, stops and restarts stations. The `process` backend
    runs EVerest and the broker as child processes (Linux, and inside our
    image). The `docker` backend runs one container per station from our

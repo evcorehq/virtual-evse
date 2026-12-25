@@ -4,6 +4,7 @@ package ocpplog
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/evcorehq/ocpp16j"
@@ -28,15 +29,15 @@ type Exchange struct {
 	TransactionID int32
 }
 
-// Exchanges pairs the requests of a station with their answers, message by
-// message. Make one with [NewExchanges].
+// Exchanges pairs the requests of an OCPP 1.6 station with their answers,
+// message by message. Make one with [NewExchanges].
 type Exchanges struct {
 	waiting map[string]request
 }
 
 type request struct {
-	call ocpp16j.Call
 	sent time.Time
+	call Message
 }
 
 // NewExchanges returns an empty pairing.
@@ -48,31 +49,30 @@ func NewExchanges() *Exchanges {
 // request of the station. The [Result] passes as in [Check]; a request that
 // is no step of a session passes with any CALLRESULT.
 func (e *Exchanges) Next(msg station.Message) (Exchange, bool, error) {
-	message, err := ocpp16j.Parse([]byte(msg.Text))
+	message, err := parse16([]byte(msg.Text))
 	if err != nil {
 		return noExchange(), false, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
 
-	uniqueID := message.UniqueId().Value()
-	call, isCall := message.(ocpp16j.Call)
+	isCall := message.Kind == KindCall
 
 	if msg.Sent {
 		if isCall {
-			e.waiting[uniqueID] = request{call: call, sent: msg.Time}
+			e.waiting[message.ID] = request{call: message, sent: msg.Time}
 		}
 
 		return noExchange(), false, nil
 	}
 
-	asked, known := e.waiting[uniqueID]
+	asked, known := e.waiting[message.ID]
 	if isCall || !known {
 		return noExchange(), false, nil
 	}
 
-	delete(e.waiting, uniqueID)
+	delete(e.waiting, message.ID)
 
 	return Exchange{
-		Result:        judgeAny(string(asked.call.Action()), message),
+		Result:        judgeAny(asked.call.Action, message),
 		Took:          msg.Time.Sub(asked.sent),
 		TransactionID: transactionOf(asked.call, message),
 	}, true, nil
@@ -87,44 +87,35 @@ func noExchange() Exchange {
 }
 
 // judgeAny judges the answer to any request.
-func judgeAny(action string, answer ocpp16j.Message) Result {
-	switch action {
-	case StepBoot, StepAuthorize, StepStart, StepMeter, StepStop:
-		return judge(action, answer)
-	default:
-	}
+func judgeAny(action string, answer Message) Result {
+	rules := session16()
 
-	callError, isError := answer.(ocpp16j.CallError)
-	if isError {
-		return Result{
-			Step: action, Passed: false,
-			Detail: "sent, CALLERROR " + callError.ErrorCode().String(),
-		}
+	// The checks of a step do not fit the answers to other requests.
+	if slices.Contains(rules.steps, action) || answer.Kind == KindError {
+		return rules.judgeAnswer(action, answer)
 	}
 
 	return Result{Step: action, Passed: true, Detail: "answered"}
 }
 
 // transactionOf returns the transactionId of the exchange. A payload that
-// is not valid has none; judge reports it.
-func transactionOf(call ocpp16j.Call, answer ocpp16j.Message) int32 {
-	result, isResult := answer.(ocpp16j.CallResult)
-
-	switch string(call.Action()) {
+// is not valid has none; judgeAny reports it.
+func transactionOf(call, answer Message) int32 {
+	switch call.Action {
 	case StepStart:
-		if !isResult {
+		if answer.Kind != KindResult {
 			return NoTransaction
 		}
 
 		conf, err := ocpp16j.DecodePayload[starttransaction.Conf](
-			result.Payload())
+			answer.Payload)
 		if err != nil {
 			return NoTransaction
 		}
 
 		return conf.TransactionId().Value()
 	case StepStop:
-		req, err := ocpp16j.DecodePayload[stoptransaction.Req](call.Payload())
+		req, err := ocpp16j.DecodePayload[stoptransaction.Req](call.Payload)
 		if err != nil {
 			return NoTransaction
 		}

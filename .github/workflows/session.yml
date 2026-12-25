@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 #
-# Runs a full OCPP 1.6 session of a virtual-evse station (the image, with
-# upstream EVerest and vevse serve) against each CSMS of the conformance
+# Runs a full OCPP 1.6 and a full OCPP 2.1 session of a virtual-evse station
+# (the image, with upstream EVerest and vevse serve) against each CSMS of the
+# conformance
 # rig (evcorehq/ocpp-conformance, rig/<target>/compose.yaml), and checks
 # it in the station's OCPP message log. Against the engine, a fleet of 3
 # stations then runs, each in a container of its own. See rig/README.md.
@@ -37,7 +38,7 @@ on:
       # the gateway and core commits that rig/engine/compose.yaml names.
       rig-ref:
         description: ocpp-conformance branch, tag or commit
-        default: fbc163e24c21ddeccae50503d146af2794c814b3
+        default: c6bf962965eefa7e4fd3983e98f95898a24b3f84
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -47,7 +48,7 @@ permissions: {}
 
 jobs:
   session:
-    name: OCPP 1.6 against ${{ matrix.target }}
+    name: OCPP ${{ matrix.version }} against ${{ matrix.target }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -56,6 +57,7 @@ jobs:
       fail-fast: false
       matrix:
         target: ["citrineos-v2.1.0", "engine"]
+        version: ["1.6", "2.1"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,7 +68,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: evcorehq/ocpp-conformance
-          ref: ${{ inputs.rig-ref || 'fbc163e24c21ddeccae50503d146af2794c814b3' }}
+          ref: ${{ inputs.rig-ref || 'c6bf962965eefa7e4fd3983e98f95898a24b3f84' }}
           path: rig-checkout
           persist-credentials: false
 
@@ -94,12 +96,13 @@ jobs:
         env:
           VEVSE_IMAGE: virtual-evse:session
           TARGET: ${{ matrix.target }}
+          OCPP_VERSION: ${{ matrix.version }}
           # The next step uses the same engine.
           KEEP_UP: ${{ matrix.target == 'engine' && '1' || '0' }}
         run: rig/session.sh "$TARGET" rig-checkout "out/$TARGET"
 
       - name: Run a fleet of 3 stations, one container each
-        if: matrix.target == 'engine'
+        if: matrix.target == 'engine' && matrix.version == '1.6'
         env:
           VEVSE_IMAGE: virtual-evse:session
         run: rig/fleet.sh out/engine/fleet
@@ -108,9 +111,10 @@ jobs:
         if: always()
         env:
           TARGET: ${{ matrix.target }}
+          OCPP_VERSION: ${{ matrix.version }}
         run: |
           {
-            echo "## OCPP 1.6 session against $TARGET"
+            echo "## OCPP $OCPP_VERSION session against $TARGET"
             echo
             echo '```text'
             cat "out/$TARGET/result.txt" 2>/dev/null ||
@@ -124,7 +128,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: session-${{ matrix.target }}
+          name: session-${{ matrix.version }}-${{ matrix.target }}
           # EVerest names its logs by time stamp, and the action refuses a
           # colon in a file name: session.sh copies them to out/<target>
           # with dashes.

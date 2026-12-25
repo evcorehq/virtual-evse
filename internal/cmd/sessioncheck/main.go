@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-// Command sessioncheck checks the OCPP 1.6 session in a station's OCPP
+// Command sessioncheck checks the OCPP session in a station's OCPP
 // message log folder (render.OCPPLogDir). It waits until every wanted step
 // passes or the timeout ends, prints one line per step, and exits 0 when
 // all passed, 1 when one did not, and 2 on a usage error.
 //
-//	go run ./internal/cmd/sessioncheck [-want steps] [-timeout d] <log-dir>
+//	go run ./internal/cmd/sessioncheck \
+//		[-ocpp version] [-want steps] [-timeout d] <log-dir>
 //
 // rig/session.sh uses it; it is not part of the public API.
 package main
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/internal/ocpplog"
+	"github.com/evcorehq/virtual-evse/profile"
 )
 
 const (
@@ -38,7 +40,7 @@ const (
 )
 
 var errUsage = errors.New(
-	"usage: sessioncheck [-want steps] [-timeout d] <log-dir>")
+	"usage: sessioncheck [-ocpp version] [-want steps] [-timeout d] <log-dir>")
 
 func main() {
 	os.Exit(run(os.Args[firstArg:], os.Stdout, os.Stderr))
@@ -48,8 +50,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("sessioncheck", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 
-	want := flags.String("want", strings.Join(ocpplog.Steps16(), ","),
-		"steps to check, comma separated")
+	ocpp := flags.String("ocpp", string(profile.OCPP16),
+		"OCPP version of the station: 1.6 or 2.1")
+	want := flags.String("want", "",
+		"steps to check, comma separated (default: the whole session)")
 	timeout := flags.Duration("timeout", noWait,
 		"how long to wait for the steps")
 
@@ -61,16 +65,38 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	dir := flags.Arg(dirArg)
-	steps := strings.Split(*want, ",")
-	deadline := time.Now().Add(*timeout)
+	version := profile.Version(*ocpp)
 
+	steps, err := ocpplog.Steps(version)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+
+		return exitUsage
+	}
+
+	if *want != "" {
+		steps = strings.Split(*want, ",")
+	}
+
+	results, err := await(dir, version, steps, time.Now().Add(*timeout))
+
+	return report(stdout, stderr, results, err)
+}
+
+// await checks the steps until all pass or the deadline is over.
+func await(
+	dir string,
+	version profile.Version,
+	steps []string,
+	deadline time.Time,
+) ([]ocpplog.Result, error) {
 	for {
-		results, err := check(dir, steps)
+		results, err := check(dir, version, steps)
 		passed := err == nil && !slices.ContainsFunc(results,
 			func(r ocpplog.Result) bool { return !r.Passed })
 
 		if passed || !time.Now().Before(deadline) {
-			return report(stdout, stderr, results, err)
+			return results, err
 		}
 
 		time.Sleep(pollEvery)
@@ -99,7 +125,11 @@ func report(stdout, stderr io.Writer, results []ocpplog.Result, err error) int {
 
 // check parses every log file in dir, in name order (EVerest names them
 // by time stamp), and checks the steps.
-func check(dir string, steps []string) ([]ocpplog.Result, error) {
+func check(
+	dir string,
+	version profile.Version,
+	steps []string,
+) ([]ocpplog.Result, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.log"))
 	if err != nil {
 		return nil, fmt.Errorf("list logs: %w", err)
@@ -112,7 +142,7 @@ func check(dir string, steps []string) ([]ocpplog.Result, error) {
 			continue
 		}
 
-		more, err := parseFile(name)
+		more, err := parseFile(name, version)
 		if err != nil {
 			return nil, err
 		}
@@ -120,10 +150,18 @@ func check(dir string, steps []string) ([]ocpplog.Result, error) {
 		frames = append(frames, more...)
 	}
 
-	return ocpplog.Check(frames, steps), nil
+	results, err := ocpplog.Check(frames, version, steps)
+	if err != nil {
+		return nil, fmt.Errorf("check the session: %w", err)
+	}
+
+	return results, nil
 }
 
-func parseFile(name string) ([]ocpplog.Frame, error) {
+func parseFile(
+	name string,
+	version profile.Version,
+) ([]ocpplog.Frame, error) {
 	file, err := os.Open(name) //nolint:gosec // a path the caller names
 	if err != nil {
 		return nil, fmt.Errorf("open log: %w", err)
@@ -131,7 +169,7 @@ func parseFile(name string) ([]ocpplog.Frame, error) {
 
 	defer func() { _ = file.Close() }()
 
-	frames, err := ocpplog.Parse(file)
+	frames, err := ocpplog.Parse(file, version)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}

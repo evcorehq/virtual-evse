@@ -63,12 +63,15 @@ that bumps the EVerest version checks each row again
 
 Confirmed on 2026-12-21: EVerest 2026.10.0, built from the tag, started
 from the rendered files alone and ran a full OCPP 1.6 transaction (boot,
-authorize, start, meter values, stop).
+authorize, start, meter values, stop). The same on 2026-12-25 with OCPP 2.1.
 
 | Fact | Where | Checked at |
 | --- | --- | --- |
 | `OCPPmulti` needs `auth`, `evse_manager`, `security` and `system`; `display_message`, `reservation` and `evse_energy_sink` are optional | `OCPPmulti/manifest.yaml` | `2026.10.0` |
 | `ChargePointConfigPath` is the 1.6 JSON; `DeviceModelConfigPath` is the 2.x component config folder | `OCPPmulti/manifest.yaml` | `2026.10.0` |
+| The component config folder has one JSON file per component, in `standardized/` and `custom/`. libocpp reads that one folder, with no second one over it. The installed one is `share/everest/modules/OCPP201/component_config` (`OCPPmulti` uses it too). EVerest installs its `custom/` part, with 2 EVSEs, only with the CMake option `LIBOCPP_INSTALL_CUSTOM_COMPONENT_CONFIG` | `lib/everest/ocpp/config/v2/CMakeLists.txt`, `generic_ocpp.cpp` `update_path_v2` | `2026.10.0` |
+| At the first start libocpp moves `InternalCtrlr.NetworkConnectionProfiles` (JSON text) into the `NetworkConfiguration` components, with the identity and the password of `SecurityCtrlr`, and empties it | `charge_point.cpp`, `ctrlr_component_variables.cpp` `migrate_from_blob_if_needed` | `2026.10.0` |
+| The periodic event streams of OCPP 2.1 (use cases N11 to N14, the only ones with a SEND message) are not implemented | `lib/everest/ocpp/doc/v2/ocpp_2x_status.md` | `2026.10.0` |
 | The 1.6 JSON has the sections `Internal`, `Core` and `Security`, with `ChargePointId`, `CentralSystemURI`, `SecurityProfile` and `AuthorizationKey` | `lib/everest/ocpp/config/v16/config-docker.json` | `2026.10.0` |
 | libocpp adds the station identity to `CentralSystemURI` and to `ocppCsmsUrl` | not yet checked | - |
 | `EvManager` and `EvseManager` work without the ISO 15118 modules when `ac_hlc_enabled` is false | `EvManager/manifest.yaml`, `EvseManager/manifest.yaml` | `2026.10.0` |
