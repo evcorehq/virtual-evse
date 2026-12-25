@@ -21,6 +21,8 @@ with the section names of Conventional Changelog. The project follows
   could not run the image, whose command is `vevse serve`. Use the package
   `container` instead.
 - `server.NewStationFunc` returns the new interface `server.Station`.
+- `server.Station` and `vevseapi.StationServiceClient` have the new methods of
+  the station API (see Features), so other implementations must add them.
 
 ### Bug Fixes
 
