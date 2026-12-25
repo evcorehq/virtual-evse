@@ -11,7 +11,8 @@ command serves that API over gRPC. The image runs `vevse serve`.
 The phase 1 spike in [spike/](spike/README.md) runs EVerest against
 CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6 session
 of a station in the image against CitrineOS v2.1.0 and the evcore engine,
-with the compose files of the conformance rig.
+with the compose files of the conformance rig. Next come fleets of up to 100
+chargers ([ADR 0015](docs/adr/0015-fleets.md)).
 
 ## Why
 

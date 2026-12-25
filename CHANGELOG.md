@@ -41,6 +41,11 @@ with the section names of Conventional Changelog. The project follows
   of the shared `/tmp/everest_ocpp_logs`, so stations no longer mix their
   logs.
 
+### Documentation
+
+- ADR 0015 decides fleets of up to 100 chargers with full EVerest, one
+  container each. It supersedes ADR 0010 (load testing out of scope).
+
 ### Tests
 
 - The test fakes and the session check test pass on Windows again. The

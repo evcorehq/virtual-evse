@@ -1,6 +1,6 @@
 # ADR 0005: Runtime: native or Docker
 
-- **Status:** Accepted
+- **Status:** Accepted, updated 2026-12-25 by [ADR 0015](0015-fleets.md)
 - **Date:** 2026-12-02
 
 ## Context
@@ -26,8 +26,7 @@ the `docker` backend.
 ## Consequences
 
 - Stations do not share state, so tests can run in parallel.
-- With the `docker` backend, a test can cut the station network without
-  touching other stations. With the `process` backend, the recorder cuts the
-  connection instead.
+- The recorder ([ADR 0007](0007-ocpp-recorder.md)) cuts the connection to the
+  CSMS, with both backends ([ADR 0015](0015-fleets.md)).
 - Octane needs Docker only for the behaviour tier.
 - Kubernetes can come later as a third backend.

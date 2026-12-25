@@ -1,6 +1,6 @@
 # Roadmap
 
-Last reviewed: 2026-12-02.
+Last reviewed: 2026-12-25.
 
 Each phase ends with a check that anyone can repeat. Each phase is one or more
 small pull requests. Work in Octane is marked "(Octane)".
@@ -74,10 +74,26 @@ the CLI inside the container.
 Done when: the phase 3 test asserts on the recorded frames, and a test drops
 one frame and sees the station retry.
 
+## Fleets (phases F1 to F6)
+
+Up to 100 chargers with full EVerest ([ADR 0015](adr/0015-fleets.md)). These
+phases come before phase 5 and use phase 4.
+
+| Phase | Deliverable | Done when |
+| --- | --- | --- |
+| F1 | `vevse serve --backend docker`, one container per station; the image on `ghcr.io` | CI runs 3 stations at once against the engine |
+| F2 | Scripts and speed (`vevse run`), `CarFault`, `RebootStation`, the OCPP message stream | One station runs a script at 10x |
+| F3 | `vevse fleet` with manual events and a summary | A fleet runs to the end and reports each session |
+| F4 | Random events | The same seed gives the same draws |
+| F5 | `vevse tui` for a fleet | Everything of F3 and F4 works from the TUI |
+| F6 | The recorder (phase 4) in each container: network cuts | A charger loses the CSMS and reconnects during a session |
+
+Then 100 chargers run against the engine, with the results in this folder.
+
 ## Phase 5: TUI, web page and GitHub Action
 
-- `vevse tui` with Bubble Tea, Bubbles and Lip Gloss: stations, EVSE states,
-  live OCPP frames, keys for physical events.
+- `vevse tui` (phase F5) also for single stations: EVSE states, live OCPP
+  frames, keys for physical events.
 - `vevse serve --http`: a very basic page with the same view and buttons,
   built with templ, htmx (with server-sent events for live frames) and
   Alpine.js, all embedded in the binary.

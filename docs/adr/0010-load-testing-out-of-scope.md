@@ -1,6 +1,6 @@
 # ADR 0010: Load testing is out of scope
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0015](0015-fleets.md)
 - **Date:** 2026-12-02
 
 ## Context

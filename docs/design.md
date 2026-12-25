@@ -1,11 +1,11 @@
 # Design
 
-Last reviewed: 2026-12-02. EVerest reference: everest-core `2026.10.0`.
+Last reviewed: 2026-12-25. EVerest reference: everest-core `2026.10.0`.
 
 ## Goal
 
 Test a CSMS against a charging station that behaves as close to a real one as
-possible, one scenario at a time.
+possible: one station in one scenario, or a fleet of up to 100 chargers.
 
 In scope:
 
@@ -15,13 +15,12 @@ In scope:
   hardware faults, reboot, network loss.
 - Security profiles 0 to 3.
 - A record of every OCPP frame, for assertions in Octane.
+- Fleets of up to 100 chargers with scripts, random events and manual events
+  ([ADR 0015](adr/0015-fleets.md)).
 
 Out of scope:
 
-- Load tests with many stations. One EVerest stack needs about 1 CPU and 1 GB
-  of memory (the everest-demo defaults). A light simulator built on the Go
-  OCPP libraries fits load tests better
-  ([ADR 0010](adr/0010-load-testing-out-of-scope.md)).
+- Load tests with more than 100 chargers.
 - Exact frame control and malformed frames. These belong to the Octane wire
   tier.
 - Real hardware (hardware in the loop). EVerest supports it, so it can come
@@ -123,7 +122,7 @@ The API speaks in physical terms. It never sends an OCPP message itself.
 | --- | --- | --- |
 | `Start`, `Stop` | Power the station on or off | Runtime |
 | `Reboot` | Hard power cycle | Runtime |
-| `NetworkDown`, `NetworkUp` | Cut or restore the uplink | Docker network or recorder |
+| `NetworkDown`, `NetworkUp` | Cut or restore the uplink | Recorder |
 | `PlugIn(evse)` | Car connects the cable | `EvManager` command list |
 | `Unplug(evse)` | Car disconnects | `EvManager` command list |
 | `PresentToken(evse, idToken)` | Driver shows an RFID card | `auth_token_provider_API` |
@@ -139,6 +138,29 @@ The car simulator commands (for example `iec_wait_pwr_ready`,
 are not part of the versioned EVerest API. We wrap them in one package, so a
 change upstream touches one place
 ([ADR 0006](adr/0006-hardware-simulation.md)).
+
+## Fleets
+
+A fleet is up to 100 chargers that run the same script
+([ADR 0015](adr/0015-fleets.md)).
+
+```text
+vevse CLI --+
+            +-- gRPC --> vevse serve --backend docker -- gRPC --> container cp001
+vevse tui --+            scripts, random events,       +-------> container cp002
+                         speed, manual events          +-------> ... cp100
+```
+
+- The outer server starts one container per charger and passes station calls
+  on. Each container runs the image as it is: `vevse serve` with one EVerest
+  station.
+- A script holds one physical action per line, and waits. One pass is one
+  charging session.
+- A random event has a chance per charging session. The same seed gives the
+  same draws.
+- The speed, 1x to 10x, shortens the waits only. EVerest keeps its normal
+  clock.
+- The roadmap (phases F1 to F6) says what exists.
 
 ## Flow of one test
 
