@@ -44,6 +44,7 @@ const (
 	cmdDrawPowerRegulated = "draw_power_regulated"
 	cmdPause              = "pause"
 	cmdUnplug             = "unplug"
+	cmdFault              = "rcd_current 30"
 	separator             = ";"
 )
 
@@ -124,6 +125,18 @@ func Pause(connectorID int) Command {
 	return Command{
 		Topic:   mqtt.CarTopic(connectorID, mqtt.CarModifyChargingSession),
 		Payload: list(cmdPause, park),
+	}
+}
+
+// Fault makes the car leak 30 mA to earth while it stays plugged in. The
+// residual current device of the station reports an error above 5 mA, until
+// the car is unplugged. The car command error_e (control pilot state E) is
+// no use here: the simulated station then stays in that state for good
+// (docs/upstream.md).
+func Fault(connectorID int) Command {
+	return Command{
+		Topic:   mqtt.CarTopic(connectorID, mqtt.CarModifyChargingSession),
+		Payload: list(cmdFault, park),
 	}
 }
 

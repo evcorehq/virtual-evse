@@ -231,6 +231,13 @@ func actionCalls(
 
 			return err //nolint:wrapcheck // the test reads the status
 		},
+		"car fault": func(evse int32) error {
+			_, err := client.CarFault(ctx, &vevseapi.CarFaultRequest{
+				StationId: stationID, Evse: evse,
+			})
+
+			return err //nolint:wrapcheck // the test reads the status
+		},
 		"token": func(evse int32) error {
 			_, err := client.PresentToken(ctx, &vevseapi.PresentTokenRequest{
 				StationId: stationID, Evse: evse,
@@ -366,16 +373,16 @@ func (r *remote) Stop(context.Context) error { return r.err }
 
 func (r *remote) PlugIn(int) error { return r.err }
 
-func TestServer_keepsTheStatusOfARemoteStation(t *testing.T) {
-	t.Parallel()
+func (r *remote) Reboot(context.Context) error { return r.err }
+
+// remoteServer returns a server with one started [remote] station.
+func remoteServer(t *testing.T, failure error) *server.Server {
+	t.Helper()
 
 	srv, err := server.New(server.Config{NewStation: func(
 		profile.Profile, carsim.Demand,
 	) (server.Station, error) {
-		return &remote{
-			Station: nil,
-			err:     status.Error(codes.InvalidArgument, "no such EVSE"),
-		}, nil
+		return &remote{Station: nil, err: failure}, nil
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -388,7 +395,15 @@ func TestServer_keepsTheStatusOfARemoteStation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = srv.PlugIn(t.Context(), &vevseapi.PlugInRequest{
+	return srv
+}
+
+func TestServer_keepsTheStatusOfARemoteStation(t *testing.T) {
+	t.Parallel()
+
+	srv := remoteServer(t, status.Error(codes.InvalidArgument, "no such EVSE"))
+
+	_, err := srv.PlugIn(t.Context(), &vevseapi.PlugInRequest{
 		StationId: stationID, Evse: evse1,
 	})
 	if status.Code(err) != codes.InvalidArgument {
@@ -398,5 +413,94 @@ func TestServer_keepsTheStatusOfARemoteStation(t *testing.T) {
 	err = srv.StopAll(t.Context())
 	if status.Code(err) != codes.InvalidArgument {
 		t.Errorf("StopAll: got %v, want InvalidArgument", err)
+	}
+}
+
+func TestRebootStation(t *testing.T) {
+	t.Parallel()
+
+	client, stations, _ := connect(t)
+	request := &vevseapi.RebootStationRequest{StationId: stationID}
+
+	_, err := client.RebootStation(t.Context(), request)
+	if codeOf(err) != codes.NotFound {
+		t.Errorf("no station: got %v, want NotFound", err)
+	}
+
+	start(t, client)
+
+	_, err = client.RebootStation(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := len(stations.Runtime.Stopped()); got != one {
+		t.Errorf("EVerest stopped %d times, want 1", got)
+	}
+
+	_, err = client.PlugIn(t.Context(), &vevseapi.PlugInRequest{
+		StationId: stationID, Evse: evse1,
+	})
+	if err != nil {
+		t.Errorf("PlugIn after the reboot: %v", err)
+	}
+}
+
+func TestRebootStation_forgetsAStationThatDoesNotComeBack(t *testing.T) {
+	t.Parallel()
+
+	for code, forgotten := range map[codes.Code]bool{
+		codes.DeadlineExceeded:   true,
+		codes.FailedPrecondition: false, // it did not run
+	} {
+		srv := remoteServer(t, status.Error(code, "reboot failed"))
+
+		_, err := srv.RebootStation(t.Context(),
+			&vevseapi.RebootStationRequest{StationId: stationID})
+		if status.Code(err) != code {
+			t.Errorf("got %v, want %s", err, code)
+		}
+
+		_, err = srv.PlugIn(t.Context(), &vevseapi.PlugInRequest{
+			StationId: stationID, Evse: evse1,
+		})
+		if (status.Code(err) == codes.NotFound) != forgotten {
+			t.Errorf("%s: PlugIn: got %v, want forgotten %t", code, err,
+				forgotten)
+		}
+	}
+}
+
+func TestWatchMessages(t *testing.T) {
+	t.Parallel()
+
+	client, stations, _ := connect(t)
+	start(t, client)
+
+	err := stations.LogMessage(stationID, "boot1",
+		"2026-12-21T12:00:00.5Z: ChargePoint>CentralSystem Heartbeat ",
+		`[2, "h1", "Heartbeat", {}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	stream, err := client.WatchMessages(ctx,
+		&vevseapi.WatchMessagesRequest{StationId: stationID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := stream.Recv()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stamp := got.GetTime().AsTime().Format(time.RFC3339Nano)
+	if !got.GetSent() || got.GetText() != `[2,"h1","Heartbeat",{}]` ||
+		stamp != "2026-12-21T12:00:00.5Z" {
+		t.Errorf("got %v", got)
 	}
 }

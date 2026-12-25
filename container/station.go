@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net"
 	"net/url"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/internal/remote"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
@@ -126,8 +126,13 @@ func isLoopback(csmsURL string) bool {
 }
 
 // Station is one charging station in its own container. Its methods are
-// safe for concurrent use.
+// safe for concurrent use. PlugIn, Unplug, SetDemand, Pause, Resume,
+// CarFault, PresentToken, Reboot, Events and Messages do what those of
+// [station.Station] do; their error is [station.ErrNotRunning] or the gRPC
+// status of the container.
 type Station struct {
+	*remote.Station
+
 	cfg Config
 
 	mu       sync.Mutex
@@ -142,9 +147,12 @@ func New(cfg Config) (*Station, error) {
 		return nil, err
 	}
 
-	return &Station{
-		cfg: cfg, mu: sync.Mutex{}, starting: false, conn: nil,
-	}, nil
+	vevse := &Station{
+		Station: nil, cfg: cfg, mu: sync.Mutex{}, starting: false, conn: nil,
+	}
+	vevse.Station = remote.New(cfg.Profile.StationID, vevse.client)
+
+	return vevse, nil
 }
 
 // Start starts the container and the station in it. It returns once every
@@ -243,7 +251,7 @@ func (s *Station) startInside(ctx context.Context) (*grpc.ClientConn, error) {
 	_, err = vevseapi.NewStationServiceClient(conn).StartStation(ctx,
 		&vevseapi.StartStationRequest{
 			Profile: profileOf(s.cfg.Profile),
-			Demand:  demandOf(s.cfg.Demand),
+			Demand:  remote.DemandOf(s.cfg.Demand),
 		}, grpc.WaitForReady(true))
 	if err != nil {
 		_ = conn.Close() // the start error is reported
@@ -278,35 +286,20 @@ func (s *Station) client() (vevseapi.StationServiceClient, error) {
 	return vevseapi.NewStationServiceClient(s.conn), nil
 }
 
-// evseNumber is the number as the API has it. A number that does not fit
-// names no EVSE, as 0 does.
-func evseNumber(evse int) int32 {
-	if evse < noneLeft || evse > math.MaxInt32 {
-		return noneLeft
-	}
-
-	return int32(evse)
-}
-
+// profileOf returns the profile as the API has it. Its numbers are valid,
+// and small.
 func profileOf(prof profile.Profile) *vevseapi.Profile {
 	return &vevseapi.Profile{
 		OcppVersion:       string(prof.OCPPVersion),
 		StationId:         prof.StationID,
 		CsmsUrl:           prof.CSMSURL,
-		SecurityProfile:   evseNumber(prof.SecurityProfile),
+		SecurityProfile:   int32(prof.SecurityProfile), //nolint:gosec // 0 to 3
 		BasicAuthPassword: prof.BasicAuthPassword,
-		Evses:             evseNumber(prof.EVSEs),
+		Evses:             int32(prof.EVSEs), //nolint:gosec // see above
 		ConnectorType:     prof.ConnectorType,
 		MaxCurrentA:       prof.MaxCurrentA,
 		Vendor:            prof.Vendor,
 		Model:             prof.Model,
 		FirmwareVersion:   prof.FirmwareVersion,
-	}
-}
-
-func demandOf(demand carsim.Demand) *vevseapi.Demand {
-	return &vevseapi.Demand{
-		CurrentA: demand.CurrentA,
-		Phases:   evseNumber(demand.Phases),
 	}
 }

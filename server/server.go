@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/carsim"
@@ -28,6 +29,8 @@ var ErrNoNewStation = errors.New("server: no NewStation")
 // Station is one charging station that the server drives.
 // [station.Station] runs it on this host, and container.Station in a
 // container of its own.
+//
+//nolint:interfacebloat // one method per physical event
 type Station interface {
 	Start(ctx context.Context) error
 	Stop(ctx context.Context) error
@@ -36,8 +39,11 @@ type Station interface {
 	SetDemand(evse int, demand carsim.Demand) error
 	Pause(evse int) error
 	Resume(evse int) error
+	CarFault(evse int) error
 	PresentToken(evse int, token station.Token) error
+	Reboot(ctx context.Context) error
 	Events(ctx context.Context) (<-chan station.Event, error)
+	Messages(ctx context.Context) (<-chan station.Message, error)
 }
 
 var _ Station = (*station.Station)(nil)
@@ -226,6 +232,74 @@ func (s *Server) PresentToken(
 	return &vevseapi.PresentTokenResponse{}, err
 }
 
+// CarFault makes the car at the EVSE leak current to earth.
+func (s *Server) CarFault(
+	_ context.Context,
+	req *vevseapi.CarFaultRequest,
+) (*vevseapi.CarFaultResponse, error) {
+	err := s.call(req.GetStationId(), func(vevse Station) error {
+		return vevse.CarFault(int(req.GetEvse()))
+	})
+
+	return &vevseapi.CarFaultResponse{}, err
+}
+
+// RebootStation cuts the power of the station and starts it again. A
+// station that does not come back is stopped and forgotten.
+func (s *Server) RebootStation(
+	ctx context.Context,
+	req *vevseapi.RebootStationRequest,
+) (*vevseapi.RebootStationResponse, error) {
+	vevse, err := s.lookup(req.GetStationId())
+	if err != nil {
+		return nil, err
+	}
+
+	err = statusOf(vevse.Reboot(ctx))
+
+	// FailedPrecondition: it did not run, so nothing changed.
+	if err != nil && status.Code(err) != codes.FailedPrecondition {
+		_ = vevse.Stop(ctx) // the reboot error is reported
+
+		s.release(req.GetStationId())
+	}
+
+	return &vevseapi.RebootStationResponse{}, err
+}
+
+// WatchMessages streams the station's OCPP-J messages until the client
+// cancels or the station stops.
+func (s *Server) WatchMessages(
+	req *vevseapi.WatchMessagesRequest,
+	stream vevseapi.StationService_WatchMessagesServer,
+) error {
+	vevse, err := s.lookup(req.GetStationId())
+	if err != nil {
+		return err
+	}
+
+	messages, err := vevse.Messages(stream.Context())
+	if err != nil {
+		return statusOf(err)
+	}
+
+	err = stream.SendHeader(nil)
+	if err != nil {
+		return err //nolint:wrapcheck // a gRPC status already
+	}
+
+	for msg := range messages {
+		err = stream.Send(&vevseapi.WatchMessagesResponse{
+			Time: stampOf(msg.Time), Sent: msg.Sent, Text: msg.Text,
+		})
+		if err != nil {
+			return err //nolint:wrapcheck // a gRPC status already
+		}
+	}
+
+	return nil
+}
+
 // WatchEvents streams the station's session events until the client
 // cancels or the station stops.
 func (s *Server) WatchEvents(
@@ -406,15 +480,19 @@ func demandOf(demand *vevseapi.Demand) carsim.Demand {
 }
 
 func eventOf(event station.Event) *vevseapi.WatchEventsResponse {
-	var stamp *timestamppb.Timestamp
-	if !event.Time.IsZero() {
-		stamp = timestamppb.New(event.Time)
-	}
-
 	return &vevseapi.WatchEventsResponse{
 		Evse:      int32(event.EVSE), //nolint:gosec // EVSEs are few
 		Name:      string(event.Name),
 		SessionId: event.SessionID,
-		Time:      stamp,
+		Time:      stampOf(event.Time),
 	}
+}
+
+// stampOf returns nil for the zero time.
+func stampOf(when time.Time) *timestamppb.Timestamp {
+	if when.IsZero() {
+		return nil
+	}
+
+	return timestamppb.New(when)
 }

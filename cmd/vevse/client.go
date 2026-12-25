@@ -13,6 +13,7 @@ import (
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Defaults of the client flags.
@@ -138,9 +139,31 @@ func newStationCmd(opts *options) *cobra.Command {
 			return err //nolint:wrapcheck // keeps the gRPC status
 		})
 
-	station.AddCommand(start, stop)
+	station.AddCommand(start, stop, newReboot(opts))
 
 	return station
+}
+
+func newReboot(opts *options) *cobra.Command {
+	var where target
+
+	reboot := &cobra.Command{
+		Use:   "reboot",
+		Short: "Cut the power of a station and start it again",
+		Long: "reboot returns once every EVSE is up again. No car is " +
+			"plugged in afterwards.",
+		Args: cobra.NoArgs,
+	}
+	where.stationFlag(reboot)
+	reboot.RunE = action(opts, "rebooted", stationOf(&where),
+		func(ctx context.Context, client vevseapi.StationServiceClient) error {
+			_, err := client.RebootStation(ctx,
+				&vevseapi.RebootStationRequest{StationId: where.station})
+
+			return err //nolint:wrapcheck // keeps the gRPC status
+		})
+
+	return reboot
 }
 
 func stationOf(t *target) func() string {
@@ -244,10 +267,26 @@ func newEVSECmd(opts *options) *cobra.Command {
 
 				return err //nolint:wrapcheck // keeps the gRPC status
 			}),
+		newCarFault(opts),
 		setDemand,
 	)
 
 	return evse
+}
+
+func newCarFault(opts *options) *cobra.Command {
+	return evseCommand(opts, "car-fault",
+		"Make the car leak current to earth, until it is unplugged",
+		"car fault set",
+		func(ctx context.Context, client vevseapi.StationServiceClient,
+			at target,
+		) error {
+			_, err := client.CarFault(ctx, &vevseapi.CarFaultRequest{
+				StationId: at.station, Evse: at.evse,
+			})
+
+			return err //nolint:wrapcheck // keeps the gRPC status
+		})
 }
 
 func newTokenCmd(opts *options) *cobra.Command {
@@ -298,7 +337,10 @@ func newEventsCmd(opts *options) *cobra.Command {
 				return err //nolint:wrapcheck // keeps the gRPC status
 			}
 
-			return printEvents(cmd.Context(), opts, stream)
+			return printStream(cmd.Context(), stream.Recv,
+				func(event *vevseapi.WatchEventsResponse) error {
+					return printEvent(opts, event)
+				})
 		},
 	}
 	where.stationFlag(cmd)
@@ -317,35 +359,41 @@ type eventJSON struct {
 	Time      string `json:"time,omitempty"`
 }
 
-// printEvents prints events until the stream ends or the user stops the
+// printStream prints messages until the stream ends or the user stops the
 // command, which ends ctx and is not an error.
-func printEvents(
+func printStream[Message any](
 	ctx context.Context,
-	opts *options,
-	stream vevseapi.StationService_WatchEventsClient,
+	recv func() (Message, error),
+	show func(Message) error,
 ) error {
 	for {
-		event, err := stream.Recv()
+		msg, err := recv()
 
 		switch {
 		case ctx.Err() != nil, errors.Is(err, io.EOF):
 			return nil //nolint:nilerr // a stop by the user is no error
 		case err != nil:
-			return err //nolint:wrapcheck // keeps the gRPC status
+			return err
 		}
 
-		err = printEvent(opts, event)
+		err = show(msg)
 		if err != nil {
 			return err
 		}
 	}
 }
 
-func printEvent(opts *options, event *vevseapi.WatchEventsResponse) error {
-	stamp := ""
-	if event.GetTime() != nil {
-		stamp = event.GetTime().AsTime().Format(time.RFC3339Nano)
+// timeText returns the time as RFC 3339, or "" for none.
+func timeText(stamp *timestamppb.Timestamp) string {
+	if stamp == nil {
+		return ""
 	}
+
+	return stamp.AsTime().Format(time.RFC3339Nano)
+}
+
+func printEvent(opts *options, event *vevseapi.WatchEventsResponse) error {
+	stamp := timeText(event.GetTime())
 
 	return opts.print(fmt.Sprintf("%s evse %d %s %s", stamp,
 		event.GetEvse(), event.GetName(), event.GetSessionId()),

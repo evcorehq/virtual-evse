@@ -8,6 +8,7 @@ package testutil
 import (
 	"context"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/mqtt"
 	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/render"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
 )
@@ -27,6 +29,9 @@ const (
 	EventsFilter = "everest_api/1/evse_manager_consumer/+/e2m/session_event"
 	evseModule   = "evse_api_"
 	firstEVSE    = 1
+	dirMode      = 0o700
+	fileMode     = 0o600
+	wrapTestutil = "testutil: %w"
 	extraBuffer  = 1
 )
 
@@ -124,6 +129,7 @@ func (b *Bus) Subscribe(
 
 	b.mu.Lock()
 	b.subs[filter] = out
+	b.closed = false // a rebooted station uses the bus again
 	b.mu.Unlock()
 
 	return out, nil
@@ -235,10 +241,40 @@ func (f *Stations) New(
 		Demand: demand,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("testutil: %w", err)
+		return nil, fmt.Errorf(wrapTestutil, err)
 	}
 
 	return vevse, nil
+}
+
+// LogMessage adds a message to the OCPP log of a station, as EVerest writes
+// it. file names the log, such as "boot1".
+func (f *Stations) LogMessage(stationID, file, header, text string) error {
+	dir := filepath.Join(f.Dir, stationID, render.OCPPLogDir)
+
+	err := os.MkdirAll(dir, dirMode)
+	if err != nil {
+		return fmt.Errorf(wrapTestutil, err)
+	}
+
+	//nolint:gosec // a file in the test's folder
+	log, err := os.OpenFile(filepath.Join(dir, file+".log"),
+		os.O_APPEND|os.O_CREATE|os.O_WRONLY, fileMode)
+	if err != nil {
+		return fmt.Errorf(wrapTestutil, err)
+	}
+
+	_, err = fmt.Fprintf(log, "%s\n%s\n\n", header, text)
+	if err != nil {
+		return fmt.Errorf(wrapTestutil, err)
+	}
+
+	err = log.Close()
+	if err != nil {
+		return fmt.Errorf(wrapTestutil, err)
+	}
+
+	return nil
 }
 
 // Bus returns the bus of a station.

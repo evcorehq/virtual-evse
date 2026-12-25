@@ -34,6 +34,9 @@ const (
 	argServer  = "--server"
 	argStation = "--station"
 	argOutput  = "--output"
+	cmdRun     = "run"
+	realTime   = "1"
+	wrong      = "%+v"
 	cmdVersion = "version"
 	cmdStation = "station"
 	cmdEVSE    = "evse"
@@ -195,5 +198,77 @@ func TestServerFromEnvironment(t *testing.T) {
 	got := runCLI(t, cmdVersion)
 	if got.code != exitOK {
 		t.Errorf("%+v", got)
+	}
+}
+
+func scriptFile(t *testing.T, text string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "session.txt")
+
+	err := os.WriteFile(path, []byte(text), fileMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return path
+}
+
+func TestRun(t *testing.T) {
+	t.Parallel()
+
+	addr := serveFake(t)
+
+	started := runCLI(t, argServer, addr,
+		cmdStation, cmdStart, argProfile, profileFile(t))
+	if started.code != exitOK {
+		t.Fatalf(wrong, started)
+	}
+
+	cases := map[string]struct {
+		text   string
+		speed  string
+		code   int
+		stdout string
+		stderr string
+	}{
+		"complete": {
+			"plug-in\nwait 100ms\ntoken\ncar-fault\nreboot\nunplug", "10",
+			exitOK, "cp001 line 3: token\n", "",
+		},
+		"an event that does not come": {
+			"wait-for ChargingStarted 10ms\nunplug", realTime, exitRefused, "",
+			"line 1: wait-for ChargingStarted 10ms: the event did not come",
+		},
+		"wrong script": {
+			"plug-in\ndance", realTime, exitUsage, "", "line 2: invalid script",
+		},
+		"wrong speed": {"unplug", "11", exitUsage, "", "11 is not 1 to 10"},
+	}
+
+	for name, test := range cases {
+		got := runCLI(t, argServer, addr, cmdRun, scriptFile(t, test.text),
+			argStation, stationID, "--id", "AABBCCDD", "--speed", test.speed)
+		if got.code != test.code ||
+			!strings.Contains(got.stdout, test.stdout) ||
+			!strings.Contains(got.stderr, test.stderr) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+
+	rebooted := runCLI(t, argServer, addr, cmdStation, "reboot", argStation,
+		stationID)
+	if rebooted.code != exitOK {
+		t.Errorf("reboot: %+v", rebooted)
+	}
+}
+
+func TestRun_noStation(t *testing.T) {
+	t.Parallel()
+
+	got := runCLI(t, argServer, serveFake(t), cmdRun,
+		scriptFile(t, "plug-in"), argStation, "nope")
+	if got.code != exitRefused {
+		t.Errorf("got %+v, want exit 1", got)
 	}
 }

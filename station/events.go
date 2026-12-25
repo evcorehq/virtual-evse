@@ -40,6 +40,21 @@ const (
 	SessionResumed      EventName = "SessionResumed"
 )
 
+// Valid reports whether the name is one of the constants above.
+func (n EventName) Valid() bool {
+	switch n {
+	case Authorized, Deauthorized, Enabled, Disabled, SessionStarted,
+		AuthRequired, TransactionStarted, PrepareCharging, ChargingStarted,
+		ChargingPausedEV, ChargingPausedEVSE, StoppingCharging,
+		ChargingFinished, TransactionFinished, SessionFinished,
+		ReservationStart, ReservationEnd, PluginTimeout, SwitchingPhases,
+		SessionResumed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Event is one session event of one EVSE.
 type Event struct {
 	// EVSE is the EVSE number, from 1.

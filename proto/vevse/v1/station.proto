@@ -65,10 +65,26 @@ service StationService {
   // holds an RFID card to the reader.
   rpc PresentToken(PresentTokenRequest) returns (PresentTokenResponse);
 
+  // CarFault makes the car at an EVSE leak current to earth, so the
+  // residual current device of the station reports an error. The car stays
+  // plugged in: unplug it to end the fault.
+  rpc CarFault(CarFaultRequest) returns (CarFaultResponse);
+
+  // RebootStation cuts the power of a station and starts it again. It
+  // returns once every EVSE is up. No car is plugged in afterwards. The
+  // WatchEvents streams of the station end, and the WatchMessages streams
+  // go on. A station that does not come back is stopped and forgotten.
+  rpc RebootStation(RebootStationRequest) returns (RebootStationResponse);
+
   // WatchEvents streams the session events of every EVSE of a station
   // from the moment of the call, until the client cancels or the station
   // stops.
   rpc WatchEvents(WatchEventsRequest) returns (stream WatchEventsResponse);
+
+  // WatchMessages streams the OCPP-J messages of a station, all of them
+  // since StartStation, until the client cancels or the station stops.
+  rpc WatchMessages(WatchMessagesRequest)
+      returns (stream WatchMessagesResponse);
 }
 
 // GetVersionRequest has no fields.
@@ -213,4 +229,36 @@ message WatchEventsResponse {
   string session_id = 3;
   // When EVerest reported the event; unset when it sent no time.
   google.protobuf.Timestamp time = 4;
+}
+
+// CarFaultRequest names the EVSE.
+message CarFaultRequest {
+  string station_id = 1;
+  int32 evse = 2;
+}
+
+// CarFaultResponse has no fields.
+message CarFaultResponse {}
+
+// RebootStationRequest names the station.
+message RebootStationRequest {
+  string station_id = 1;
+}
+
+// RebootStationResponse has no fields.
+message RebootStationResponse {}
+
+// WatchMessagesRequest names the station.
+message WatchMessagesRequest {
+  string station_id = 1;
+}
+
+// WatchMessagesResponse is one OCPP-J message.
+message WatchMessagesResponse {
+  // When EVerest logged the message.
+  google.protobuf.Timestamp time = 1;
+  // True for a message the station sent, false for one it received.
+  bool sent = 2;
+  // The OCPP-J message, as compact JSON text.
+  string text = 3;
 }

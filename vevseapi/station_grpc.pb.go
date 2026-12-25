@@ -21,16 +21,19 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	StationService_GetVersion_FullMethodName   = "/vevse.v1.StationService/GetVersion"
-	StationService_StartStation_FullMethodName = "/vevse.v1.StationService/StartStation"
-	StationService_StopStation_FullMethodName  = "/vevse.v1.StationService/StopStation"
-	StationService_PlugIn_FullMethodName       = "/vevse.v1.StationService/PlugIn"
-	StationService_Unplug_FullMethodName       = "/vevse.v1.StationService/Unplug"
-	StationService_SetDemand_FullMethodName    = "/vevse.v1.StationService/SetDemand"
-	StationService_Pause_FullMethodName        = "/vevse.v1.StationService/Pause"
-	StationService_Resume_FullMethodName       = "/vevse.v1.StationService/Resume"
-	StationService_PresentToken_FullMethodName = "/vevse.v1.StationService/PresentToken"
-	StationService_WatchEvents_FullMethodName  = "/vevse.v1.StationService/WatchEvents"
+	StationService_GetVersion_FullMethodName    = "/vevse.v1.StationService/GetVersion"
+	StationService_StartStation_FullMethodName  = "/vevse.v1.StationService/StartStation"
+	StationService_StopStation_FullMethodName   = "/vevse.v1.StationService/StopStation"
+	StationService_PlugIn_FullMethodName        = "/vevse.v1.StationService/PlugIn"
+	StationService_Unplug_FullMethodName        = "/vevse.v1.StationService/Unplug"
+	StationService_SetDemand_FullMethodName     = "/vevse.v1.StationService/SetDemand"
+	StationService_Pause_FullMethodName         = "/vevse.v1.StationService/Pause"
+	StationService_Resume_FullMethodName        = "/vevse.v1.StationService/Resume"
+	StationService_PresentToken_FullMethodName  = "/vevse.v1.StationService/PresentToken"
+	StationService_CarFault_FullMethodName      = "/vevse.v1.StationService/CarFault"
+	StationService_RebootStation_FullMethodName = "/vevse.v1.StationService/RebootStation"
+	StationService_WatchEvents_FullMethodName   = "/vevse.v1.StationService/WatchEvents"
+	StationService_WatchMessages_FullMethodName = "/vevse.v1.StationService/WatchMessages"
 )
 
 // StationServiceClient is the client API for StationService service.
@@ -62,10 +65,22 @@ type StationServiceClient interface {
 	// PresentToken shows an identification token at an EVSE, as a driver
 	// holds an RFID card to the reader.
 	PresentToken(ctx context.Context, in *PresentTokenRequest, opts ...grpc.CallOption) (*PresentTokenResponse, error)
+	// CarFault makes the car at an EVSE leak current to earth, so the
+	// residual current device of the station reports an error. The car stays
+	// plugged in: unplug it to end the fault.
+	CarFault(ctx context.Context, in *CarFaultRequest, opts ...grpc.CallOption) (*CarFaultResponse, error)
+	// RebootStation cuts the power of a station and starts it again. It
+	// returns once every EVSE is up. No car is plugged in afterwards. The
+	// WatchEvents streams of the station end, and the WatchMessages streams
+	// go on. A station that does not come back is stopped and forgotten.
+	RebootStation(ctx context.Context, in *RebootStationRequest, opts ...grpc.CallOption) (*RebootStationResponse, error)
 	// WatchEvents streams the session events of every EVSE of a station
 	// from the moment of the call, until the client cancels or the station
 	// stops.
 	WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error)
+	// WatchMessages streams the OCPP-J messages of a station, all of them
+	// since StartStation, until the client cancels or the station stops.
+	WatchMessages(ctx context.Context, in *WatchMessagesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchMessagesResponse], error)
 }
 
 type stationServiceClient struct {
@@ -166,6 +181,26 @@ func (c *stationServiceClient) PresentToken(ctx context.Context, in *PresentToke
 	return out, nil
 }
 
+func (c *stationServiceClient) CarFault(ctx context.Context, in *CarFaultRequest, opts ...grpc.CallOption) (*CarFaultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CarFaultResponse)
+	err := c.cc.Invoke(ctx, StationService_CarFault_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *stationServiceClient) RebootStation(ctx context.Context, in *RebootStationRequest, opts ...grpc.CallOption) (*RebootStationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RebootStationResponse)
+	err := c.cc.Invoke(ctx, StationService_RebootStation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *stationServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &StationService_ServiceDesc.Streams[0], StationService_WatchEvents_FullMethodName, cOpts...)
@@ -184,6 +219,25 @@ func (c *stationServiceClient) WatchEvents(ctx context.Context, in *WatchEventsR
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type StationService_WatchEventsClient = grpc.ServerStreamingClient[WatchEventsResponse]
+
+func (c *stationServiceClient) WatchMessages(ctx context.Context, in *WatchMessagesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchMessagesResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &StationService_ServiceDesc.Streams[1], StationService_WatchMessages_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchMessagesRequest, WatchMessagesResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type StationService_WatchMessagesClient = grpc.ServerStreamingClient[WatchMessagesResponse]
 
 // StationServiceServer is the server API for StationService service.
 // All implementations must embed UnimplementedStationServiceServer
@@ -214,10 +268,22 @@ type StationServiceServer interface {
 	// PresentToken shows an identification token at an EVSE, as a driver
 	// holds an RFID card to the reader.
 	PresentToken(context.Context, *PresentTokenRequest) (*PresentTokenResponse, error)
+	// CarFault makes the car at an EVSE leak current to earth, so the
+	// residual current device of the station reports an error. The car stays
+	// plugged in: unplug it to end the fault.
+	CarFault(context.Context, *CarFaultRequest) (*CarFaultResponse, error)
+	// RebootStation cuts the power of a station and starts it again. It
+	// returns once every EVSE is up. No car is plugged in afterwards. The
+	// WatchEvents streams of the station end, and the WatchMessages streams
+	// go on. A station that does not come back is stopped and forgotten.
+	RebootStation(context.Context, *RebootStationRequest) (*RebootStationResponse, error)
 	// WatchEvents streams the session events of every EVSE of a station
 	// from the moment of the call, until the client cancels or the station
 	// stops.
 	WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[WatchEventsResponse]) error
+	// WatchMessages streams the OCPP-J messages of a station, all of them
+	// since StartStation, until the client cancels or the station stops.
+	WatchMessages(*WatchMessagesRequest, grpc.ServerStreamingServer[WatchMessagesResponse]) error
 	mustEmbedUnimplementedStationServiceServer()
 }
 
@@ -255,8 +321,17 @@ func (UnimplementedStationServiceServer) Resume(context.Context, *ResumeRequest)
 func (UnimplementedStationServiceServer) PresentToken(context.Context, *PresentTokenRequest) (*PresentTokenResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PresentToken not implemented")
 }
+func (UnimplementedStationServiceServer) CarFault(context.Context, *CarFaultRequest) (*CarFaultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CarFault not implemented")
+}
+func (UnimplementedStationServiceServer) RebootStation(context.Context, *RebootStationRequest) (*RebootStationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RebootStation not implemented")
+}
 func (UnimplementedStationServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[WatchEventsResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
+}
+func (UnimplementedStationServiceServer) WatchMessages(*WatchMessagesRequest, grpc.ServerStreamingServer[WatchMessagesResponse]) error {
+	return status.Error(codes.Unimplemented, "method WatchMessages not implemented")
 }
 func (UnimplementedStationServiceServer) mustEmbedUnimplementedStationServiceServer() {}
 func (UnimplementedStationServiceServer) testEmbeddedByValue()                        {}
@@ -441,6 +516,42 @@ func _StationService_PresentToken_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StationService_CarFault_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CarFaultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).CarFault(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_CarFault_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).CarFault(ctx, req.(*CarFaultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StationService_RebootStation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RebootStationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).RebootStation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_RebootStation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).RebootStation(ctx, req.(*RebootStationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _StationService_WatchEvents_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(WatchEventsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -451,6 +562,17 @@ func _StationService_WatchEvents_Handler(srv interface{}, stream grpc.ServerStre
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type StationService_WatchEventsServer = grpc.ServerStreamingServer[WatchEventsResponse]
+
+func _StationService_WatchMessages_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchMessagesRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(StationServiceServer).WatchMessages(m, &grpc.GenericServerStream[WatchMessagesRequest, WatchMessagesResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type StationService_WatchMessagesServer = grpc.ServerStreamingServer[WatchMessagesResponse]
 
 // StationService_ServiceDesc is the grpc.ServiceDesc for StationService service.
 // It's only intended for direct use with grpc.RegisterService,
@@ -495,11 +617,24 @@ var StationService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "PresentToken",
 			Handler:    _StationService_PresentToken_Handler,
 		},
+		{
+			MethodName: "CarFault",
+			Handler:    _StationService_CarFault_Handler,
+		},
+		{
+			MethodName: "RebootStation",
+			Handler:    _StationService_RebootStation_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
 			StreamName:    "WatchEvents",
 			Handler:       _StationService_WatchEvents_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "WatchMessages",
+			Handler:       _StationService_WatchMessages_Handler,
 			ServerStreams: true,
 		},
 	},

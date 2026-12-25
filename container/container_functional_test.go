@@ -250,6 +250,7 @@ func TestStation_actions(t *testing.T) {
 		"unplug":  vevse.Unplug,
 		"pause":   vevse.Pause,
 		"resume":  vevse.Resume,
+		"fault":   vevse.CarFault,
 		"demand":  func(n int) error { return vevse.SetDemand(n, demand) },
 		"token":   func(n int) error { return vevse.PresentToken(n, token) },
 	} {
@@ -459,5 +460,61 @@ func TestExec(t *testing.T) {
 	_, err = container.Exec(t.Context(), "no-such-program")
 	if !errors.Is(err, container.ErrDocker) {
 		t.Errorf("got %v, want ErrDocker", err)
+	}
+}
+
+func TestStation_reboot(t *testing.T) {
+	t.Parallel()
+
+	docker, stations := inside(t)
+	vevse, _ := started(t, docker)
+
+	err := vevse.Reboot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := len(stations.Runtime.Stopped()); got != one {
+		t.Errorf("EVerest stopped %d times, want 1", got)
+	}
+
+	if slices.Contains(docker.commands(), cmdRemove) {
+		t.Error("the reboot removed the container")
+	}
+}
+
+func TestStation_messages(t *testing.T) {
+	t.Parallel()
+
+	docker, stations := inside(t)
+	vevse, _ := started(t, docker)
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	messages, err := vevse.Messages(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = stations.LogMessage(stationID, "boot1",
+		"2026-12-21T12:00:00Z: CentralSystem>ChargePoint  Response",
+		`[3, "h1", {}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := <-messages
+	if got.Sent || got.Text != `[3,"h1",{}]` || got.Time.IsZero() {
+		t.Errorf("got %+v", got)
+	}
+
+	err = vevse.Stop(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, open := <-messages; open {
+		t.Error("the channel stays open after Stop")
 	}
 }

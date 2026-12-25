@@ -78,6 +78,8 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | [`mqtt`](mqtt) | The EVerest MQTT topic names, and a small MQTT 3.1.1 client (QoS 0) on the standard library |
 | [`carsim`](carsim) | The commands of the simulated car: plug in, demand, pause, unplug |
 | [`station`](station) | One station in physical terms: start, plug in, present a token, session events |
+| [`script`](script) | Reads and runs scripts: one action of the driver or the car per line |
+| [`pace`](pace) | A clock for the waits of a script, at 1x to 10x |
 | [`server`](server) | The station API over gRPC, on top of `station` |
 | [`vevseapi`](vevseapi) | Go code generated from [`proto/vevse/v1/station.proto`](proto/vevse/v1/station.proto), the gRPC contract |
 | [`cmd/vevse`](cmd/vevse) | The `vevse` command: `serve` and its clients |
@@ -138,6 +140,44 @@ authentication, so a `--grpc` address off the loopback exposes the
 station controls and each profile's `basic_auth_password` in plain text.
 Each station runs in `<data-dir>/<station id>`; `serve` refuses the
 station ids `.` and `..`.
+
+### Scripts
+
+`vevse run` runs a script on a started station: one action per line, in
+the words of the CLI.
+
+```text
+# session.txt
+plug-in
+wait 30s
+token
+wait-for ChargingStarted 60s
+wait 9m
+unplug
+```
+
+```sh
+vevse run session.txt --station cp001 --id AABBCCDD --speed 10
+```
+
+| Action | Effect |
+| --- | --- |
+| `plug-in`, `unplug` | The car connects or leaves |
+| `token [ID]` | The driver shows the card of `--id`, or the given one |
+| `demand 16 3` | The car draws 16 A on 3 phases |
+| `pause`, `resume` | The car stops or goes on charging, still plugged in |
+| `car-fault` | The car leaks current to earth, and the station reports an error until the car leaves |
+| `reboot` | The station loses power and boots again. The car is gone afterwards |
+| `wait 30s` | Waits. The speed shortens it |
+| `wait-for EVENT 60s` | Waits for a session event of `vevse events`, for at most this real time |
+
+`--speed` takes 1 to 10 and shortens only `wait`. EVerest and the CSMS keep
+real time, so at 10x this session lasts about 1 minute and delivers about a
+tenth of the energy. The script stops at the first action that fails, and
+`vevse` then exits with 1. A script holds no verdict on OCPP rules: test
+cases belong in Octane ([ADR 0008](docs/adr/0008-octane-integration.md)).
+
+`vevse messages --station cp001` prints the OCPP messages of the station.
 
 ### Many stations at once
 

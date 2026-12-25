@@ -15,6 +15,7 @@ import (
 
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/internal/ocppfile"
 	"github.com/evcorehq/virtual-evse/mqtt"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
@@ -155,6 +156,12 @@ type Station struct {
 	stop     context.CancelFunc
 	done     chan struct{}
 
+	// over ends the message streams: it closes when the station stops,
+	// not while it reboots. earlier holds the message logs that were there
+	// before Start.
+	over    chan struct{}
+	earlier map[string]bool
+
 	// watchMu guards watchers. Only forward sends to a watcher; a watcher
 	// is closed once, by whoever removes it from the map.
 	watchMu  sync.Mutex
@@ -176,6 +183,8 @@ func New(cfg Config) (*Station, error) {
 		demand:   map[int]carsim.Demand{},
 		stop:     nil,
 		done:     nil,
+		over:     nil,
+		earlier:  nil,
 		watchMu:  sync.Mutex{},
 		watchers: map[*watcher]struct{}{},
 	}, nil
@@ -203,36 +212,11 @@ func (s *Station) Start(ctx context.Context) error {
 	}
 
 	s.starting = true
+	s.over = make(chan struct{})
+	s.earlier = ocppfile.List(s.logDir())
 	s.mu.Unlock()
 
-	defer func() {
-		s.mu.Lock()
-		s.starting = false
-		s.mu.Unlock()
-	}()
-
-	err := s.writeFiles()
-	if err != nil {
-		return err
-	}
-
-	err = s.cfg.Runtime.Start(ctx, backend.Station{
-		Name:      s.name(),
-		ConfigDir: s.cfg.Dir,
-		Env:       nil,
-	})
-	if err != nil {
-		return fmt.Errorf("station: start EVerest: %w", err)
-	}
-
-	err = s.connect(ctx)
-	if err != nil {
-		s.stopRuntime(ctx)
-
-		return err
-	}
-
-	return nil
+	return s.finishStart(s.boot(ctx))
 }
 
 // Stop powers the station off. It keeps the station folder, which holds
@@ -246,17 +230,34 @@ func (s *Station) Stop(ctx context.Context) error {
 		return ErrNotRunning
 	}
 
-	_ = s.bus.Close() // the runtime stop below is what matters
-	s.bus = nil
-	s.stop()
-	<-s.done
+	s.endMessages()
 
-	err := s.cfg.Runtime.Stop(ctx, s.name())
-	if err != nil {
-		return fmt.Errorf("station: stop EVerest: %w", err)
+	return s.halt(ctx)
+}
+
+// Reboot cuts the power of the station and starts it again, with its
+// folder as it is. It returns once every EVSE is up, as [Station.Start]
+// does, and ctx bounds all of it. No car is plugged in afterwards, since
+// the simulated car restarts too. The channels of [Station.Events] close;
+// those of [Station.Messages] go on. When Reboot fails, the station is
+// stopped, except for [ErrNotRunning], which changes nothing.
+func (s *Station) Reboot(ctx context.Context) error {
+	s.mu.Lock()
+	if s.bus == nil {
+		s.mu.Unlock()
+
+		return ErrNotRunning
 	}
 
-	return nil
+	s.starting = true
+	err := s.halt(ctx)
+	s.mu.Unlock()
+
+	if err != nil {
+		return s.finishStart(err)
+	}
+
+	return s.finishStart(s.boot(ctx))
 }
 
 // PlugIn connects a car to the EVSE. The car charges once the session is
@@ -335,6 +336,20 @@ func (s *Station) Resume(evse int) error {
 	return s.publish(cmd.Topic, []byte(cmd.Payload))
 }
 
+// CarFault makes the car at the EVSE leak current to earth, so the residual
+// current device of the station reports an error. The car stays plugged
+// in: [Station.Unplug] ends the fault.
+func (s *Station) CarFault(evse int) error {
+	err := s.checkEVSE(evse)
+	if err != nil {
+		return err
+	}
+
+	cmd := carsim.Fault(evse)
+
+	return s.publish(cmd.Topic, []byte(cmd.Payload))
+}
+
 // PresentToken shows an identification token at the EVSE, as a driver
 // holds an RFID card to the reader. EVerest then authorizes it, locally or
 // with the CSMS, as its OCPP settings say.
@@ -360,6 +375,69 @@ func (s *Station) PresentToken(evse int, token Token) error {
 
 	return s.publish(mqtt.APITopic(mqtt.AuthTokenProviderAPI, tokenModule,
 		mqtt.ModuleToEverest, providedToken), payload)
+}
+
+// finishStart ends the start or the reboot that gave err.
+func (s *Station) finishStart(err error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.starting = false
+
+	if err != nil {
+		s.endMessages()
+	}
+
+	return err
+}
+
+// boot starts EVerest and connects to it.
+func (s *Station) boot(ctx context.Context) error {
+	err := s.writeFiles()
+	if err != nil {
+		return err
+	}
+
+	err = s.cfg.Runtime.Start(ctx, backend.Station{
+		Name:      s.name(),
+		ConfigDir: s.cfg.Dir,
+		Env:       nil,
+	})
+	if err != nil {
+		return fmt.Errorf("station: start EVerest: %w", err)
+	}
+
+	err = s.connect(ctx)
+	if err != nil {
+		s.stopRuntime(ctx)
+
+		return err
+	}
+
+	return nil
+}
+
+// endMessages closes over once. The caller holds mu.
+func (s *Station) endMessages() {
+	if s.over != nil {
+		close(s.over)
+		s.over = nil
+	}
+}
+
+// halt stops EVerest. The caller holds mu and has checked bus.
+func (s *Station) halt(ctx context.Context) error {
+	_ = s.bus.Close() // the runtime stop below is what matters
+	s.bus = nil
+	s.stop()
+	<-s.done
+
+	err := s.cfg.Runtime.Stop(ctx, s.name())
+	if err != nil {
+		return fmt.Errorf("station: stop EVerest: %w", err)
+	}
+
+	return nil
 }
 
 // connect dials the broker, retrying while EVerest starts, subscribes to
