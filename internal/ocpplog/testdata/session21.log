@@ -1,0 +1,485 @@
+2026-12-25T23:49:27.327Z: SYS> Session logging started. 
+
+
+2026-12-25T23:49:27.735Z: SYS> Connecting 
+
+
+2026-12-25T23:49:27.842Z: SYS> Connected 
+
+
+2026-12-25T23:49:27.844Z: ChargePoint>CentralSystem BootNotification 
+[
+  2,
+  "9f23a096-c447-48c4-9bfb-e1fe6518d67c",
+  "BootNotification",
+  {
+    "chargingStation": {
+      "firmwareVersion": "0.1",
+      "model": "virtual-evse",
+      "serialNumber": "VEVSE21",
+      "vendorName": "evcore"
+    },
+    "reason": "PowerUp"
+  }
+]
+
+2026-12-25T23:49:27.946Z: CentralSystem>ChargePoint  BootNotificationResponse
+[
+  3,
+  "9f23a096-c447-48c4-9bfb-e1fe6518d67c",
+  {
+    "currentTime": "2026-12-25T23:49:27.844Z",
+    "interval": 60,
+    "status": "Accepted"
+  }
+]
+
+2026-12-25T23:49:27.946Z: ChargePoint>CentralSystem SecurityEventNotification 
+[
+  2,
+  "8044f024-40dc-47e1-9e37-19b4377af0fe",
+  "SecurityEventNotification",
+  {
+    "techInfo": "Charging Station powered up! Firmware version: 0.1",
+    "timestamp": "2026-12-25T23:49:27.692Z",
+    "type": "StartupOfTheDevice"
+  }
+]
+
+2026-12-25T23:49:28.050Z: CentralSystem>ChargePoint  SecurityEventNotificationResponse
+[
+  3,
+  "8044f024-40dc-47e1-9e37-19b4377af0fe",
+  {}
+]
+
+2026-12-25T23:49:28.050Z: ChargePoint>CentralSystem StatusNotification 
+[
+  2,
+  "7af1b8c2-420d-4fbc-985e-105b6a81c2c0",
+  "StatusNotification",
+  {
+    "connectorId": 1,
+    "connectorStatus": "Available",
+    "evseId": 1,
+    "timestamp": "2026-12-25T23:49:27.993Z"
+  }
+]
+
+2026-12-25T23:49:28.154Z: CentralSystem>ChargePoint  StatusNotificationResponse
+[
+  3,
+  "7af1b8c2-420d-4fbc-985e-105b6a81c2c0",
+  {}
+]
+
+2026-12-25T23:49:28.191Z: ChargePoint>CentralSystem Authorize 
+[
+  2,
+  "51157e99-96b9-4982-992b-1faeb90b7733",
+  "Authorize",
+  {
+    "idToken": {
+      "idToken": "AABBCCDD",
+      "type": "ISO14443"
+    }
+  }
+]
+
+2026-12-25T23:49:28.258Z: CentralSystem>ChargePoint  AuthorizeResponse
+[
+  3,
+  "51157e99-96b9-4982-992b-1faeb90b7733",
+  {
+    "idTokenInfo": {
+      "status": "Accepted"
+    }
+  }
+]
+
+2026-12-25T23:49:28.778Z: ChargePoint>CentralSystem StatusNotification 
+[
+  2,
+  "bcec07e4-41bc-4872-9027-d058e1340493",
+  "StatusNotification",
+  {
+    "connectorId": 1,
+    "connectorStatus": "Occupied",
+    "evseId": 1,
+    "timestamp": "2026-12-25T23:49:28.778Z"
+  }
+]
+
+2026-12-25T23:49:28.867Z: CentralSystem>ChargePoint  StatusNotificationResponse
+[
+  3,
+  "bcec07e4-41bc-4872-9027-d058e1340493",
+  {}
+]
+
+2026-12-25T23:49:28.867Z: ChargePoint>CentralSystem TransactionEvent 
+[
+  2,
+  "b5be1465-b093-47e4-818a-24fb533cf809",
+  "TransactionEvent",
+  {
+    "eventType": "Started",
+    "evse": {
+      "connectorId": 1,
+      "id": 1
+    },
+    "idToken": {
+      "idToken": "AABBCCDD",
+      "type": "ISO14443"
+    },
+    "meterValue": [
+      {
+        "sampledValue": [
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L1",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L2",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L3",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L1",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L2",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L3",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "N",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          }
+        ],
+        "timestamp": "2026-12-25T23:49:28.000Z"
+      }
+    ],
+    "offline": false,
+    "seqNo": 0,
+    "timestamp": "2026-12-25T23:49:28.775Z",
+    "transactionInfo": {
+      "chargingState": "EVConnected",
+      "transactionId": "585c4b05-f6d2-415d-a81a-c84828b75533"
+    },
+    "triggerReason": "CablePluggedIn"
+  }
+]
+
+2026-12-25T23:49:28.971Z: CentralSystem>ChargePoint  TransactionEventResponse
+[
+  3,
+  "b5be1465-b093-47e4-818a-24fb533cf809",
+  {
+    "idTokenInfo": {
+      "status": "Accepted"
+    }
+  }
+]
+
+2026-12-25T23:49:29.849Z: ChargePoint>CentralSystem TransactionEvent 
+[
+  2,
+  "31fe6c8a-a450-4a5b-9814-001cb8017581",
+  "TransactionEvent",
+  {
+    "eventType": "Updated",
+    "offline": false,
+    "seqNo": 1,
+    "timestamp": "2026-12-25T23:49:29.848Z",
+    "transactionInfo": {
+      "chargingState": "Charging",
+      "transactionId": "585c4b05-f6d2-415d-a81a-c84828b75533"
+    },
+    "triggerReason": "ChargingStateChanged"
+  }
+]
+
+2026-12-25T23:49:29.883Z: CentralSystem>ChargePoint  TransactionEventResponse
+[
+  3,
+  "31fe6c8a-a450-4a5b-9814-001cb8017581",
+  {}
+]
+
+2026-12-25T23:49:40.210Z: ChargePoint>CentralSystem TransactionEvent 
+[
+  2,
+  "4ab81d65-5d3f-4a74-9f76-ef75c7ae8825",
+  "TransactionEvent",
+  {
+    "eventType": "Ended",
+    "meterValue": [
+      {
+        "sampledValue": [
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L1",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L2",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L3",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L1",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L2",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L3",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.Begin",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "N",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          }
+        ],
+        "timestamp": "2026-12-25T23:49:28.000Z"
+      },
+      {
+        "sampledValue": [
+          {
+            "context": "Transaction.End",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 28.0
+          },
+          {
+            "context": "Transaction.End",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L1",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 9.0
+          },
+          {
+            "context": "Transaction.End",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L2",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 9.0
+          },
+          {
+            "context": "Transaction.End",
+            "location": "Outlet",
+            "measurand": "Energy.Active.Import.Register",
+            "phase": "L3",
+            "unitOfMeasure": {
+              "unit": "Wh"
+            },
+            "value": 9.0
+          },
+          {
+            "context": "Transaction.End",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L1",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.End",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L2",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.End",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "L3",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          },
+          {
+            "context": "Transaction.End",
+            "location": "Outlet",
+            "measurand": "Current.Import",
+            "phase": "N",
+            "unitOfMeasure": {
+              "unit": "A"
+            },
+            "value": 0.0
+          }
+        ],
+        "timestamp": "2026-12-25T23:49:39.000Z"
+      }
+    ],
+    "offline": false,
+    "seqNo": 2,
+    "timestamp": "2026-12-25T23:49:40.207Z",
+    "transactionInfo": {
+      "chargingState": "Idle",
+      "stoppedReason": "EVDisconnected",
+      "transactionId": "585c4b05-f6d2-415d-a81a-c84828b75533"
+    },
+    "triggerReason": "EVCommunicationLost"
+  }
+]
+
+2026-12-25T23:49:40.289Z: CentralSystem>ChargePoint  TransactionEventResponse
+[
+  3,
+  "4ab81d65-5d3f-4a74-9f76-ef75c7ae8825",
+  {
+    "totalCost": 0.01
+  }
+]
+
+2026-12-25T23:49:40.289Z: ChargePoint>CentralSystem StatusNotification 
+[
+  2,
+  "9901be3c-53d1-4f4d-9abb-17e2af8296af",
+  "StatusNotification",
+  {
+    "connectorId": 1,
+    "connectorStatus": "Available",
+    "evseId": 1,
+    "timestamp": "2026-12-25T23:49:40.212Z"
+  }
+]
+
+2026-12-25T23:49:40.392Z: CentralSystem>ChargePoint  StatusNotificationResponse
+[
+  3,
+  "9901be3c-53d1-4f4d-9abb-17e2af8296af",
+  {}
+]
+

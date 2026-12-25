@@ -6,7 +6,9 @@ package backend
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -14,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/evcorehq/virtual-evse/render"
 )
 
 // Defaults of the process backend.
@@ -36,6 +40,8 @@ const (
 	noEnv       = 0
 	brokerPort  = "1883"
 	logMode     = 0o600
+	fileMode    = 0o600
+	dirMode     = 0o700
 	brokerRetry = 100 * time.Millisecond
 )
 
@@ -67,8 +73,10 @@ type child struct {
 
 var _ Runtime = (*Process)(nil)
 
-// Start starts the broker, waits until it accepts connections, then
-// starts the manager with ConfigDir/config.yaml. Env is added
+// Start makes the device model of an OCPP 2.0.1 or 2.1 station
+// ([render.ComponentConfig]) from the one in Prefix, starts the broker, waits
+// until it accepts connections, then starts the manager with
+// ConfigDir/config.yaml. Env is added
 // to the manager's environment.
 func (p *Process) Start(ctx context.Context, station Station) error {
 	switch {
@@ -84,6 +92,11 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 
 	if p.children != nil {
 		return fmt.Errorf(wrapStart, station.Name, ErrStationExists)
+	}
+
+	err := p.writeComponentConfig(station.ConfigDir)
+	if err != nil {
+		return fmt.Errorf(wrapStart, station.Name, err)
 	}
 
 	broker, err := p.startBroker(ctx, station.ConfigDir)
@@ -156,11 +169,67 @@ func (p *Process) startBroker(
 	return broker, nil
 }
 
-func (p *Process) startManager(station Station) (*child, error) {
-	prefix := p.Prefix
-	if prefix == "" {
-		prefix = DefaultPrefix
+// prefix returns the EVerest installation.
+func (p *Process) prefix() string {
+	if p.Prefix == "" {
+		return DefaultPrefix
 	}
+
+	return p.Prefix
+}
+
+// writeComponentConfig writes the device model that EVerest reads
+// ([render.ComponentConfigDir]), when the station has a
+// [render.DeviceModelFile]. A station of OCPP 1.6 has none.
+func (p *Process) writeComponentConfig(dir string) error {
+	// The path is the station folder plus a constant file name.
+	model, err := os.ReadFile( //nolint:gosec // see above
+		filepath.Join(dir, render.DeviceModelFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("read the device model: %w", err)
+	}
+
+	files, err := render.ComponentConfig(model, os.DirFS(filepath.Join(
+		p.prefix(), "share", "everest", "modules", "OCPP201",
+		render.ComponentConfigDir)))
+	if err != nil {
+		return fmt.Errorf("make the device model: %w", err)
+	}
+
+	return replaceDir(filepath.Join(dir, render.ComponentConfigDir), files)
+}
+
+// replaceDir writes the files to target. Files of an earlier profile, with
+// more EVSEs, must not stay.
+func replaceDir(target string, files render.Files) error {
+	err := os.RemoveAll(target)
+	if err != nil {
+		return fmt.Errorf("remove the old device model: %w", err)
+	}
+
+	for name, data := range files {
+		file := filepath.Join(target, filepath.FromSlash(name))
+
+		err = os.MkdirAll(filepath.Dir(file), dirMode)
+		if err != nil {
+			return fmt.Errorf("write the device model: %w", err)
+		}
+
+		err = os.WriteFile(file, data, fileMode)
+		if err != nil {
+			return fmt.Errorf("write the device model: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (p *Process) startManager(station Station) (*child, error) {
+	prefix := p.prefix()
 
 	env := make([]string, noEnv, len(station.Env))
 	for name, value := range station.Env {

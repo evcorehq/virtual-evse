@@ -116,6 +116,9 @@ active_modules:
       UserConfigPath: "{{.UserConfigPath}}"
       DatabasePath: "{{.Dir}}/ocpp16"
 {{- end}}
+{{- if .DeviceModelConfigPath}}
+      DeviceModelConfigPath: "{{.DeviceModelConfigPath}}"
+{{- end}}
       CoreDatabasePath: "{{.Dir}}/ocpp201"
       DeviceModelDatabasePath: "{{.Dir}}/device_model_storage.db"
       EverestDeviceModelDatabasePath: "{{.Dir}}/everest_device_model_storage.db"

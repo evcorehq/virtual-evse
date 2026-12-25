@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 #
-# Runs one full OCPP 1.6 session of a virtual-evse station against a CSMS
-# of the conformance rig (evcorehq/ocpp-conformance, rig/<target>/) and
-# checks it in the station's OCPP message log: BootNotification,
-# Authorize, StartTransaction, MeterValues and StopTransaction, each
-# accepted or answered by the CSMS.
+# Runs one full OCPP 1.6 or OCPP 2.1 session of a virtual-evse station
+# against a CSMS of the conformance rig (evcorehq/ocpp-conformance,
+# rig/<target>/) and checks it in the station's OCPP message log:
+# BootNotification, Authorize, StartTransaction, MeterValues and
+# StopTransaction (in OCPP 2.1 the TransactionEvents of these), each accepted
+# or answered by the CSMS.
 #
 # Usage: rig/session.sh <target> <ocpp-conformance-dir> <out-dir>
 #   target: citrineos-v2.1.0, engine, or none (a CSMS that already runs
@@ -15,10 +16,11 @@
 #   VEVSE_IMAGE   virtual-evse image that runs vevse serve (default
 #                 virtual-evse:dev). VEVSE_IMAGE=native runs vevse serve on
 #                 this host instead, with EVerest in /opt/everest.
+#   OCPP_VERSION  1.6 (default) or 2.1
 #   CSMS_URL      OCPP-J endpoint (default: the target's, see below)
 #   CONTROL_URL   the target's control adapter (Octane control contract);
 #                 empty skips the token step (default http://127.0.0.1:8100)
-#   STATION_ID    station identity (default VEVSE16)
+#   STATION_ID    station identity (default VEVSE16 or VEVSE21)
 #   TOKEN         idTag, registered as Accepted (default AABBCCDD)
 #   KEEP_UP=1     leave the target running
 #
@@ -34,8 +36,23 @@ OUT="$(mkdir -p "${3:?out dir}" && cd "$3" && pwd)"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 VEVSE_IMAGE="${VEVSE_IMAGE:-virtual-evse:dev}"
-STATION_ID="${STATION_ID:-VEVSE16}"
+OCPP_VERSION="${OCPP_VERSION:-1.6}"
 TOKEN="${TOKEN:-AABBCCDD}"
+# START and STOP are the steps of the transaction, by the names of
+# internal/cmd/sessioncheck. An id token has a type in OCPP 2.x.
+case "$OCPP_VERSION" in
+1.6)
+	STATION_ID="${STATION_ID:-VEVSE16}"
+	START=StartTransaction STOP=StopTransaction
+	TOKEN_BODY='{"status":"Accepted"}'
+	;;
+2.1)
+	STATION_ID="${STATION_ID:-VEVSE21}"
+	START=TransactionStarted STOP=TransactionEnded
+	TOKEN_BODY='{"status":"Accepted","type":"ISO14443"}'
+	;;
+*) echo "unknown OCPP version $OCPP_VERSION" >&2; exit 2 ;;
+esac
 CONTROL_URL="${CONTROL_URL-http://127.0.0.1:8100}"
 case "$TARGET" in
 citrineos-v2.1.0) DEFAULT_URL=ws://127.0.0.1:8081/ ;;
@@ -69,7 +86,7 @@ readable() {
 
 check() { # timeout steps: wait for the steps, and keep their lines
 	readable
-	(cd "$HERE" && go run ./internal/cmd/sessioncheck -timeout "$1" -want "$2" "$LOGS") |
+	(cd "$HERE" && go run ./internal/cmd/sessioncheck -ocpp "$OCPP_VERSION" -timeout "$1" -want "$2" "$LOGS") |
 		tee -a "$OUT/steps.txt"
 }
 
@@ -125,6 +142,8 @@ trap cleanup EXIT
 # 2. The target, from the rig's compose file, from an empty database.
 if [ "$TARGET" != none ]; then
 	"${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+	# The compose files mount the TLS files of the rig.
+	"$RIG_DIR/rig/make-certificates.sh" "$RIG_DIR/.cache/rig/tls"
 	"${COMPOSE[@]}" up --detach --wait --build
 	log "target $TARGET is up"
 fi
@@ -134,10 +153,10 @@ fi
 # (not supported) on a target that accepts unknown stations; the token
 # must be provisioned.
 if [ -n "$CONTROL_URL" ]; then
-	status="$(control PUT "/v1/stations/$STATION_ID" '{"ocppVersion":"1.6"}')"
+	status="$(control PUT "/v1/stations/$STATION_ID" "{\"ocppVersion\":\"$OCPP_VERSION\"}")"
 	log "register station $STATION_ID: HTTP $status"
 	case "$status" in 204 | 501) ;; *) cat "$OUT/control.txt" >&2; exit 1 ;; esac
-	status="$(control PUT "/v1/id-tokens/$TOKEN" '{"status":"Accepted"}')"
+	status="$(control PUT "/v1/id-tokens/$TOKEN" "$TOKEN_BODY")"
 	log "token $TOKEN: HTTP $status"
 	if [ "$status" != 204 ]; then
 		cat "$OUT/control.txt" >&2
@@ -165,7 +184,7 @@ vevse version
 
 # 5. The session, in physical terms.
 cat >"$OUT/profile.json" <<JSON
-{"ocppVersion":"1.6","stationId":"$STATION_ID","csmsUrl":"$CSMS_URL","evses":1,
+{"ocppVersion":"$OCPP_VERSION","stationId":"$STATION_ID","csmsUrl":"$CSMS_URL","evses":1,
  "connectorType":"cType2","maxCurrentA":32,"vendor":"evcore","model":"virtual-evse",
  "firmwareVersion":"0.1"}
 JSON
@@ -176,14 +195,14 @@ vevse station start --profile "$OUT/profile.json"
 check 120s BootNotification
 vevse evse plug-in --station "$STATION_ID" --evse 1
 vevse token present --station "$STATION_ID" --evse 1 --id "$TOKEN"
-check 60s Authorize,StartTransaction,MeterValues
+check 60s "Authorize,$START,MeterValues"
 sleep 10
 vevse evse unplug --station "$STATION_ID" --evse 1
-# Stop only after StopTransaction is answered: a stop right after the
-# unplug keeps it queued until the next boot (docs/upstream.md).
-check 60s StopTransaction
+# Stop only after the end of the transaction is answered: a stop right after
+# the unplug keeps it queued until the next boot (docs/upstream.md).
+check 60s "$STOP"
 
 # 6. The whole session.
-log "result against $TARGET ($CSMS_URL)"
-check 0s BootNotification,Authorize,StartTransaction,MeterValues,StopTransaction >"$OUT/result.txt"
+log "result of OCPP $OCPP_VERSION against $TARGET ($CSMS_URL)"
+check 0s "BootNotification,Authorize,$START,MeterValues,$STOP" >"$OUT/result.txt"
 cat "$OUT/result.txt"

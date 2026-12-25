@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/backend"
+	"github.com/evcorehq/virtual-evse/render"
 )
 
 // The Process tests replace the broker and the EVerest manager with this
@@ -205,6 +206,72 @@ func TestProcess_startStop(t *testing.T) {
 	}
 
 	checkLogs(t, dir)
+}
+
+// A station of OCPP 2.x needs its device model from the installation, before
+// a program starts.
+func TestProcess_deviceModel(t *testing.T) {
+	t.Parallel()
+
+	prefix := t.TempDir()
+	base := filepath.Join(prefix,
+		"share/everest/modules/OCPP201/component_config/custom")
+	writeFile(
+		t,
+		filepath.Join(base, "EVSE_1.json"),
+		`{"name":"EVSE","evse_id":1}`,
+	)
+	writeFile(t, filepath.Join(base, "Connector_1_1.json"),
+		`{"name":"Connector","evse_id":1,"properties":{"ConnectorType":{`+
+			`"variable_name":"ConnectorType","attributes":[{"value":""}]}}}`)
+
+	dir := t.TempDir()
+	written := filepath.Join(dir, render.ComponentConfigDir, "custom")
+	old := filepath.Join(written, "EVSE_2.json")
+	writeFile(t, old, "{}")
+	writeFile(t, filepath.Join(dir, render.DeviceModelFile),
+		`{"evses":1,"variables":{"Connector":{"ConnectorType":"cType2"}}}`)
+
+	process := &backend.Process{
+		Prefix: prefix, Broker: filepath.Join(prefix, "no-broker"),
+	}
+	station := backend.Station{Name: stationName, ConfigDir: dir, Env: nil}
+
+	err := process.Start(t.Context(), station)
+	if err == nil || errors.Is(err, render.ErrDeviceModel) {
+		t.Fatalf("Start: got %v, want an error of the broker", err)
+	}
+
+	connector := awaitFile(t, filepath.Join(written, "Connector_1_1.json"))
+	if !strings.Contains(connector, `"cType2"`) {
+		t.Errorf("Connector_1_1.json = %s", connector)
+	}
+
+	_, err = os.Stat(old)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("EVSE_2.json of the earlier profile: %v, want no file", err)
+	}
+
+	process.Prefix = t.TempDir()
+
+	err = process.Start(t.Context(), station)
+	if !errors.Is(err, render.ErrDeviceModel) {
+		t.Errorf("no device model in the prefix: %v, want ErrDeviceModel", err)
+	}
+}
+
+func writeFile(t *testing.T, name, content string) {
+	t.Helper()
+
+	err := os.MkdirAll(filepath.Dir(name), binMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(name, []byte(content), argsMode)
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func checkLogs(t *testing.T, dir string) {

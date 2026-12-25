@@ -12,7 +12,10 @@
 //     (EnableLegacyConfigMigration).
 //   - OCPP 2.0.1 and 2.1: the device model variables that differ from the
 //     EVerest defaults, such as the CSMS URL in NetworkConnectionProfiles
-//     and the version in InternalCtrlr.SupportedOcppVersions.
+//     and the version in InternalCtrlr.SupportedOcppVersions
+//     ([DeviceModelFile]). EVerest reads a folder with one file for each
+//     component instead ([ComponentConfigDir]): [ComponentConfig] makes it
+//     from this file and the folder of the EVerest installation.
 //
 // The manager template derives from the SIL configuration
 // config-sil-ocpp-multi.yaml of EVerest everest-core 2026.10.0, so the

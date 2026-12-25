@@ -3,7 +3,7 @@
 #
 # Checks a built virtual-evse image: the EVerest manager runs, every module
 # that the rendered manager YAML uses is installed and finds all its shared
-# libraries, the broker runs, and vevse serve answers the gRPC API.
+# libraries, the device model of OCPP 2.x is there, the broker runs, and vevse serve answers the gRPC API.
 #
 # Usage: image/check.sh <image>
 
@@ -36,6 +36,12 @@ for module in "${MODULES[@]}"; do
 	fi
 	echo "ok: module $module"
 done
+
+for part in standardized/InternalCtrlr custom/EVSE_1 custom/Connector_1_1; do
+	docker run --rm --entrypoint test "$IMAGE" \
+		-f "/opt/everest/share/everest/modules/OCPP201/component_config/$part.json"
+done
+echo "ok: device model of OCPP 2.x"
 
 docker run --rm --entrypoint sh "$IMAGE" -c 'mosquitto -h | head -1' | grep -q mosquitto
 echo "ok: mosquitto runs"

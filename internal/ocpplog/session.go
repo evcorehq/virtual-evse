@@ -3,35 +3,53 @@
 package ocpplog
 
 import (
+	"errors"
 	"fmt"
 
-	"github.com/evcorehq/ocpp16j"
-	"github.com/evcorehq/ocpp16messages/authorize"
-	"github.com/evcorehq/ocpp16messages/bootnotification"
-	"github.com/evcorehq/ocpp16messages/metervalues"
-	"github.com/evcorehq/ocpp16messages/starttransaction"
-	"github.com/evcorehq/ocpp16messages/stoptransaction"
-	types "github.com/evcorehq/ocpp16types"
+	"github.com/evcorehq/virtual-evse/profile"
 )
 
-// The steps of an OCPP 1.6 session, in order. Each is the Action of a
-// request the station sends (OCPP 1.6, chapter 6).
-const (
-	StepBoot      = string(ocpp16j.ActionBootNotification)
-	StepAuthorize = string(ocpp16j.ActionAuthorize)
-	StepStart     = string(ocpp16j.ActionStartTransaction)
-	StepMeter     = string(ocpp16j.ActionMeterValues)
-	StepStop      = string(ocpp16j.ActionStopTransaction)
-)
+// ErrVersion is returned for an OCPP version whose session no check knows.
+var ErrVersion = errors.New("ocpplog: no session check for this OCPP version")
 
-// Steps16 returns the steps of a full OCPP 1.6 session, in order.
-func Steps16() []string {
-	return []string{StepBoot, StepAuthorize, StepStart, StepMeter, StepStop}
+// statusAccepted is the status that a step needs when it checks one.
+const statusAccepted = "Accepted"
+
+// session holds what differs between the OCPP versions.
+type session struct {
+	// parse reads one frame.
+	parse func(text []byte) (Message, error)
+	// isStep reports whether a request is the one of the step.
+	isStep func(step string, call Message) bool
+	// status reads the answer to a step, and returns the status that the step
+	// checks, or "" for a step that checks none.
+	status func(step string, payload []byte) (string, error)
+	steps  []string
+}
+
+func sessionOf(version profile.Version) (session, error) {
+	switch version {
+	case profile.OCPP16:
+		return session16(), nil
+	case profile.OCPP21:
+		return session21(), nil
+	case profile.OCPP201:
+		fallthrough
+	default:
+		return session{}, fmt.Errorf("%w: %s", ErrVersion, version)
+	}
+}
+
+// Steps returns the steps of a full session of an OCPP version, in order.
+func Steps(version profile.Version) ([]string, error) {
+	rules, err := sessionOf(version)
+
+	return rules.steps, err
 }
 
 // Result is the outcome of one step.
 type Result struct {
-	// Step is the action, such as "StartTransaction".
+	// Step is the name of the step, such as "StartTransaction".
 	Step string
 	// Passed is true when the station sent the request and the CSMS
 	// answered it as the step needs.
@@ -40,143 +58,105 @@ type Result struct {
 	Detail string
 }
 
-// Check returns the result of each step in the frames. A step passes when
-// the station sent the request and the CSMS answered with a CALLRESULT
-// whose payload is a valid OCPP 1.6 confirmation of that action (read with
-// ocpp16j.DecodePayload) and accepts it: RegistrationStatus Accepted for
-// BootNotification, AuthorizationStatus Accepted in idTagInfo for
-// Authorize and StartTransaction. MeterValues and StopTransaction need only
-// a valid confirmation. When the station sent a request more than once,
-// the first accepted answer counts.
-func Check(frames []Frame, steps []string) []Result {
-	// An answer is found by the UniqueId of the Call it answers. EVerest
-	// gives each Call a new UUID, so no two Calls share one.
-	answers := map[string]ocpp16j.Message{}
+// Check returns the result of each step in the frames of a station that speaks
+// version. A step passes when the station sent the request and the CSMS
+// answered with a CALLRESULT whose payload is a valid response of that version,
+// and accepts it: a status, where the response has one, is Accepted. When the
+// station sent a request more than once, the first accepted answer counts.
+func Check(
+	frames []Frame,
+	version profile.Version,
+	steps []string,
+) ([]Result, error) {
+	rules, err := sessionOf(version)
+	if err != nil {
+		return nil, err
+	}
+
+	// An answer is found by the id of the request it answers. EVerest gives
+	// each request a new UUID, so no two requests share one.
+	answers := map[string]Message{}
 
 	for _, frame := range frames {
-		_, isCall := frame.Message.(ocpp16j.Call)
-		if !frame.Sent && !isCall {
-			answers[frame.Message.UniqueId().Value()] = frame.Message
+		if !frame.Sent && (frame.Message.Kind == KindResult ||
+			frame.Message.Kind == KindError) {
+			answers[frame.Message.ID] = frame.Message
 		}
 	}
 
 	results := make([]Result, len(steps))
 
 	for i, step := range steps {
-		results[i] = checkStep(frames, answers, step)
+		results[i] = rules.checkStep(frames, answers, step)
 	}
 
-	return results
+	return results, nil
 }
 
-func checkStep(
+func (s session) checkStep(
 	frames []Frame,
-	answers map[string]ocpp16j.Message,
+	answers map[string]Message,
 	step string,
 ) Result {
 	result := Result{Step: step, Passed: false, Detail: "not sent"}
 
 	for _, frame := range frames {
-		call, isCall := frame.Message.(ocpp16j.Call)
-		if !frame.Sent || !isCall || string(call.Action()) != step {
+		isCall := frame.Sent && frame.Message.Kind == KindCall
+		if !isCall || !s.isStep(step, frame.Message) {
 			continue
 		}
 
-		// A missing answer is nil, which judge reports as no answer.
-		result = judge(step, answers[call.UniqueId().Value()])
+		result = s.judge(step, frame.Message, answers)
 		if result.Passed {
-			return result
+			break
 		}
 	}
 
 	return result
 }
 
-// judge returns the result of one request of the step and its answer,
-// nil when the CSMS did not answer.
-func judge(step string, answer ocpp16j.Message) Result {
+// judge returns the result of one request of the step, by its answer.
+func (s session) judge(
+	step string,
+	call Message,
+	answers map[string]Message,
+) Result {
 	result := Result{Step: step, Passed: false, Detail: "sent, no answer"}
 
-	switch message := answer.(type) {
-	case nil:
-		// No answer: the detail above stands.
-	case ocpp16j.CallError:
-		result.Detail = "sent, CALLERROR " + message.ErrorCode().String()
-	case ocpp16j.CallResult:
-		status, err := statusOf(step, message)
+	answer, answered := answers[call.ID]
+	if !answered {
+		return result
+	}
 
-		switch {
-		case err != nil:
-			result.Detail = "sent, answer is not valid OCPP 1.6: " +
-				err.Error()
-		case status == "":
-			result.Passed = true
-			result.Detail = "answered"
-		default:
-			result.Passed = status == acceptedStatus(step)
-			result.Detail = "sent, answered " + status
+	return s.judgeAnswer(step, answer)
+}
 
-			if result.Passed {
-				result.Detail = "answered " + status
-			}
-		}
+// judgeAnswer returns the result of the answer to a request of the step.
+func (s session) judgeAnswer(step string, answer Message) Result {
+	result := Result{Step: step, Passed: false, Detail: ""}
+
+	if answer.Kind == KindError {
+		result.Detail = "sent, CALLERROR " + answer.ErrorCode
+
+		return result
+	}
+
+	status, err := s.status(step, answer.Payload)
+
+	switch {
+	case err != nil:
+		result.Detail = "sent, answer is not valid: " + err.Error()
+	case status == "":
+		result.Passed = true
+		result.Detail = "answered"
+	case status == statusAccepted:
+		result.Passed = true
+		result.Detail = "answered " + status
 	default:
-		result.Detail = "sent, answered with a Call"
+		result.Detail = "sent, answered " + status
 	}
 
 	return result
-}
-
-// acceptedStatus returns the status value that the step needs:
-// RegistrationStatus Accepted for BootNotification, AuthorizationStatus
-// Accepted for the others that check one.
-func acceptedStatus(step string) string {
-	if step == StepBoot {
-		return types.RegistrationStatusAccepted.String()
-	}
-
-	return types.AuthorizationStatusAccepted.String()
-}
-
-// statusOf decodes the confirmation of the step and returns the status the
-// step checks, or "" for a step that checks none.
-func statusOf(step string, answer ocpp16j.CallResult) (string, error) {
-	payload := answer.Payload()
-
-	var (
-		status string
-		err    error
-	)
-
-	switch step {
-	case StepBoot:
-		var conf bootnotification.Conf
-
-		conf, err = ocpp16j.DecodePayload[bootnotification.Conf](payload)
-		status = conf.Status().String()
-	case StepAuthorize:
-		var conf authorize.Conf
-
-		conf, err = ocpp16j.DecodePayload[authorize.Conf](payload)
-		status = conf.IdTagInfo().Status().String()
-	case StepStart:
-		var conf starttransaction.Conf
-
-		conf, err = ocpp16j.DecodePayload[starttransaction.Conf](payload)
-		status = conf.IdTagInfo().Status().String()
-	case StepMeter:
-		_, err = ocpp16j.DecodePayload[metervalues.Conf](payload)
-	case StepStop:
-		_, err = ocpp16j.DecodePayload[stoptransaction.Conf](payload)
-	default:
-		err = fmt.Errorf("%w: unknown step %q", ErrMalformed, step)
-	}
-
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", step, err)
-	}
-
-	return status, nil
 }
 
 // String returns the result as one line.
@@ -186,5 +166,5 @@ func (r Result) String() string {
 		mark = "pass"
 	}
 
-	return fmt.Sprintf("%-17s %s  %s", r.Step, mark, r.Detail)
+	return fmt.Sprintf("%-18s %s  %s", r.Step, mark, r.Detail)
 }
