@@ -233,6 +233,10 @@ CI runs the same commands. Run `make check` before pushing.
   `chance.FuzzParse`, the parser of the random events.
 - Fleets: `fleet` runs on hand-written stations that write the messages of
   EVerest and of a CSMS. `rig/fleet.sh` runs 3 real stations in CI.
+- Terminal interface: the unit tests of `internal/tui` send keys and
+  messages to the model and read the screen. Its functional tests call a
+  hand-written server. A test of `cmd/vevse` runs the whole program on a
+  screen in memory.
 - Time: tests of waits run in `testing/synctest`, on a fake clock.
 - Benchmarks: none. No path of this module is on the section 7.3 list.
 - Race tests: every level runs under `-race` in CI.

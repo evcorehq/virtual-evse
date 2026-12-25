@@ -103,8 +103,8 @@ Upstream ships SIL configurations in `config/`, for example
 | GitHub Action | `uses: evcorehq/virtual-evse@v1` with `csms-url`, `ocpp-version` and `script` |
 | Octane | A behaviour-tier story; Octane calls `vevse serve --grpc` |
 
-A long-running `vevse serve` or `vevse tui` owns the stations. Every single
-CLI command is a client of that server over the gRPC API, found with
+A long-running `vevse serve` owns the stations. The TUI and every single CLI
+command are clients of that server over the gRPC API, found with
 `--server` or `VEVSE_SERVER`. The CLI and the server can each run natively or
 in a container, for example:
 

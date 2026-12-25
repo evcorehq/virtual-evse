@@ -43,6 +43,7 @@ Read first:
 | `internal/remote` | A station of another `vevse serve`, over `vevseapi`, with the methods of `station` |
 | `internal/ocppfile` | Splits EVerest's OCPP message log into messages, and follows it |
 | `internal/ocpplog` | Reads a station's OCPP message log and checks the 1.6 session in it |
+| `internal/tui` | The terminal interface of `vevse tui`: a client of `vevseapi`, no state of its own |
 | `internal/cmd/sessioncheck` | The check of [rig/session.sh](rig/README.md); not part of the public API |
 
 The station API (`station`), `vevse serve` and the CLI come in roadmap
