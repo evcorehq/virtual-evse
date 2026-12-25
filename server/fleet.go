@@ -70,6 +70,7 @@ func (s *Server) StartFleet(
 		Profile: plan.Profile,
 		Demand:  demandOf(req.GetDemand()),
 		Folder:  time.Now().UTC().Format(folderForm),
+		Relay:   true,
 	}
 
 	group, err := fleet.New(fleet.Config{

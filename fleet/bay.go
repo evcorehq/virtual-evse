@@ -76,6 +76,20 @@ func (b *bay) CarFault(evse int) error {
 	})
 }
 
+func (b *bay) NetworkDown() error {
+	b.power.RLock()
+	defer b.power.RUnlock()
+
+	return b.station.NetworkDown() //nolint:wrapcheck // as is
+}
+
+func (b *bay) NetworkUp() error {
+	b.power.RLock()
+	defer b.power.RUnlock()
+
+	return b.station.NetworkUp() //nolint:wrapcheck // as is
+}
+
 func (b *bay) PresentToken(evse int, token station.Token) error {
 	b.power.RLock()
 	defer b.power.RUnlock()

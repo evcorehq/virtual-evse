@@ -233,6 +233,8 @@ CI runs the same commands. Run `make check` before pushing.
   `chance.FuzzParse`, the parser of the random events.
 - Fleets: `fleet` runs on hand-written stations that write the messages of
   EVerest and of a CSMS. `rig/fleet.sh` runs 3 real stations in CI.
+- Network cut: `internal/relay` runs between a client and an echo server,
+  both on the loopback.
 - Terminal interface: the unit tests of `internal/tui` send keys and
   messages to the model and read the screen. Its functional tests call a
   hand-written server. A test of `cmd/vevse` runs the whole program on a

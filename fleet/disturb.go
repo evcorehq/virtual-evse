@@ -20,6 +20,8 @@ const (
 	cardRetry = 5 * time.Second
 	// pauseTime is how long a car-pause lasts.
 	pauseTime = time.Minute
+	// lossTime is how long a network-loss lasts.
+	lossTime = 30 * time.Second
 	// faultTime is the time from a car-fault until the car leaves.
 	faultTime = 10 * time.Second
 )
@@ -139,11 +141,33 @@ func (c *charger) happen(
 
 	c.noteEvent(kind)
 
-	if kind == chance.CarPause {
+	//nolint:exhaustive // happenLast does the others
+	switch kind {
+	case chance.CarPause:
 		return pauseTime, c.inTurn(ctx, c.bay.Pause, pauseTime, c.bay.Resume)
+	case chance.NetworkLoss:
+		return lossTime, c.loseNetwork(ctx)
+	default:
+		return none, c.happenLast(outer, ctx, kind)
+	}
+}
+
+// loseNetwork cuts the network for a while. It brings the network back also
+// when the session ends before, since the CSMS must get its last messages.
+func (c *charger) loseNetwork(ctx context.Context) error {
+	err := c.bay.NetworkDown()
+	if err != nil {
+		return err
 	}
 
-	return none, c.happenLast(outer, ctx, kind)
+	waitErr := c.fleet.clock.Wait(ctx, lossTime)
+
+	err = c.bay.NetworkUp()
+	if err != nil {
+		return err
+	}
+
+	return waitErr //nolint:wrapcheck // nil, or the session is over
 }
 
 // happenLast makes an event happen that ends the session.

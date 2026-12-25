@@ -44,6 +44,8 @@ type Station interface {
 	Pause(evse int) error
 	Resume(evse int) error
 	CarFault(evse int) error
+	NetworkDown() error
+	NetworkUp() error
 	PresentToken(evse int, token station.Token) error
 	Reboot(ctx context.Context) error
 	Events(ctx context.Context) (<-chan station.Event, error)
@@ -62,6 +64,9 @@ type Setup struct {
 	// the station. Empty means the data folder itself. Each fleet has one
 	// of its own, so its stations are new.
 	Folder string
+	// Relay lets NetworkDown cut the connection to the CSMS, as in
+	// [station.Config]. Every station of a fleet has it.
+	Relay bool
 }
 
 // NewStationFunc builds a stopped station. It returns the error of
@@ -134,6 +139,7 @@ func (s *Server) StartStation(
 		Profile: profileOf(req.GetProfile()),
 		Demand:  demandOf(req.GetDemand()),
 		Folder:  "",
+		Relay:   req.GetRelay(),
 	})
 	if err != nil {
 		return nil, err
@@ -249,6 +255,26 @@ func (s *Server) CarFault(
 	})
 
 	return &vevseapi.CarFaultResponse{}, err
+}
+
+// NetworkDown cuts the connection of the station to its CSMS.
+func (s *Server) NetworkDown(
+	_ context.Context,
+	req *vevseapi.NetworkDownRequest,
+) (*vevseapi.NetworkDownResponse, error) {
+	err := s.call(req.GetStationId(), Station.NetworkDown)
+
+	return &vevseapi.NetworkDownResponse{}, err
+}
+
+// NetworkUp brings the connection back.
+func (s *Server) NetworkUp(
+	_ context.Context,
+	req *vevseapi.NetworkUpRequest,
+) (*vevseapi.NetworkUpResponse, error) {
+	err := s.call(req.GetStationId(), Station.NetworkUp)
+
+	return &vevseapi.NetworkUpResponse{}, err
 }
 
 // RebootStation cuts the power of the station and starts it again. A
@@ -504,6 +530,7 @@ func statusOf(err error) error {
 	case errors.Is(err, fleet.ErrNoStation):
 		code = codes.NotFound
 	case errors.Is(err, station.ErrNotRunning),
+		errors.Is(err, station.ErrNoRelay),
 		errors.Is(err, fleet.ErrNotUp):
 		code = codes.FailedPrecondition
 	case errors.Is(err, station.ErrNotReady):

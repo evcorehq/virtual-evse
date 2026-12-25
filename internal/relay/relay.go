@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT
+
+// Package relay stands between a station and its CSMS, so that vevse can
+// cut the connection between them (ADR 0007).
+//
+// A [Relay] is an HTTP reverse proxy on the loopback of this host. It
+// passes the WebSocket handshake on, as the station would send it to the
+// CSMS itself, and then copies the bytes both ways, unchanged. While the
+// network is down it
+// drops every connection without a WebSocket close, as a lost network
+// does. The station sees a reset and not a silence, so it starts to
+// reconnect at once.
+package relay
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ErrTLS means that the URL of the CSMS needs TLS. The station checks the
+// certificate of the CSMS, and the relay has none.
+var ErrTLS = errors.New("relay: needs a ws:// URL")
+
+const (
+	anyPort       = "127.0.0.1:0"
+	schemeWS      = "ws"
+	schemeHTTP    = "http"
+	headerOrigin  = "Origin"
+	headerTimeout = 30 * time.Second
+	fileMode      = 0o600
+	dirMode       = 0o700
+	wrap          = "relay: %w"
+)
+
+// Relay passes the connections of one station on to its CSMS. Make one with
+// [Start].
+type Relay struct {
+	server *http.Server
+	gate   *gate
+	url    string
+}
+
+// Start starts a relay to csmsURL. EVerest reads the URL of a station once,
+// at its first boot. So the relay keeps its address in the file path, and
+// uses it again when the file is there.
+func Start(ctx context.Context, csmsURL, path string) (*Relay, error) {
+	target, err := url.Parse(csmsURL)
+	if err != nil {
+		return nil, fmt.Errorf(wrap, err)
+	}
+
+	if target.Scheme != schemeWS {
+		return nil, fmt.Errorf("%w: %s", ErrTLS, csmsURL)
+	}
+
+	listener, err := listen(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+
+	own := *target
+	own.Host = listener.Addr().String()
+	target.Scheme = schemeHTTP
+
+	started := &Relay{
+		gate: &gate{
+			Listener: listener, mu: sync.Mutex{}, isDown: false,
+			open: map[net.Conn]struct{}{},
+		},
+		//nolint:exhaustruct_v5 // the defaults of net/http
+		server: &http.Server{
+			Handler:           proxy(own.Host, target),
+			ReadHeaderTimeout: headerTimeout,
+			ErrorLog:          log.New(io.Discard, "", log.LstdFlags),
+		},
+		url: own.String(),
+	}
+
+	go func() { _ = started.server.Serve(started.gate) }() // until Close
+
+	return started, nil
+}
+
+// URL returns the URL of the CSMS as the station must see it.
+func (r *Relay) URL() string { return r.url }
+
+// Down cuts the network: it ends every connection and refuses new ones.
+func (r *Relay) Down() { r.gate.shut() }
+
+// Up brings the network back.
+func (r *Relay) Up() { r.gate.unlock() }
+
+// Close ends every connection and the relay.
+func (r *Relay) Close() {
+	_ = r.server.Close()
+	// The server does not know the listener yet right after Start.
+	_ = r.gate.Close() // closed already, in any other case
+	// The server does not know the WebSocket connections any more.
+	r.gate.shut()
+}
+
+// listen opens the address in the file, or a free port that it writes there.
+func listen(ctx context.Context, path string) (net.Listener, error) {
+	address := anyPort
+
+	saved, err := os.ReadFile(path) //nolint:gosec // the station's folder
+	if err == nil {
+		address = strings.TrimSpace(string(saved))
+	}
+
+	var config net.ListenConfig
+
+	listener, err := config.Listen(ctx, "tcp", address)
+	if err != nil {
+		return nil, fmt.Errorf(wrap, err)
+	}
+
+	//nolint:gosec // the station folder, which vevse chose
+	err = errors.Join(os.MkdirAll(filepath.Dir(path), dirMode),
+		os.WriteFile(path, []byte(listener.Addr().String()+"\n"), fileMode))
+	if err != nil {
+		_ = listener.Close() // the write error is reported
+
+		return nil, fmt.Errorf(wrap, err)
+	}
+
+	return listener, nil
+}
+
+// proxy passes a request on. A CSMS that does not answer gives the station
+// an HTTP 502.
+func proxy(own string, target *url.URL) *httputil.ReverseProxy {
+	names := renamer(own, target)
+
+	//nolint:exhaustruct_v5 // the defaults of net/http
+	return &httputil.ReverseProxy{
+		Rewrite: func(request *httputil.ProxyRequest) {
+			request.Out.URL.Scheme = target.Scheme
+			request.Out.URL.Host = target.Host
+			request.Out.Host = names.Replace(request.In.Host)
+
+			// A CSMS can refuse an Origin that is not its Host.
+			if origin := request.In.Header.Get(headerOrigin); origin != "" {
+				request.Out.Header.Set(headerOrigin, names.Replace(origin))
+			}
+		},
+		// No HTTP proxy: a station has none either.
+		Transport: &http.Transport{
+			Proxy: nil, ResponseHeaderTimeout: headerTimeout,
+			DisableCompression: true,
+		},
+		ErrorLog: log.New(io.Discard, "", log.LstdFlags),
+	}
+}
+
+// renamer puts the CSMS in the place of the relay in Host and Origin. EVerest
+// writes both without the port.
+func renamer(own string, target *url.URL) *strings.Replacer {
+	ownName, _, _ := strings.Cut(own, ":")
+
+	return strings.NewReplacer(own, target.Host, ownName,
+		strings.TrimSuffix(target.Host, ":"+target.Port()))
+}
+
+// gate is a listener that knows its open connections and can drop them.
+type gate struct {
+	net.Listener
+
+	mu     sync.Mutex
+	isDown bool
+	open   map[net.Conn]struct{}
+}
+
+// Accept returns the next connection while the network is up.
+func (g *gate) Accept() (net.Conn, error) {
+	for {
+		conn, err := g.Listener.Accept()
+		if err != nil {
+			return nil, err //nolint:wrapcheck // net/http reads it
+		}
+
+		if g.keep(conn) {
+			return &gatedConn{Conn: conn, gate: g}, nil
+		}
+
+		_ = conn.Close() // the network is down
+	}
+}
+
+func (g *gate) keep(conn net.Conn) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	if !g.isDown {
+		g.open[conn] = struct{}{}
+	}
+
+	return !g.isDown
+}
+
+func (g *gate) forget(conn net.Conn) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	delete(g.open, conn)
+}
+
+func (g *gate) unlock() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	g.isDown = false
+}
+
+func (g *gate) shut() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	g.isDown = true
+
+	for conn := range g.open {
+		_ = conn.Close() // it is gone in any case
+	}
+
+	clear(g.open)
+}
+
+// gatedConn tells the gate when it closes.
+type gatedConn struct {
+	net.Conn
+
+	gate *gate
+}
+
+// Close closes the connection.
+func (c *gatedConn) Close() error {
+	c.gate.forget(c.Conn)
+
+	return c.Conn.Close() //nolint:wrapcheck // net/http reads it
+}

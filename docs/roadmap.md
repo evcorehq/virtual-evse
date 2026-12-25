@@ -66,6 +66,7 @@ the CLI inside the container.
 
 ## Phase 4: OCPP recorder
 
+- Done in phase F6: the relay that cuts the network (`internal/relay`).
 - WebSocket proxy with a frame stream, time stamps and direction
   ([ADR 0007](adr/0007-ocpp-recorder.md)).
 - Frame delay and drop on request.
@@ -86,7 +87,7 @@ phases come before phase 5 and use phase 4.
 | F3 | `vevse fleet` with manual events and a summary | A fleet runs to the end and reports each session |
 | F4 | Random events | The same seed gives the same draws |
 | F5 | `vevse tui` for a fleet | Everything of F3 and F4 works from the TUI |
-| F6 | The recorder (phase 4) in each container: network cuts | A charger loses the CSMS and reconnects during a session |
+| F6 | The relay of the recorder (phase 4) in each container: network cuts | A charger loses the CSMS and reconnects during a session |
 
 Then 100 chargers run against the engine, with the results in this folder.
 After that, Octane stories can start a fleet and run test cases while it

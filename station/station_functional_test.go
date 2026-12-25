@@ -279,6 +279,7 @@ func testConfig(
 			return bus, nil
 		},
 		Demand: fullDemand(),
+		Relay:  false,
 	}
 }
 
@@ -321,6 +322,12 @@ func TestNew_invalidConfig(t *testing.T) {
 		"everest dir": func(c *station.Config) { c.EVerestDir = "etc" },
 		"runtime":     func(c *station.Config) { c.Runtime = nil },
 		"dial":        func(c *station.Config) { c.Dial = nil },
+		"relay with TLS": func(c *station.Config) {
+			c.Relay = true
+			c.Profile.CSMSURL = "wss://localhost:8443/"
+			c.Profile.SecurityProfile = profile.SecurityProfileTLS
+			c.Profile.BasicAuthPassword = "0123456789abcdef"
+		},
 	}
 
 	for name, change := range cases {

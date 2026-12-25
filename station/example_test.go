@@ -47,6 +47,7 @@ func ExampleNew() {
 			CurrentA: carCurrentA,
 			Phases:   carsim.ThreePhases,
 		},
+		Relay: false,
 	})
 	if err != nil {
 		fmt.Println(err)

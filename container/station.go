@@ -80,6 +80,9 @@ type Config struct {
 	Run Runner
 	// Dial connects to the container. Use [Dial].
 	Dial DialFunc
+	// Relay lets NetworkDown cut the connection to the CSMS, as in
+	// [station.Config].
+	Relay bool
 }
 
 func (c Config) dir() string {
@@ -130,9 +133,9 @@ func isLoopback(csmsURL string) bool {
 
 // Station is one charging station in its own container. Its methods are
 // safe for concurrent use. PlugIn, Unplug, SetDemand, Pause, Resume,
-// CarFault, PresentToken, Reboot, Events and Messages do what those of
-// [station.Station] do; their error is [station.ErrNotRunning] or the gRPC
-// status of the container.
+// CarFault, NetworkDown, NetworkUp, PresentToken, Reboot, Events and
+// Messages do what those of [station.Station] do; their error is
+// [station.ErrNotRunning] or the gRPC status of the container.
 type Station struct {
 	*remote.Station
 
@@ -255,6 +258,7 @@ func (s *Station) startInside(ctx context.Context) (*grpc.ClientConn, error) {
 		&vevseapi.StartStationRequest{
 			Profile: profileOf(s.cfg.Profile),
 			Demand:  remote.DemandOf(s.cfg.Demand),
+			Relay:   s.cfg.Relay,
 		}, grpc.WaitForReady(true))
 	if err != nil {
 		_ = conn.Close() // the start error is reported

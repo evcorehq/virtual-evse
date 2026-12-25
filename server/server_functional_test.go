@@ -126,7 +126,7 @@ func start(t *testing.T, client vevseapi.StationServiceClient) {
 	t.Helper()
 
 	_, err := client.StartStation(t.Context(), &vevseapi.StartStationRequest{
-		Profile: testProfile(), Demand: testDemand(),
+		Profile: testProfile(), Demand: testDemand(), Relay: false,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestStartStop(t *testing.T) {
 	start(t, client)
 
 	_, err := client.StartStation(t.Context(), &vevseapi.StartStationRequest{
-		Profile: testProfile(), Demand: testDemand(),
+		Profile: testProfile(), Demand: testDemand(), Relay: false,
 	})
 	if codeOf(err) != codes.AlreadyExists {
 		t.Errorf("second start: got %v, want AlreadyExists", err)
@@ -195,7 +195,7 @@ func TestStart_invalidProfile(t *testing.T) {
 	prof.Evses = none
 
 	_, err := client.StartStation(t.Context(), &vevseapi.StartStationRequest{
-		Profile: prof, Demand: testDemand(),
+		Profile: prof, Demand: testDemand(), Relay: false,
 	})
 	if codeOf(err) != codes.InvalidArgument {
 		t.Errorf("got %v, want InvalidArgument", err)
@@ -258,6 +258,36 @@ func actionCalls(
 
 			return err //nolint:wrapcheck // the test reads the status
 		},
+	}
+}
+
+func TestNetwork(t *testing.T) {
+	t.Parallel()
+
+	for relay, want := range map[bool]codes.Code{
+		true: codes.OK, false: codes.FailedPrecondition,
+	} {
+		client, _, _ := connect(t)
+
+		_, err := client.StartStation(t.Context(),
+			&vevseapi.StartStationRequest{
+				Profile: testProfile(), Demand: testDemand(), Relay: relay,
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = client.NetworkDown(t.Context(),
+			&vevseapi.NetworkDownRequest{StationId: stationID})
+		if codeOf(err) != want {
+			t.Errorf("relay %t: down: got %v, want %v", relay, err, want)
+		}
+
+		_, err = client.NetworkUp(t.Context(),
+			&vevseapi.NetworkUpRequest{StationId: stationID})
+		if codeOf(err) != want {
+			t.Errorf("relay %t: up: got %v, want %v", relay, err, want)
+		}
 	}
 }
 
@@ -401,7 +431,7 @@ func remoteServer(t *testing.T, failure error) *server.Server {
 	}
 
 	_, err = srv.StartStation(t.Context(), &vevseapi.StartStationRequest{
-		Profile: testProfile(), Demand: testDemand(),
+		Profile: testProfile(), Demand: testDemand(), Relay: false,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -198,6 +198,7 @@ func (f *serveFlags) processStation() server.NewStationFunc {
 			Dial: station.DialBroker(backend.BrokerAddress,
 				"vevse-"+stationID),
 			Demand: setup.Demand,
+			Relay:  setup.Relay,
 		})
 		if err != nil {
 			return nil, err //nolint:wrapcheck // server maps the error
@@ -222,6 +223,7 @@ func (f *serveFlags) dockerStation(
 		User:    fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		Run:     container.Exec,
 		Dial:    container.Dial,
+		Relay:   setup.Relay,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // server maps the error

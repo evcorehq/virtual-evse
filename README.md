@@ -170,6 +170,7 @@ vevse run session.txt --station cp001 --id AABBCCDD --speed 10
 | `pause`, `resume` | The car stops or goes on charging, still plugged in |
 | `car-fault` | The car leaks current to earth, and the station reports an error until the car leaves |
 | `reboot` | The station loses power and boots again. The car is gone afterwards |
+| `network-down`, `network-up` | The connection to the CSMS breaks, or comes back. The station needs `vevse station start --relay`, or a fleet |
 | `wait 30s` | Waits. The speed shortens it |
 | `wait-for EVENT 60s` | Waits for a session event of `vevse events`, for at most this real time |
 
@@ -256,6 +257,7 @@ event per charging session:
 | --- | --- | --- |
 | `wrong-card` | The driver shows the unknown card `DEADBEEF`, and the right one 5 s later | Goes on |
 | `car-pause` | The car stops charging for 1 minute | Goes on |
+| `network-loss` | The connection to the CSMS breaks for 30 s | Goes on |
 | `unplug-early` | The car leaves | Ends |
 | `car-fault` | The car leaks current to earth, and leaves 10 s later | Ends |
 | `reboot` | The station loses power and boots again | Ends |
@@ -285,9 +287,10 @@ events. `enter` opens a station with its live OCPP messages.
 
 | Key | Effect |
 | --- | --- |
-| `n`, `S` | Starts a fleet, or stops it |
+| `n`, `S` | Starts a fleet when none runs, or stops it |
 | `space`, `a` | Marks the station with the cursor, or all of them |
 | `p`, `t`, `u`, `f`, `r` | Plug in, show the card, unplug, car fault, reboot |
+| `n`, `N` | While a fleet runs: cuts the network, or brings it back |
 | `:` | Any other action of a script, such as `demand 10 1` |
 | `+`, `-` | Changes the speed of the scripts |
 | `enter`, `esc`, `←`, `→` | Opens a station, goes back, or goes to the next one |

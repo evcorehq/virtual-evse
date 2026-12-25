@@ -49,8 +49,11 @@ func TestRandom_eachEvent(t *testing.T) {
 		},
 		chance.UnplugEarly: {ended, start + unplug},
 		chance.CarPause:    {completed, start + "pause, resume, unplug"},
-		chance.CarFault:    {ended, start + "car-fault, unplug"},
-		chance.Reboot:      {ended, start + "reboot"},
+		chance.NetworkLoss: {
+			completed, start + "network-down, network-up, unplug",
+		},
+		chance.CarFault: {ended, start + "car-fault, unplug"},
+		chance.Reboot:   {ended, start + "reboot"},
 	} {
 		runWith(t, []chance.Kind{kind}, func(t *testing.T, group *bench) {
 			t.Helper()
@@ -83,6 +86,24 @@ func TestRandom_severalInOneSession(t *testing.T) {
 			t.Errorf("actions = %s", actions)
 		}
 	})
+}
+
+// TestRandom_networkComesBack stops a fleet in the middle of a network loss:
+// the CSMS must still get the last messages.
+func TestRandom_networkComesBack(t *testing.T) {
+	t.Parallel()
+
+	runWith(t, []chance.Kind{chance.NetworkLoss, chance.UnplugEarly},
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(time.Hour)
+
+			actions := group.fake(firstID).actions()
+			if strings.Count(actions, "network-down") !=
+				strings.Count(actions, "network-up") {
+				t.Errorf("actions = %s", actions)
+			}
+		})
 }
 
 func TestRandom_happensDuringTheCharge(t *testing.T) {

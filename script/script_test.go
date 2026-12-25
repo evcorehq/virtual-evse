@@ -78,7 +78,7 @@ func TestParse_namesTheLine(t *testing.T) {
 		"wait-for ChargingStarted": `write it as "wait-for EVENT DURATION"`,
 		"wait-for Charging 60s":    `unknown event "Charging"`,
 		"wait-for Authorized 0s":   `"0s" is not a duration`,
-		"network-down":             "needs the OCPP recorder",
+		"network-down 30s":         `write it as "network-down"`,
 	} {
 		_, err := script.Parse(strings.NewReader("plug-in\n" + line))
 		if !errors.Is(err, script.ErrInvalid) ||

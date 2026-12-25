@@ -99,6 +99,14 @@ func (f *fakeStation) Pause(int) error    { return f.act(pause, nothing) }
 func (f *fakeStation) Resume(int) error   { return f.act("resume", nothing) }
 func (f *fakeStation) CarFault(int) error { return f.act("car-fault", nothing) }
 
+func (f *fakeStation) NetworkDown() error {
+	return f.act("network-down", nothing)
+}
+
+func (f *fakeStation) NetworkUp() error {
+	return f.act("network-up", nothing)
+}
+
 func (f *fakeStation) PresentToken(_ int, token station.Token) error {
 	return f.act("token "+token.Value, func() {
 		if token.Value == "DEADBEEF" {

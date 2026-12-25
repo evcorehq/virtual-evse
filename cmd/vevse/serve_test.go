@@ -73,6 +73,7 @@ func newWithLocalCSMS(t *testing.T, backendName string) error {
 	}
 
 	_, err = newStation(server.Setup{
+		Relay: false,
 		Profile: profile.Profile{
 			OCPPVersion:       profile.OCPP16,
 			StationID:         "cp001",

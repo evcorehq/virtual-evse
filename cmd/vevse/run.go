@@ -37,8 +37,9 @@ func newRun(opts *options) *cobra.Command {
 		Long: "run reads a script, one action per line, and runs it on a " +
 			"started station. It stops at the first action that fails.\n\n" +
 			"Actions: plug-in, unplug, token [ID], demand AMPERE PHASES, " +
-			"pause, resume, car-fault, reboot, wait DURATION and " +
-			"wait-for EVENT DURATION.\n\n" +
+			"pause, resume, car-fault, network-down, network-up, reboot, " +
+			"wait DURATION and wait-for EVENT DURATION. The network " +
+			"actions need a station that started with --relay.\n\n" +
 			"--speed shortens the wait actions only. EVerest and the CSMS " +
 			"keep real time.",
 		Args: cobra.ExactArgs(oneFile),

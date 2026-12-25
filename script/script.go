@@ -20,6 +20,8 @@
 //	demand AMPERE PHASES  the car draws this current on 1 or 3 phases
 //	pause, resume      the car stops or goes on charging, still plugged in
 //	car-fault          the car leaks current to earth, until it leaves
+//	network-down       the station loses its connection to the CSMS
+//	network-up         the station can reach the CSMS again
 //	reboot             the station loses power and boots again
 //	wait DURATION      waits; the speed shortens it
 //	wait-for EVENT DURATION  waits for a session event, at most this long
@@ -60,12 +62,9 @@ const (
 	Reboot   Action = "reboot"
 	Wait     Action = "wait"
 	WaitFor  Action = "wait-for"
-)
-
-// The actions that need the OCPP recorder (ADR 0007).
-const (
-	networkDown Action = "network-down"
-	networkUp   Action = "network-up"
+	// NetworkDown and NetworkUp need a station with a relay.
+	NetworkDown Action = "network-down"
+	NetworkUp   Action = "network-up"
 )
 
 // Step is one action with its arguments.
@@ -109,8 +108,8 @@ func (s Step) String() string {
 		words = append(words, s.Duration.String())
 	case WaitFor:
 		words = append(words, string(s.Event), s.Duration.String())
-	case PlugIn, Unplug, Pause, Resume, CarFault, Reboot, networkDown,
-		networkUp:
+	case PlugIn, Unplug, Pause, Resume, CarFault, Reboot, NetworkDown,
+		NetworkUp:
 		fallthrough
 	default: // no argument
 	}
@@ -192,16 +191,18 @@ type form struct {
 
 func forms() map[Action]form {
 	return map[Action]form{
-		PlugIn:   {string(PlugIn), nil},
-		Unplug:   {string(Unplug), nil},
-		Pause:    {string(Pause), nil},
-		Resume:   {string(Resume), nil},
-		CarFault: {string(CarFault), nil},
-		Reboot:   {string(Reboot), nil},
-		Token:    {"token [ID]", readToken},
-		Demand:   {"demand AMPERE PHASES", readDemand},
-		Wait:     {"wait DURATION", readWait},
-		WaitFor:  {"wait-for EVENT DURATION", readWaitFor},
+		PlugIn:      {string(PlugIn), nil},
+		Unplug:      {string(Unplug), nil},
+		Pause:       {string(Pause), nil},
+		Resume:      {string(Resume), nil},
+		CarFault:    {string(CarFault), nil},
+		Reboot:      {string(Reboot), nil},
+		NetworkDown: {string(NetworkDown), nil},
+		NetworkUp:   {string(NetworkUp), nil},
+		Token:       {"token [ID]", readToken},
+		Demand:      {"demand AMPERE PHASES", readDemand},
+		Wait:        {"wait DURATION", readWait},
+		WaitFor:     {"wait-for EVENT DURATION", readWaitFor},
 	}
 }
 
@@ -209,15 +210,11 @@ func forms() map[Action]form {
 func formOf(action Action) (form, error) {
 	found, known := forms()[action]
 
-	switch {
-	case known:
-		return found, nil
-	case action == networkDown || action == networkUp:
-		return found, fmt.Errorf("%w: %s needs the OCPP recorder, "+
-			"which is not built yet", ErrInvalid, action)
-	default:
+	if !known {
 		return found, fmt.Errorf("%w: unknown action %q", ErrInvalid, action)
 	}
+
+	return found, nil
 }
 
 func parseWords(words []string) (Step, error) {

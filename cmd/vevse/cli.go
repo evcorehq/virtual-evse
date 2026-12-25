@@ -118,6 +118,7 @@ func newRoot(opts *options) *cobra.Command {
 		"output format: text or json")
 
 	root.AddCommand(newServe(), newVersion(opts), newStationCmd(opts),
+		newNetworkCmd(opts),
 		newEVSECmd(opts), newTokenCmd(opts), newEventsCmd(opts),
 		newRun(opts), newMessagesCmd(opts), newFleetCmd(opts),
 		newTUI(opts))

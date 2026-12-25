@@ -88,40 +88,6 @@ func newStationCmd(opts *options) *cobra.Command {
 		Use: flagStation, Short: "Start and stop stations",
 	}
 
-	var (
-		profilePath string
-		demand      demandFlags
-	)
-
-	start := &cobra.Command{
-		Use:   "start",
-		Short: "Start a station from a profile file (JSON)",
-		Long: "start reads the profile file here and sends its content, " +
-			"so the server can run anywhere. The file holds the fields " +
-			"of vevse.v1.Profile, for example " +
-			`{"ocppVersion":"1.6","stationId":"cp001",...}.`,
-		Args: cobra.NoArgs,
-	}
-	start.Flags().StringVar(&profilePath, "profile", "", "profile file")
-	_ = start.MarkFlagRequired("profile") // the flag exists
-	demand.flags(start)
-
-	var prof vevseapi.Profile
-
-	start.RunE = action(opts, "started", prof.GetStationId,
-		func(ctx context.Context, client vevseapi.StationServiceClient) error {
-			err := readProfile(profilePath, &prof)
-			if err != nil {
-				return err
-			}
-
-			_, err = client.StartStation(ctx, &vevseapi.StartStationRequest{
-				Profile: &prof, Demand: demand.demand(),
-			})
-
-			return err //nolint:wrapcheck // keeps the gRPC status
-		})
-
 	var stopTarget target
 
 	stop := &cobra.Command{
@@ -139,9 +105,51 @@ func newStationCmd(opts *options) *cobra.Command {
 			return err //nolint:wrapcheck // keeps the gRPC status
 		})
 
-	station.AddCommand(start, stop, newReboot(opts))
+	station.AddCommand(newStationStart(opts), stop, newReboot(opts))
 
 	return station
+}
+
+func newStationStart(opts *options) *cobra.Command {
+	var (
+		profilePath string
+		relay       bool
+		demand      demandFlags
+		prof        vevseapi.Profile
+	)
+
+	start := &cobra.Command{
+		Use:   "start",
+		Short: "Start a station from a profile file (JSON)",
+		Long: "start reads the profile file here and sends its content, " +
+			"so the server can run anywhere. The file holds the fields " +
+			"of vevse.v1.Profile, for example " +
+			`{"ocppVersion":"1.6","stationId":"cp001",...}.`,
+		Args: cobra.NoArgs,
+	}
+	start.Flags().StringVar(&profilePath, "profile", "", "profile file")
+	_ = start.MarkFlagRequired("profile") // the flag exists
+	demand.flags(start)
+
+	start.Flags().BoolVar(&relay, "relay", false,
+		"put a relay before the CSMS, so that vevse network can cut the "+
+			"connection")
+
+	start.RunE = action(opts, "started", prof.GetStationId,
+		func(ctx context.Context, client vevseapi.StationServiceClient) error {
+			err := readProfile(profilePath, &prof)
+			if err != nil {
+				return err
+			}
+
+			_, err = client.StartStation(ctx, &vevseapi.StartStationRequest{
+				Profile: &prof, Demand: demand.demand(), Relay: relay,
+			})
+
+			return err //nolint:wrapcheck // keeps the gRPC status
+		})
+
+	return start
 }
 
 func newReboot(opts *options) *cobra.Command {

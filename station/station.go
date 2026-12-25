@@ -16,6 +16,7 @@ import (
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/internal/ocppfile"
+	"github.com/evcorehq/virtual-evse/internal/relay"
 	"github.com/evcorehq/virtual-evse/mqtt"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
@@ -35,6 +36,9 @@ var (
 	// ErrNotReady means EVerest did not report ready before the context
 	// of Start ended.
 	ErrNotReady = errors.New("station: EVerest not ready")
+	// ErrNoRelay means the network of a station without [Config] Relay
+	// cannot be cut.
+	ErrNoRelay = errors.New("station: started without the relay")
 )
 
 // Module ids and topic names of the rendered manager configuration
@@ -106,6 +110,11 @@ type Config struct {
 	Dial DialFunc
 	// Demand is the power a newly plugged-in car draws.
 	Demand carsim.Demand
+	// Relay puts a relay between the station and the CSMS, so that
+	// [Station.NetworkDown] can cut the connection. The station then
+	// connects to an address on the loopback, which its OCPP settings
+	// show. It needs EVerest on this host, and security profile 0 or 1.
+	Relay bool
 }
 
 func (c Config) validate() error {
@@ -119,6 +128,16 @@ func (c Config) validate() error {
 		return fmt.Errorf(wrapTwo, ErrInvalidConfig, err)
 	}
 
+	if c.Relay && c.Profile.SecurityProfile > profile.SecurityProfileBasic {
+		return fmt.Errorf("%w: the relay needs security profile 0 or 1",
+			ErrInvalidConfig)
+	}
+
+	return c.validateHost()
+}
+
+// validateHost checks what connects the station to this host.
+func (c Config) validateHost() error {
 	switch {
 	case !filepath.IsAbs(c.Dir):
 		return fmt.Errorf("%w: Dir %q is not absolute", ErrInvalidConfig, c.Dir)
@@ -155,6 +174,7 @@ type Station struct {
 	demand   map[int]carsim.Demand
 	stop     context.CancelFunc
 	done     chan struct{}
+	relay    *relay.Relay
 
 	// over ends the message streams: it closes when the station stops,
 	// not while it reboots. earlier holds the message logs that were there
@@ -183,6 +203,7 @@ func New(cfg Config) (*Station, error) {
 		demand:   map[int]carsim.Demand{},
 		stop:     nil,
 		done:     nil,
+		relay:    nil,
 		over:     nil,
 		earlier:  nil,
 		watchMu:  sync.Mutex{},
@@ -216,6 +237,11 @@ func (s *Station) Start(ctx context.Context) error {
 	s.earlier = ocppfile.List(s.logDir())
 	s.mu.Unlock()
 
+	err := s.openRelay(ctx)
+	if err != nil {
+		return s.finishStart(err)
+	}
+
 	return s.finishStart(s.boot(ctx))
 }
 
@@ -232,7 +258,10 @@ func (s *Station) Stop(ctx context.Context) error {
 
 	s.endMessages()
 
-	return s.halt(ctx)
+	err := s.halt(ctx)
+	s.closeRelay()
+
+	return err
 }
 
 // Reboot cuts the power of the station and starts it again, with its
@@ -386,6 +415,7 @@ func (s *Station) finishStart(err error) error {
 
 	if err != nil {
 		s.endMessages()
+		s.closeRelay()
 	}
 
 	return err
@@ -579,7 +609,7 @@ func (s *Station) name() string {
 }
 
 func (s *Station) writeFiles() error {
-	files, err := render.Render(s.cfg.Profile, s.cfg.everestDir())
+	files, err := render.Render(s.profileInside(), s.cfg.everestDir())
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}

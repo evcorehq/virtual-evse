@@ -115,6 +115,32 @@ func (s *Station) CarFault(evse int) error {
 	})
 }
 
+// NetworkDown cuts the connection to the CSMS.
+func (s *Station) NetworkDown() error {
+	return s.do(func(
+		ctx context.Context, client vevseapi.StationServiceClient,
+	) error {
+		_, err := client.NetworkDown(ctx, &vevseapi.NetworkDownRequest{
+			StationId: s.id,
+		})
+
+		return err //nolint:wrapcheck // keeps the gRPC status
+	})
+}
+
+// NetworkUp brings the connection to the CSMS back.
+func (s *Station) NetworkUp() error {
+	return s.do(func(
+		ctx context.Context, client vevseapi.StationServiceClient,
+	) error {
+		_, err := client.NetworkUp(ctx, &vevseapi.NetworkUpRequest{
+			StationId: s.id,
+		})
+
+		return err //nolint:wrapcheck // keeps the gRPC status
+	})
+}
+
 // Reboot cuts the power of the station and starts it again. ctx bounds all
 // of it.
 func (s *Station) Reboot(ctx context.Context) error {
