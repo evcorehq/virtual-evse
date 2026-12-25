@@ -21,6 +21,7 @@ import (
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 // HostName is the name of this host inside a container.
@@ -66,8 +67,10 @@ type Config struct {
 	// Demand is the power a newly plugged-in car draws.
 	Demand carsim.Demand
 	// DataDir is the absolute data folder of the server. The station
-	// keeps its files in DataDir/<station id>.
+	// keeps its files in DataDir/Folder/<station id>.
 	DataDir string
+	// Folder is a folder inside DataDir, or empty.
+	Folder string
 	// Image is the virtual-evse image.
 	Image string
 	// User is the "uid:gid" that runs in the container and owns the
@@ -80,7 +83,7 @@ type Config struct {
 }
 
 func (c Config) dir() string {
-	return filepath.Join(c.DataDir, c.Profile.StationID)
+	return filepath.Join(c.DataDir, c.Folder, c.Profile.StationID)
 }
 
 func (c Config) validate() error {
@@ -98,7 +101,7 @@ func (c Config) validate() error {
 	case !filepath.IsAbs(c.DataDir):
 		return fmt.Errorf("%w: DataDir %q is not absolute",
 			station.ErrInvalidConfig, c.DataDir)
-	case filepath.Dir(c.dir()) != filepath.Clean(c.DataDir):
+	case filepath.Dir(c.dir()) != filepath.Join(c.DataDir, c.Folder):
 		return fmt.Errorf("%w: station id %q is not a folder name",
 			station.ErrInvalidConfig, c.Profile.StationID)
 	case c.Image == "", c.Run == nil, c.Dial == nil:
@@ -301,5 +304,6 @@ func profileOf(prof profile.Profile) *vevseapi.Profile {
 		Vendor:            prof.Vendor,
 		Model:             prof.Model,
 		FirmwareVersion:   prof.FirmwareVersion,
+		MeterInterval:     durationpb.New(prof.MeterInterval),
 	}
 }

@@ -161,11 +161,13 @@ func config(t *testing.T, docker *fakeDocker) container.Config {
 			Vendor:            "evcore",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",
+			MeterInterval:     time.Minute,
 		},
 		Demand: carsim.Demand{
 			CurrentA: carA, Phases: carsim.ThreePhases,
 		},
 		DataDir: t.TempDir(),
+		Folder:  "",
 		Image:   image,
 		User:    user,
 		Run:     docker.run,

@@ -10,7 +10,10 @@ import (
 
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"google.golang.org/grpc/codes"
@@ -48,12 +51,21 @@ type Station interface {
 
 var _ Station = (*station.Station)(nil)
 
-// NewStationFunc builds a stopped station for a profile and the demand of
-// a newly plugged-in car. It returns the error of station.New.
-type NewStationFunc func(
-	prof profile.Profile,
-	demand carsim.Demand,
-) (Station, error)
+// Setup describes a station to build.
+type Setup struct {
+	// Profile is the station profile.
+	Profile profile.Profile
+	// Demand is the power a newly plugged-in car draws.
+	Demand carsim.Demand
+	// Folder is the folder inside the data folder that holds the folder of
+	// the station. Empty means the data folder itself. Each fleet has one
+	// of its own, so its stations are new.
+	Folder string
+}
+
+// NewStationFunc builds a stopped station. It returns the error of
+// station.New.
+type NewStationFunc func(setup Setup) (Station, error)
 
 // Config is what a server needs.
 type Config struct {
@@ -61,15 +73,17 @@ type Config struct {
 	NewStation NewStationFunc
 }
 
-// Server implements vevseapi.StationServiceServer. Its methods are safe
-// for concurrent use.
+// Server implements vevseapi.StationServiceServer and
+// vevseapi.FleetServiceServer. Its methods are safe for concurrent use.
 type Server struct {
 	vevseapi.UnimplementedStationServiceServer
+	vevseapi.UnimplementedFleetServiceServer
 
 	newStation NewStationFunc
 
 	mu       sync.Mutex
 	stations map[string]*entry
+	fleet    *fleetRun // nil without a fleet
 }
 
 // entry is one station; ready is false while it starts.
@@ -78,7 +92,10 @@ type entry struct {
 	ready   bool
 }
 
-var _ vevseapi.StationServiceServer = (*Server)(nil)
+var (
+	_ vevseapi.StationServiceServer = (*Server)(nil)
+	_ vevseapi.FleetServiceServer   = (*Server)(nil)
+)
 
 // New returns a server that runs no station yet.
 func New(cfg Config) (*Server, error) {
@@ -89,9 +106,12 @@ func New(cfg Config) (*Server, error) {
 	return &Server{
 		UnimplementedStationServiceServer: vevseapi.
 			UnimplementedStationServiceServer{},
+		UnimplementedFleetServiceServer: vevseapi.
+			UnimplementedFleetServiceServer{},
 		newStation: cfg.NewStation,
 		mu:         sync.Mutex{},
 		stations:   map[string]*entry{},
+		fleet:      nil,
 	}, nil
 }
 
@@ -109,28 +129,14 @@ func (s *Server) StartStation(
 	ctx context.Context,
 	req *vevseapi.StartStationRequest,
 ) (*vevseapi.StartStationResponse, error) {
-	prof := profileOf(req.GetProfile())
-
-	vevse, err := s.newStation(prof, demandOf(req.GetDemand()))
-	if err != nil {
-		return nil, statusOf(err)
-	}
-
-	err = s.reserve(prof.StationID, vevse)
+	_, err := s.launch(ctx, Setup{
+		Profile: profileOf(req.GetProfile()),
+		Demand:  demandOf(req.GetDemand()),
+		Folder:  "",
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	err = vevse.Start(ctx)
-	if err != nil {
-		s.release(prof.StationID)
-
-		return nil, statusOf(err)
-	}
-
-	s.mu.Lock()
-	s.stations[prof.StationID].ready = true
-	s.mu.Unlock()
 
 	return &vevseapi.StartStationResponse{}, nil
 }
@@ -335,14 +341,26 @@ func (s *Server) WatchEvents(
 // stopTogether is how many stations StopAll stops at the same time.
 const stopTogether = 16
 
-// StopAll stops every running station and forgets it. It returns the
-// first error, after it has tried every station.
+// StopAll ends the fleet, stops every running station and forgets it. It
+// returns the first error, after it has tried every station.
 func (s *Server) StopAll(ctx context.Context) error {
+	s.mu.Lock()
+	fleetRun := s.fleet
+	s.fleet = nil
+	s.mu.Unlock()
+
+	fleetRun.end()
+
 	s.mu.Lock()
 	running := s.stations
 	s.stations = map[string]*entry{}
 	s.mu.Unlock()
 
+	return stopEach(ctx, running)
+}
+
+// stopEach stops the stations, some at a time.
+func stopEach(ctx context.Context, running map[string]*entry) error {
 	turns := make(chan struct{}, stopTogether)
 	results := make(chan error, len(running))
 
@@ -366,6 +384,37 @@ func (s *Server) StopAll(ctx context.Context) error {
 	}
 
 	return first
+}
+
+// launch builds a station, records it and starts it. Its error is a gRPC
+// status.
+//
+//nolint:ireturn // the backends share this interface
+func (s *Server) launch(ctx context.Context, setup Setup) (Station, error) {
+	stationID := setup.Profile.StationID
+
+	vevse, err := s.newStation(setup)
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	err = s.reserve(stationID, vevse)
+	if err != nil {
+		return nil, err
+	}
+
+	err = vevse.Start(ctx)
+	if err != nil {
+		s.release(stationID)
+
+		return nil, statusOf(err)
+	}
+
+	s.mu.Lock()
+	s.stations[stationID].ready = true
+	s.mu.Unlock()
+
+	return vevse, nil
 }
 
 // reserve records a starting station, unless one of that identity runs.
@@ -441,12 +490,19 @@ func statusOf(err error) error {
 		errors.Is(err, station.ErrNoEVSE),
 		errors.Is(err, station.ErrInvalidToken),
 		errors.Is(err, carsim.ErrInvalidDemand),
-		errors.Is(err, profile.ErrInvalidProfile):
+		errors.Is(err, profile.ErrInvalidProfile),
+		errors.Is(err, fleet.ErrInvalidPlan),
+		errors.Is(err, fleet.ErrInvalidAction),
+		errors.Is(err, script.ErrInvalid),
+		errors.Is(err, pace.ErrInvalidSpeed):
 		code = codes.InvalidArgument
 	case errors.Is(err, station.ErrRunning),
 		errors.Is(err, backend.ErrStationExists):
 		code = codes.AlreadyExists
-	case errors.Is(err, station.ErrNotRunning):
+	case errors.Is(err, fleet.ErrNoStation):
+		code = codes.NotFound
+	case errors.Is(err, station.ErrNotRunning),
+		errors.Is(err, fleet.ErrNotUp):
 		code = codes.FailedPrecondition
 	case errors.Is(err, station.ErrNotReady):
 		code = codes.DeadlineExceeded
@@ -469,6 +525,7 @@ func profileOf(prof *vevseapi.Profile) profile.Profile {
 		Vendor:            prof.GetVendor(),
 		Model:             prof.GetModel(),
 		FirmwareVersion:   prof.GetFirmwareVersion(),
+		MeterInterval:     prof.GetMeterInterval().AsDuration(),
 	}
 }
 

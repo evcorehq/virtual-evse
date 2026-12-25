@@ -13,9 +13,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/backend"
-	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/container"
-	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
@@ -115,6 +113,7 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 	// for the running calls.
 	grpcServer := grpc.NewServer(grpc.WaitForHandlers(true))
 	vevseapi.RegisterStationServiceServer(grpcServer, srv)
+	vevseapi.RegisterFleetServiceServer(grpcServer, srv)
 
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), "serving", listener.Addr())
 
@@ -182,23 +181,23 @@ func (f *serveFlags) newStation() (server.NewStationFunc, error) {
 func (f *serveFlags) processStation() server.NewStationFunc {
 	runtime := &backend.Process{Prefix: f.prefix, Broker: f.broker}
 
-	return func(
-		prof profile.Profile,
-		demand carsim.Demand,
-	) (server.Station, error) {
-		dir, err := stationDir(f.dataDir, prof.StationID)
+	return func(setup server.Setup) (server.Station, error) {
+		stationID := setup.Profile.StationID
+
+		dir, err := stationDir(filepath.Join(f.dataDir, setup.Folder),
+			stationID)
 		if err != nil {
 			return nil, err
 		}
 
 		vevse, err := station.New(station.Config{
-			Profile:    prof,
+			Profile:    setup.Profile,
 			Dir:        dir,
 			EVerestDir: "",
 			Runtime:    runtime,
 			Dial: station.DialBroker(backend.BrokerAddress,
-				"vevse-"+prof.StationID),
-			Demand: demand,
+				"vevse-"+stationID),
+			Demand: setup.Demand,
 		})
 		if err != nil {
 			return nil, err //nolint:wrapcheck // server maps the error
@@ -212,13 +211,13 @@ func (f *serveFlags) processStation() server.NewStationFunc {
 //
 //nolint:ireturn // server.NewStationFunc returns the interface
 func (f *serveFlags) dockerStation(
-	prof profile.Profile,
-	demand carsim.Demand,
+	setup server.Setup,
 ) (server.Station, error) {
 	vevse, err := container.New(container.Config{
-		Profile: prof,
-		Demand:  demand,
+		Profile: setup.Profile,
+		Demand:  setup.Demand,
 		DataDir: f.dataDir,
+		Folder:  setup.Folder,
 		Image:   f.image,
 		User:    fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		Run:     container.Exec,

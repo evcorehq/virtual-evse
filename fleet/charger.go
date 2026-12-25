@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: MIT
+
+package fleet
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/script"
+)
+
+var (
+	errNotBooted = errors.New("the CSMS did not accept BootNotification")
+	errStopped   = errors.New("the station stopped")
+	// errEnded ends the script of a session early, on purpose.
+	errEnded = errors.New("an event ended the session")
+)
+
+const (
+	// bootLimit bounds the wait for the accepted BootNotification.
+	bootLimit = 2 * time.Minute
+	// settleLimit is how long the messages of a session may be missing
+	// after its script.
+	settleLimit = time.Minute
+	// pauseAfterFailure keeps a station whose script fails at once from
+	// spinning.
+	pauseAfterFailure = 5 * time.Second
+)
+
+// charger is one station of a fleet and its driver.
+type charger struct {
+	identity Identity
+	profile  profile.Profile
+	plan     Plan
+	fleet    *Fleet
+	launch   func(context.Context, profile.Profile) (Station, error)
+	ledger   *ledger
+
+	mu     sync.Mutex
+	status StationStatus
+	bay    *bay                    // nil while the station is not up
+	end    context.CancelCauseFunc // ends the script; nil without one
+}
+
+func newCharger(
+	identity Identity,
+	fleet *Fleet,
+	launch func(context.Context, profile.Profile) (Station, error),
+) *charger {
+	return &charger{
+		identity: identity,
+		profile:  fleet.plan.profileOf(identity),
+		plan:     fleet.plan,
+		fleet:    fleet,
+		launch:   launch,
+		ledger:   newLedger(fleet.records),
+		mu:       sync.Mutex{},
+		status: StationStatus{
+			Identity: identity, State: Waiting, Step: "", Session: none,
+			Completed: none, Failed: none, Ended: none, Error: "",
+		},
+		bay: nil,
+		end: nil,
+	}
+}
+
+// run starts the station after the delay and runs its sessions.
+func (c *charger) run(
+	ctx context.Context,
+	delay time.Duration,
+	turns chan struct{},
+) {
+	if !pause(ctx, delay) {
+		return
+	}
+
+	turns <- struct{}{}
+
+	c.update(func(s *StationStatus) { s.State = Starting })
+	ctx, err := c.start(ctx)
+
+	<-turns
+
+	if err == nil {
+		err = c.sessions(ctx)
+	}
+
+	if err != nil && !errors.Is(context.Cause(ctx), context.Canceled) {
+		c.fail(err)
+	}
+}
+
+// start starts the station. The context it returns ends with errStopped
+// when the station stops.
+func (c *charger) start(ctx context.Context) (context.Context, error) {
+	vevse, err := c.launch(ctx, c.profile)
+	if err != nil {
+		return ctx, err
+	}
+
+	messages, err := vevse.Messages(ctx)
+	if err != nil {
+		return ctx, err //nolint:wrapcheck // the status shows it as is
+	}
+
+	ctx, cancel := context.WithCancelCause(ctx)
+
+	go func() {
+		c.ledger.follow(messages)
+		cancel(errStopped)
+	}()
+
+	c.mu.Lock()
+	c.bay = &bay{
+		station: vevse, skipped: c.skipped, power: sync.RWMutex{},
+		mu: sync.Mutex{}, plugged: false,
+	}
+	c.mu.Unlock()
+
+	bootCtx, stop := context.WithTimeout(ctx, bootLimit)
+	defer stop()
+
+	return ctx, c.ledger.awaitBoot(bootCtx)
+}
+
+// sessions runs the sessions of the plan. Without a script the station
+// stays idle until ctx ends.
+func (c *charger) sessions(ctx context.Context) error {
+	if len(c.plan.Script) == none {
+		c.update(func(s *StationStatus) { s.State = Idle })
+		<-ctx.Done()
+
+		return context.Cause(ctx) //nolint:wrapcheck // the reason
+	}
+
+	for number := one; c.goesOn(ctx, number); number++ {
+		err := c.session(ctx, number)
+		if err != nil {
+			pause(ctx, pauseAfterFailure)
+		}
+	}
+
+	if ctx.Err() != nil {
+		return context.Cause(ctx) //nolint:wrapcheck // the reason
+	}
+
+	c.update(func(s *StationStatus) { s.State, s.Step = Done, "" })
+
+	return nil
+}
+
+// goesOn reports whether the session with this number runs.
+func (c *charger) goesOn(ctx context.Context, number int) bool {
+	return ctx.Err() == nil &&
+		(c.plan.Sessions == none || number <= c.plan.Sessions)
+}
+
+// session runs the script once and waits for its messages.
+func (c *charger) session(ctx context.Context, number int) error {
+	c.update(func(s *StationStatus) { s.State, s.Session = Charging, number })
+	c.ledger.begin()
+
+	err := c.play(ctx)
+	ended := errors.Is(err, errEnded)
+
+	switch {
+	case ended:
+		err = c.finish(ctx, none)
+	case err != nil:
+		_ = c.bay.clear() // the script error is reported
+	default:
+		err = c.finish(ctx, one)
+	}
+
+	if ctx.Err() == nil {
+		c.count(ended, err)
+	}
+
+	return err
+}
+
+// play runs the script. Its error is errEnded when an event ended it.
+func (c *charger) play(ctx context.Context) error {
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+
+	c.mu.Lock()
+	c.end = end
+	c.mu.Unlock()
+
+	err := c.plan.Script.Run(ctx, script.Config{
+		Station: c.bay, EVSE: onlyEVSE, Card: c.identity.Card,
+		Clock: c.fleet.clock,
+		Before: func(step script.Step) {
+			c.update(func(s *StationStatus) { s.Step = step.String() })
+		},
+	})
+
+	c.mu.Lock()
+	c.end = nil
+	c.mu.Unlock()
+
+	if errors.Is(context.Cause(ctx), errEnded) {
+		return errEnded
+	}
+
+	return err //nolint:wrapcheck // it names the line
+}
+
+// finish waits for the messages of the session. Without them it unplugs the
+// car, which may still be there.
+func (c *charger) finish(ctx context.Context, least int) error {
+	if least == none {
+		_ = c.bay.clear() // settle reports what is missing
+	}
+
+	err := c.ledger.settle(ctx, least, settleLimit)
+	if err != nil {
+		_ = c.bay.clear() // the missing message is reported
+	}
+
+	return err
+}
+
+func (c *charger) count(ended bool, err error) {
+	c.update(func(status *StationStatus) {
+		switch {
+		case err != nil:
+			status.Failed++
+			status.Error = err.Error()
+		case ended:
+			status.Ended++
+		default:
+			status.Completed++
+		}
+	})
+
+	if err != nil {
+		c.note("session failed: " + err.Error())
+	}
+}
+
+// do does an action by hand.
+func (c *charger) do(ctx context.Context, step script.Step) error {
+	c.mu.Lock()
+	where := c.bay
+	c.mu.Unlock()
+
+	if where == nil {
+		return fmt.Errorf("%w: %s", ErrNotUp, c.identity.StationID)
+	}
+
+	c.note("by hand: " + step.String())
+
+	if step.Action == script.Reboot {
+		ctx, cancel := context.WithTimeout(ctx, bootLimit)
+		defer cancel()
+
+		return where.rebootAfter(ctx, c.endSession)
+	}
+
+	return script.Script{step}.Run( //nolint:wrapcheck // names the action
+		ctx, script.Config{
+			Station: where, EVSE: onlyEVSE, Card: c.identity.Card,
+			Clock: c.fleet.clock, Before: func(script.Step) {},
+		})
+}
+
+// endSession ends the script of the session, if one runs.
+func (c *charger) endSession() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.end != nil {
+		c.end(errEnded)
+	}
+}
+
+// fail ends the station's part in the fleet.
+func (c *charger) fail(err error) {
+	c.mu.Lock()
+	c.bay = nil
+	c.status.State = Failed
+	c.status.Step = ""
+	c.status.Error = err.Error()
+	c.mu.Unlock()
+
+	c.note("station failed: " + err.Error())
+}
+
+func (c *charger) skipped(action script.Action) {
+	c.note("skipped: " + string(action))
+}
+
+func (c *charger) note(text string) {
+	c.fleet.records.note(c.identity.StationID, text)
+}
+
+func (c *charger) update(change func(*StationStatus)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	change(&c.status)
+}
+
+func (c *charger) snapshot() StationStatus {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.status
+}
+
+func (c *charger) isUp() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.bay != nil
+}
+
+// pause waits in real time. It returns false when ctx ended.
+func pause(ctx context.Context, wait time.Duration) bool {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}

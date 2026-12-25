@@ -20,6 +20,8 @@ const (
 	twoPhase = 2
 	maxA     = 32
 	carA     = 16
+
+	noInterval = 0
 )
 
 func noRunner(context.Context, string, ...string) (string, error) {
@@ -40,9 +42,11 @@ func validConfig() Config {
 			Vendor:            "evcore",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",
+			MeterInterval:     noInterval,
 		},
 		Demand:  carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases},
 		DataDir: "/var/lib/vevse",
+		Folder:  "",
 		Image:   "virtual-evse:test",
 		User:    "",
 		Run:     noRunner,

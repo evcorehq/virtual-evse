@@ -7,6 +7,7 @@ package render_test
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
@@ -31,6 +32,7 @@ func ExampleRender() {
 		Vendor:            "example vendor",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
+		MeterInterval:     time.Minute,
 	}, "/var/lib/vevse/cp-example")
 	if err != nil {
 		fmt.Println(err)

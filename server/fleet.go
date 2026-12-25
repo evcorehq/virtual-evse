@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: MIT
+
+package server
+
+import (
+	"context"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/script"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+const (
+	// launchLimit bounds the start of one station of a fleet.
+	launchLimit = 5 * time.Minute
+	// stopLimit bounds the stop of a fleet, also when the client has gone.
+	stopLimit = 2 * time.Minute
+	// folderForm names the folder of a fleet by its start, so that each
+	// fleet has new stations.
+	folderForm   = "fleet-20060102-150405"
+	unsetSpeed   = 0
+	normalSpeed  = 1
+	firstStation = 0
+)
+
+var errNoFleet = status.Error(codes.NotFound, "no fleet runs")
+
+// fleetRun is a fleet that runs.
+type fleetRun struct {
+	fleet      *fleet.Fleet
+	stationIDs []string
+	cancel     context.CancelFunc
+	done       chan struct{} // closed when Fleet.Run has returned
+}
+
+// end ends the scripts of the fleet and waits for them. A nil fleetRun has
+// none.
+func (r *fleetRun) end() {
+	if r == nil {
+		return
+	}
+
+	r.cancel()
+	<-r.done
+}
+
+// StartFleet checks the plan and starts the fleet.
+func (s *Server) StartFleet(
+	ctx context.Context,
+	req *vevseapi.StartFleetRequest,
+) (*vevseapi.StartFleetResponse, error) {
+	plan, err := planOf(req)
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	setup := Setup{
+		Profile: plan.Profile,
+		Demand:  demandOf(req.GetDemand()),
+		Folder:  time.Now().UTC().Format(folderForm),
+	}
+
+	group, err := fleet.New(fleet.Config{
+		Plan: plan,
+		Launch: func(
+			ctx context.Context,
+			prof profile.Profile,
+		) (fleet.Station, error) {
+			ctx, cancel := context.WithTimeout(ctx, launchLimit)
+			defer cancel()
+
+			one := setup
+			one.Profile = prof
+
+			return s.launch(ctx, one)
+		},
+	})
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	// The backend checks the rest, such as the CSMS address, before any
+	// station starts.
+	setup.Profile.StationID = group.Status().Stations[firstStation].StationID
+
+	_, err = s.newStation(setup)
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	err = s.runFleet(context.WithoutCancel(ctx), group)
+	if err != nil {
+		return nil, err
+	}
+
+	return &vevseapi.StartFleetResponse{}, nil
+}
+
+// runFleet records the fleet and runs it, unless another one runs.
+func (s *Server) runFleet(ctx context.Context, group *fleet.Fleet) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.fleet != nil {
+		return status.Error( //nolint:wrapcheck // the status
+			codes.AlreadyExists, "a fleet runs already")
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	run := &fleetRun{
+		fleet: group, stationIDs: nil, cancel: cancel,
+		done: make(chan struct{}),
+	}
+
+	for _, member := range group.Status().Stations {
+		run.stationIDs = append(run.stationIDs, member.StationID)
+	}
+
+	s.fleet = run
+
+	go func() {
+		defer close(run.done)
+
+		group.Run(ctx)
+	}()
+
+	return nil
+}
+
+// GetFleet returns the state of the fleet.
+func (s *Server) GetFleet(
+	context.Context,
+	*vevseapi.GetFleetRequest,
+) (*vevseapi.GetFleetResponse, error) {
+	run, err := s.currentFleet()
+	if err != nil {
+		return nil, err
+	}
+
+	return &vevseapi.GetFleetResponse{Fleet: fleetOf(run.fleet)}, nil
+}
+
+// DoAction does one action by hand on stations of the fleet.
+func (s *Server) DoAction(
+	ctx context.Context,
+	req *vevseapi.DoActionRequest,
+) (*vevseapi.DoActionResponse, error) {
+	run, err := s.currentFleet()
+	if err != nil {
+		return nil, err
+	}
+
+	step, err := script.ParseStep(req.GetAction())
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	err = run.fleet.Do(ctx, step, req.GetStationIds()...)
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	return &vevseapi.DoActionResponse{}, nil
+}
+
+// SetFleetSpeed changes the speed of the scripts.
+func (s *Server) SetFleetSpeed(
+	_ context.Context,
+	req *vevseapi.SetFleetSpeedRequest,
+) (*vevseapi.SetFleetSpeedResponse, error) {
+	run, err := s.currentFleet()
+	if err != nil {
+		return nil, err
+	}
+
+	err = run.fleet.SetSpeed(int(req.GetSpeed()))
+	if err != nil {
+		return nil, statusOf(err)
+	}
+
+	return &vevseapi.SetFleetSpeedResponse{}, nil
+}
+
+// StopFleet stops the scripts and the stations of the fleet. It goes on
+// when the client goes away.
+func (s *Server) StopFleet(
+	ctx context.Context,
+	_ *vevseapi.StopFleetRequest,
+) (*vevseapi.StopFleetResponse, error) {
+	run, err := s.currentFleet()
+	if err != nil {
+		return nil, err
+	}
+
+	run.end()
+
+	last := fleetOf(run.fleet)
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
+	defer cancel()
+
+	err = stopEach(ctx, s.takeStations(run.stationIDs))
+
+	s.mu.Lock()
+	if s.fleet == run {
+		s.fleet = nil
+	}
+	s.mu.Unlock()
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &vevseapi.StopFleetResponse{Fleet: last}, nil
+}
+
+func (s *Server) currentFleet() (*fleetRun, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.fleet == nil {
+		return nil, errNoFleet //nolint:wrapcheck // the status
+	}
+
+	return s.fleet, nil
+}
+
+// takeStations forgets the named stations and returns those that ran.
+func (s *Server) takeStations(stationIDs []string) map[string]*entry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	taken := map[string]*entry{}
+
+	for _, stationID := range stationIDs {
+		found, ok := s.stations[stationID]
+		if ok {
+			taken[stationID] = found
+			delete(s.stations, stationID)
+		}
+	}
+
+	return taken
+}
+
+func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
+	speed := int(req.GetSpeed())
+	if speed == unsetSpeed {
+		speed = normalSpeed
+	}
+
+	plan := fleet.Plan{
+		Profile:  profileOf(req.GetProfile()),
+		Count:    int(req.GetCount()),
+		Script:   nil,
+		Sessions: int(req.GetSessions()),
+		Ramp:     req.GetRamp().AsDuration(),
+		Speed:    speed,
+	}
+
+	if req.GetScript() == "" {
+		return plan, nil
+	}
+
+	var err error
+
+	plan.Script, err = script.Parse(strings.NewReader(req.GetScript()))
+
+	return plan, err //nolint:wrapcheck // it names the line
+}
+
+func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
+	now := group.Status()
+	state := &vevseapi.Fleet{
+		Started:  stampOf(now.Started),
+		Finished: now.Finished,
+		Speed:    number(now.Speed),
+		Sessions: number(now.Sessions),
+		Stations: nil, Answers: nil, Log: nil,
+	}
+
+	for _, member := range now.Stations {
+		state.Stations = append(state.Stations, &vevseapi.FleetStation{
+			StationId: member.StationID,
+			Card:      member.Card,
+			State:     string(member.State),
+			Step:      member.Step,
+			Session:   number(member.Session),
+			Completed: number(member.Completed),
+			Failed:    number(member.Failed),
+			Ended:     number(member.Ended),
+			Error:     member.Error,
+		})
+	}
+
+	for _, answers := range now.Answers {
+		state.Answers = append(state.Answers, &vevseapi.FleetAnswers{
+			Action:  answers.Action,
+			Count:   int64(answers.Count),
+			Refused: int64(answers.Refused),
+			Average: durationpb.New(answers.Average()),
+			Longest: durationpb.New(answers.Longest),
+		})
+	}
+
+	for _, line := range now.Log {
+		state.Log = append(state.Log, &vevseapi.FleetEntry{
+			Time:      stampOf(line.Time),
+			StationId: line.StationID,
+			Text:      line.Text,
+		})
+	}
+
+	return state
+}
+
+// number returns a count as the API has it.
+func number(count int) int32 {
+	return int32(min(count, math.MaxInt32)) //nolint:gosec // bounded
+}

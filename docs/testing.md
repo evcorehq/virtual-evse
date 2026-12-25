@@ -228,8 +228,10 @@ CI runs the same commands. Run `make check` before pushing.
 - Functional tests: `container/container_functional_test.go` replaces the
   docker CLI with a recording `Runner`, a hand-written fake, and the
   container with a `server` on the fakes of `internal/testutil`.
-  `rig/stations.sh` runs the real containers in the `Session` workflow.
+  `rig/fleet.sh` runs the real containers in the `Session` workflow.
 - Fuzz targets: `script.FuzzParse`, the script parser.
+- Fleets: `fleet` runs on hand-written stations that write the messages of
+  EVerest and of a CSMS. `rig/fleet.sh` runs 3 real stations in CI.
 - Time: tests of waits run in `testing/synctest`, on a fake clock.
 - Benchmarks: none. No path of this module is on the section 7.3 list.
 - Race tests: every level runs under `-race` in CI.

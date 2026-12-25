@@ -11,9 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/internal/testutil"
-	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
@@ -58,6 +56,7 @@ func testProfile() *vevseapi.Profile {
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
+		MeterInterval:     nil,
 	}
 }
 
@@ -65,12 +64,24 @@ func testDemand() *vevseapi.Demand {
 	return &vevseapi.Demand{CurrentA: carCurrentA, Phases: threePhases}
 }
 
-// connect serves a new server in memory and returns a client of it.
+// connect serves a new server in memory and returns a client of its station
+// API.
 //
 //nolint:ireturn // the generated client is an interface
 func connect(
 	t *testing.T,
 ) (vevseapi.StationServiceClient, *testutil.Stations, *server.Server) {
+	t.Helper()
+
+	conn, stations, srv := dial(t)
+
+	return vevseapi.NewStationServiceClient(conn), stations, srv
+}
+
+// dial serves a new server in memory and connects to it.
+func dial(
+	t *testing.T,
+) (*grpc.ClientConn, *testutil.Stations, *server.Server) {
 	t.Helper()
 
 	stations := testutil.NewStations(t.TempDir())
@@ -83,6 +94,7 @@ func connect(
 	listener := bufconn.Listen(bufferSize)
 	grpcServer := grpc.NewServer()
 	vevseapi.RegisterStationServiceServer(grpcServer, srv)
+	vevseapi.RegisterFleetServiceServer(grpcServer, srv)
 
 	go func() { _ = grpcServer.Serve(listener) }() // ends with Stop
 
@@ -103,7 +115,7 @@ func connect(
 		grpcServer.Stop()
 	})
 
-	return vevseapi.NewStationServiceClient(conn), stations, srv
+	return conn, stations, srv
 }
 
 func codeOf(err error) codes.Code {
@@ -380,7 +392,7 @@ func remoteServer(t *testing.T, failure error) *server.Server {
 	t.Helper()
 
 	srv, err := server.New(server.Config{NewStation: func(
-		profile.Profile, carsim.Demand,
+		server.Setup,
 	) (server.Station, error) {
 		return &remote{Station: nil, err: failure}, nil
 	}})

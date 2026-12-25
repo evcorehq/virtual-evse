@@ -1,0 +1,427 @@
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+const (
+	flagCount   = "count"
+	flagAll     = "all"
+	space       = " "
+	flagProfile = "profile"
+	defaultRamp = time.Minute
+	normalSpeed = 1
+	oneSession  = 1
+	noEnd       = 0
+	speedArg    = 0
+	pollEvery   = time.Second
+	stopLimit   = 3 * time.Minute
+)
+
+// planFlags are the flags that describe a fleet.
+type planFlags struct {
+	profile  string
+	count    int32
+	script   string
+	sessions int32
+	ramp     time.Duration
+	speed    int32
+	demand   demandFlags
+}
+
+// who adds the flags that give the identities.
+func (p *planFlags) who(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&p.profile, flagProfile, "",
+		"profile file; its stationId is the start of each identity")
+	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
+	cmd.Flags().Int32Var(&p.count, flagCount, fleet.MaxCount,
+		"number of stations, at most 100")
+}
+
+// all adds every flag.
+func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
+	p.who(cmd)
+	cmd.Flags().StringVar(&p.script, "script", "",
+		"script that each station runs once per session")
+	cmd.Flags().Int32Var(&p.sessions, "sessions", sessions,
+		"sessions per station; 0 goes on until the fleet stops")
+	cmd.Flags().DurationVar(&p.ramp, "ramp", defaultRamp,
+		"time over which the stations start")
+	cmd.Flags().Int32Var(&p.speed, "speed", normalSpeed,
+		"speed of the waits in the script, 1 to 10")
+	p.demand.flags(cmd)
+}
+
+// request reads the files and returns the plan.
+func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
+	req := &vevseapi.StartFleetRequest{
+		Profile: new(vevseapi.Profile), Demand: p.demand.demand(),
+		Count: p.count, Script: "", Sessions: p.sessions,
+		Ramp: durationpb.New(p.ramp), Speed: p.speed,
+	}
+
+	err := readProfile(p.profile, req.GetProfile())
+	if err != nil || p.script == "" {
+		return req, err
+	}
+
+	// The server reads the script again; this names the file in an error.
+	_, err = readScript(p.script)
+	if err != nil {
+		return nil, err
+	}
+
+	text, err := os.ReadFile(p.script)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errUsage, err)
+	}
+
+	req.Script = string(text)
+
+	return req, nil
+}
+
+func newFleetCmd(opts *options) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "fleet",
+		Short: "Run up to 100 stations with the same script",
+		Long: "fleet runs up to 100 stations that share a profile and a " +
+			"script. More than one needs vevse serve --backend docker. " +
+			"The CSMS must know the stations and cards of fleet list.",
+	}
+
+	cmd.AddCommand(newFleetStart(opts), newFleetRun(opts),
+		newFleetStatus(opts), newFleetDo(opts), newFleetSpeed(opts),
+		newFleetStop(opts), newFleetList(opts))
+
+	return cmd
+}
+
+// fleetAction runs one call of the fleet API.
+func fleetAction(
+	opts *options,
+	call func(context.Context, vevseapi.FleetServiceClient, []string) error,
+) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		conn, closeConn, err := opts.connect(cmd.Context())
+		if err != nil {
+			return err
+		}
+		defer closeConn()
+
+		return call(cmd.Context(), vevseapi.NewFleetServiceClient(conn), args)
+	}
+}
+
+// fleetDone reports a successful action on the fleet.
+func (o *options) fleetDone(text string) error {
+	return o.print(text, map[string]string{"result": "ok", "action": text})
+}
+
+func newFleetStart(opts *options) *cobra.Command {
+	var plan planFlags
+
+	cmd := &cobra.Command{
+		Use:   "start",
+		Short: "Start a fleet and return",
+		Args:  cobra.NoArgs,
+	}
+	plan.all(cmd, noEnd)
+	cmd.RunE = fleetAction(opts, func(
+		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
+	) error {
+		req, err := plan.request()
+		if err != nil {
+			return err
+		}
+
+		_, err = client.StartFleet(ctx, req)
+		if err != nil {
+			return err //nolint:wrapcheck // keeps the gRPC status
+		}
+
+		return opts.fleetDone("fleet started")
+	})
+
+	return cmd
+}
+
+func newFleetRun(opts *options) *cobra.Command {
+	var plan planFlags
+
+	cmd := &cobra.Command{
+		Use:   "run",
+		Short: "Run a fleet to its end and print the summary",
+		Long: "run starts a fleet, waits until every station has run its " +
+			"sessions, stops the fleet and prints the summary. It exits " +
+			"with 1 when a session or a station failed.",
+		Args: cobra.NoArgs,
+	}
+	plan.all(cmd, oneSession)
+	_ = cmd.MarkFlagRequired("script") // the flag exists
+	cmd.RunE = fleetAction(opts, func(
+		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
+	) error {
+		if plan.sessions <= noEnd {
+			return fmt.Errorf("%w: --sessions must be above 0", errUsage)
+		}
+
+		req, err := plan.request()
+		if err != nil {
+			return err
+		}
+
+		return runFleet(ctx, opts, client, req)
+	})
+
+	return cmd
+}
+
+// runFleet runs a fleet to its end. It stops the fleet also when the user
+// stops the command.
+func runFleet(
+	ctx context.Context,
+	opts *options,
+	client vevseapi.FleetServiceClient,
+	req *vevseapi.StartFleetRequest,
+) error {
+	_, err := client.StartFleet(ctx, req)
+	if err != nil {
+		return err //nolint:wrapcheck // keeps the gRPC status
+	}
+
+	waitErr := awaitFleet(ctx, client)
+
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx),
+		stopLimit)
+	defer cancel()
+
+	last, err := client.StopFleet(stopCtx, &vevseapi.StopFleetRequest{})
+	if err != nil {
+		return errors.Join(waitErr, err)
+	}
+
+	err = opts.printFleet(last.GetFleet(), summaryText(last.GetFleet()))
+	if err != nil {
+		return err
+	}
+
+	if waitErr != nil {
+		return waitErr
+	}
+
+	total := totalsOf(last.GetFleet())
+	if total.failed > noEnd || total.down > noEnd {
+		return fmt.Errorf("%w: %d sessions and %d stations", errFailed,
+			total.failed, total.down)
+	}
+
+	return nil
+}
+
+// awaitFleet waits until the fleet has finished.
+func awaitFleet(
+	ctx context.Context,
+	client vevseapi.FleetServiceClient,
+) error {
+	ticker := time.NewTicker(pollEvery)
+	defer ticker.Stop()
+
+	for {
+		now, err := client.GetFleet(ctx, &vevseapi.GetFleetRequest{})
+		if err != nil {
+			return err //nolint:wrapcheck // keeps the gRPC status
+		}
+
+		if now.GetFleet().GetFinished() {
+			return nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: stopped before the end", errFailed)
+		case <-ticker.C:
+		}
+	}
+}
+
+func newFleetStatus(opts *options) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "status",
+		Short: "Print the state of every station and the summary",
+		Args:  cobra.NoArgs,
+	}
+	cmd.RunE = fleetAction(opts, func(
+		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
+	) error {
+		now, err := client.GetFleet(ctx, &vevseapi.GetFleetRequest{})
+		if err != nil {
+			return err //nolint:wrapcheck // keeps the gRPC status
+		}
+
+		return opts.printFleet(now.GetFleet(), statusText(now.GetFleet()))
+	})
+
+	return cmd
+}
+
+func newFleetDo(opts *options) *cobra.Command {
+	var (
+		stations []string
+		every    bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "do ACTION",
+		Short: "Do one action by hand, such as unplug or car-fault",
+		Long: "do does one action of a script on some stations or on all. " +
+			"Their scripts go on. A later step that makes no sense, such " +
+			"as unplug without a car, is skipped. A reboot ends the " +
+			"session.",
+		Example: "  vevse fleet do car-fault --station cp001,cp002\n" +
+			"  vevse fleet do token AABBCCDD --all",
+		Args: cobra.MinimumNArgs(oneFile),
+	}
+	cmd.Flags().StringSliceVar(&stations, flagStation, nil,
+		"station identities, separated by commas")
+	cmd.Flags().BoolVar(&every, flagAll, false, "every station that is up")
+	cmd.MarkFlagsMutuallyExclusive(flagStation, flagAll)
+	cmd.MarkFlagsOneRequired(flagStation, flagAll)
+
+	cmd.RunE = fleetAction(opts, func(
+		ctx context.Context, client vevseapi.FleetServiceClient,
+		args []string,
+	) error {
+		if !every && strings.Join(stations, "") == "" {
+			return fmt.Errorf("%w: --station is empty", errUsage)
+		}
+
+		_, err := client.DoAction(ctx, &vevseapi.DoActionRequest{
+			StationIds: stations, Action: strings.Join(args, space),
+		})
+		if err != nil {
+			return err //nolint:wrapcheck // keeps the gRPC status
+		}
+
+		return opts.fleetDone("did " + strings.Join(args, space))
+	})
+
+	return cmd
+}
+
+func newFleetSpeed(opts *options) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "speed N",
+		Short: "Change the speed of the scripts, 1 to 10",
+		Args:  cobra.ExactArgs(oneFile),
+	}
+	cmd.RunE = fleetAction(opts, func(
+		ctx context.Context, client vevseapi.FleetServiceClient,
+		args []string,
+	) error {
+		var speed int32
+
+		_, err := fmt.Sscanf(args[speedArg]+"\n", "%d\n", &speed)
+		if err != nil {
+			return fmt.Errorf("%w: speed %q is not a number", errUsage,
+				args[speedArg])
+		}
+
+		_, err = client.SetFleetSpeed(ctx,
+			&vevseapi.SetFleetSpeedRequest{Speed: speed})
+		if err != nil {
+			return err //nolint:wrapcheck // keeps the gRPC status
+		}
+
+		return opts.fleetDone("speed " + args[speedArg])
+	})
+
+	return cmd
+}
+
+func newFleetStop(opts *options) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "stop",
+		Short: "Stop the fleet and print the summary",
+		Args:  cobra.NoArgs,
+	}
+	cmd.RunE = fleetAction(opts, func(
+		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
+	) error {
+		last, err := client.StopFleet(ctx, &vevseapi.StopFleetRequest{})
+		if err != nil {
+			return err //nolint:wrapcheck // keeps the gRPC status
+		}
+
+		return opts.printFleet(last.GetFleet(), summaryText(last.GetFleet()))
+	})
+
+	return cmd
+}
+
+// identityJSON is what the CSMS must know of one station.
+//
+//nolint:tagliatelle // the names of the .proto file
+type identityJSON struct {
+	StationID string `json:"station_id"`
+	Card      string `json:"card"`
+	Password  string `json:"basic_auth_password,omitempty"`
+}
+
+func newFleetList(opts *options) *cobra.Command {
+	var plan planFlags
+
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "Print the stations and cards that the CSMS must know",
+		Long: "list prints the identity, the card and the HTTP Basic " +
+			"password of each station of a fleet, before it starts. It " +
+			"needs no server.",
+		Args: cobra.NoArgs,
+	}
+	plan.who(cmd)
+	cmd.RunE = func(*cobra.Command, []string) error {
+		if plan.count <= noEnd || plan.count > fleet.MaxCount {
+			return fmt.Errorf("%w: --count %d is not 1 to %d", errUsage,
+				plan.count, fleet.MaxCount)
+		}
+
+		var prof vevseapi.Profile
+
+		err := readProfile(plan.profile, &prof)
+		if err != nil {
+			return err
+		}
+
+		var (
+			list []identityJSON
+			text []string
+		)
+
+		for _, one := range fleet.Identities(prof.GetStationId(),
+			int(plan.count)) {
+			list = append(list, identityJSON{
+				StationID: one.StationID, Card: one.Card,
+				Password: prof.GetBasicAuthPassword(),
+			})
+			text = append(text, strings.TrimSpace(one.StationID+space+
+				one.Card+space+prof.GetBasicAuthPassword()))
+		}
+
+		return opts.print(strings.Join(text, "\n"), list)
+	}
+
+	return cmd
+}

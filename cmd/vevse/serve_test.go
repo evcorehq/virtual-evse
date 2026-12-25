@@ -11,6 +11,7 @@ import (
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/container"
 	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
 )
 
@@ -63,6 +64,7 @@ func newWithLocalCSMS(t *testing.T, backendName string) error {
 		oneEVSE = 1
 		maxA    = 32
 		carA    = 16
+		none    = 0
 	)
 
 	newStation, err := testFlags(backendName).newStation()
@@ -70,19 +72,23 @@ func newWithLocalCSMS(t *testing.T, backendName string) error {
 		t.Fatal(err)
 	}
 
-	_, err = newStation(profile.Profile{
-		OCPPVersion:       profile.OCPP16,
-		StationID:         "cp001",
-		CSMSURL:           "ws://localhost:9000/",
-		SecurityProfile:   profile.SecurityProfileNone,
-		BasicAuthPassword: "",
-		EVSEs:             oneEVSE,
-		ConnectorType:     "cType2",
-		MaxCurrentA:       maxA,
-		Vendor:            "evcore",
-		Model:             "virtual-evse",
-		FirmwareVersion:   "0.1",
-	}, carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases})
+	_, err = newStation(server.Setup{
+		Profile: profile.Profile{
+			OCPPVersion:       profile.OCPP16,
+			StationID:         "cp001",
+			CSMSURL:           "ws://localhost:9000/",
+			SecurityProfile:   profile.SecurityProfileNone,
+			BasicAuthPassword: "",
+			EVSEs:             oneEVSE,
+			ConnectorType:     "cType2",
+			MaxCurrentA:       maxA,
+			Vendor:            "evcore",
+			Model:             "virtual-evse",
+			FirmwareVersion:   "0.1",
+			MeterInterval:     none,
+		}, Demand: carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases},
+		Folder: "",
+	})
 
 	return err
 }

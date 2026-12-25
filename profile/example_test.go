@@ -13,6 +13,8 @@ import (
 // A station with one AC EVSE that speaks OCPP 2.0.1 with Basic
 // authentication over plain WebSocket (security profile 1).
 func ExampleProfile_Validate() {
+	const noMeterValues = 0
+
 	const (
 		maxCurrentA = 32
 		oneEVSE     = 1
@@ -30,6 +32,7 @@ func ExampleProfile_Validate() {
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
+		MeterInterval:     noMeterValues,
 	}
 
 	fmt.Println(station.Validate())

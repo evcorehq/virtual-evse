@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/profile"
 )
@@ -38,6 +39,7 @@ func valid() profile.Profile {
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
+		MeterInterval:     zero,
 	}
 }
 
@@ -93,6 +95,10 @@ func TestValidate_limits(t *testing.T) {
 		"longest password": func(p *profile.Profile) {
 			p.BasicAuthPassword = strings.Repeat(letter, longestPassword)
 		},
+		"meter values": func(p *profile.Profile) {
+			p.OCPPVersion = profile.OCPP16
+			p.MeterInterval = time.Minute
+		},
 		"no password without basic auth": func(p *profile.Profile) {
 			p.SecurityProfile = profile.SecurityProfileNone
 			p.BasicAuthPassword = ""
@@ -119,11 +125,22 @@ func invalidCases() []invalidCase {
 		stationID     = "StationID"
 		csmsURL       = "CSMSURL"
 		password      = "BasicAuthPassword"
+		meterInterval = "MeterInterval"
 		shortPassword = 15
 		longPassword  = 41
 	)
 
 	return []invalidCase{
+		{meterInterval, func(p *profile.Profile) {
+			p.MeterInterval = negative * time.Minute
+		}},
+		{meterInterval, func(p *profile.Profile) {
+			p.MeterInterval = time.Millisecond
+		}},
+		{meterInterval, func(p *profile.Profile) {
+			p.OCPPVersion = profile.OCPP201
+			p.MeterInterval = time.Minute
+		}},
 		{"OCPPVersion", func(p *profile.Profile) { p.OCPPVersion = "2.0" }},
 		{stationID, func(p *profile.Profile) { p.StationID = "" }},
 		{stationID, func(p *profile.Profile) {

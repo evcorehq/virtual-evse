@@ -4,6 +4,7 @@ syntax = "proto3";
 
 package vevse.v1;
 
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/evcorehq/virtual-evse/vevseapi;vevseapi";
@@ -119,6 +120,9 @@ message Profile {
   string vendor = 9;
   string model = 10;
   string firmware_version = 11;
+  // The time between two meter values during a transaction, in whole
+  // seconds. Unset or zero sends none. OCPP 1.6 only.
+  google.protobuf.Duration meter_interval = 12;
 }
 
 // Demand is the power a car draws.
