@@ -30,6 +30,8 @@ const one = 1
 
 // Station is what a script drives. [station.Station] and
 // container.Station implement it.
+//
+//nolint:interfacebloat // one method per action
 type Station interface {
 	PlugIn(evse int) error
 	Unplug(evse int) error
@@ -37,6 +39,8 @@ type Station interface {
 	Pause(evse int) error
 	Resume(evse int) error
 	CarFault(evse int) error
+	NetworkDown() error
+	NetworkUp() error
 	PresentToken(evse int, token station.Token) error
 	Reboot(ctx context.Context) error
 	Events(ctx context.Context) (<-chan station.Event, error)
@@ -148,7 +152,21 @@ func (r *runner) act(step Step) error {
 	case Token:
 		return r.present(step.Token)
 	default:
-		return fmt.Errorf("%w: unknown action %q", ErrInvalid, step.Action)
+		return r.connect(step.Action)
+	}
+}
+
+// connect cuts the network of the station, or brings it back.
+//
+//nolint:exhaustive,wrapcheck // act does the other actions, Run wraps
+func (r *runner) connect(action Action) error {
+	switch action {
+	case NetworkDown:
+		return r.Station.NetworkDown()
+	case NetworkUp:
+		return r.Station.NetworkUp()
+	default:
+		return fmt.Errorf("%w: unknown action %q", ErrInvalid, action)
 	}
 }
 

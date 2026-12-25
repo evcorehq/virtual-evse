@@ -116,6 +116,23 @@ func actions(vevse *remote.Station) map[string]func(evse int) error {
 	}
 }
 
+// TestNetwork checks that the error of the server arrives: the station has
+// no relay.
+func TestNetwork(t *testing.T) {
+	t.Parallel()
+
+	vevse, _ := startRemote(t)
+
+	for name, call := range map[string]func() error{
+		"down": vevse.NetworkDown, "up": vevse.NetworkUp,
+	} {
+		err := call()
+		if status.Code(err) != codes.FailedPrecondition {
+			t.Errorf("%s: got %v, want FailedPrecondition", name, err)
+		}
+	}
+}
+
 func TestActions(t *testing.T) {
 	t.Parallel()
 

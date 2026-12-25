@@ -30,6 +30,7 @@ func noRunner(context.Context, string, ...string) (string, error) {
 
 func validConfig() Config {
 	return Config{
+		Relay: false,
 		Profile: profile.Profile{
 			OCPPVersion:       profile.OCPP16,
 			StationID:         "cp001",

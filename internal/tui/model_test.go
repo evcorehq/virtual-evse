@@ -284,6 +284,7 @@ func TestActions(t *testing.T) {
 	}{
 		{"cursor", []string{down, "p"}, "plug-in on cp002…"},
 		{"marked", []string{keySpace, keySpace, "u"}, "unplug on 2 stations…"},
+		{"network", []string{"n"}, "network-down on cp001…"},
 		{"one marked", []string{keySpace, "t"}, "token on 1 station…"},
 		{"all asks", []string{"a", "f"}, "car-fault on all stations?"},
 		{"all, yes", []string{"a", "f", "y"}, "car-fault on all stations…"},

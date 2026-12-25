@@ -32,6 +32,8 @@ const (
 	StationService_PresentToken_FullMethodName  = "/vevse.v1.StationService/PresentToken"
 	StationService_CarFault_FullMethodName      = "/vevse.v1.StationService/CarFault"
 	StationService_RebootStation_FullMethodName = "/vevse.v1.StationService/RebootStation"
+	StationService_NetworkDown_FullMethodName   = "/vevse.v1.StationService/NetworkDown"
+	StationService_NetworkUp_FullMethodName     = "/vevse.v1.StationService/NetworkUp"
 	StationService_WatchEvents_FullMethodName   = "/vevse.v1.StationService/WatchEvents"
 	StationService_WatchMessages_FullMethodName = "/vevse.v1.StationService/WatchMessages"
 )
@@ -74,6 +76,13 @@ type StationServiceClient interface {
 	// WatchEvents streams of the station end, and the WatchMessages streams
 	// go on. A station that does not come back is stopped and forgotten.
 	RebootStation(ctx context.Context, in *RebootStationRequest, opts ...grpc.CallOption) (*RebootStationResponse, error)
+	// NetworkDown cuts the connection of a station to its CSMS and refuses
+	// new ones until NetworkUp. The station goes on, also through a reboot. It
+	// needs StartStationRequest.relay.
+	NetworkDown(ctx context.Context, in *NetworkDownRequest, opts ...grpc.CallOption) (*NetworkDownResponse, error)
+	// NetworkUp brings the connection back. The station connects again at its
+	// next try.
+	NetworkUp(ctx context.Context, in *NetworkUpRequest, opts ...grpc.CallOption) (*NetworkUpResponse, error)
 	// WatchEvents streams the session events of every EVSE of a station
 	// from the moment of the call, until the client cancels or the station
 	// stops.
@@ -201,6 +210,26 @@ func (c *stationServiceClient) RebootStation(ctx context.Context, in *RebootStat
 	return out, nil
 }
 
+func (c *stationServiceClient) NetworkDown(ctx context.Context, in *NetworkDownRequest, opts ...grpc.CallOption) (*NetworkDownResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NetworkDownResponse)
+	err := c.cc.Invoke(ctx, StationService_NetworkDown_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *stationServiceClient) NetworkUp(ctx context.Context, in *NetworkUpRequest, opts ...grpc.CallOption) (*NetworkUpResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NetworkUpResponse)
+	err := c.cc.Invoke(ctx, StationService_NetworkUp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *stationServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &StationService_ServiceDesc.Streams[0], StationService_WatchEvents_FullMethodName, cOpts...)
@@ -277,6 +306,13 @@ type StationServiceServer interface {
 	// WatchEvents streams of the station end, and the WatchMessages streams
 	// go on. A station that does not come back is stopped and forgotten.
 	RebootStation(context.Context, *RebootStationRequest) (*RebootStationResponse, error)
+	// NetworkDown cuts the connection of a station to its CSMS and refuses
+	// new ones until NetworkUp. The station goes on, also through a reboot. It
+	// needs StartStationRequest.relay.
+	NetworkDown(context.Context, *NetworkDownRequest) (*NetworkDownResponse, error)
+	// NetworkUp brings the connection back. The station connects again at its
+	// next try.
+	NetworkUp(context.Context, *NetworkUpRequest) (*NetworkUpResponse, error)
 	// WatchEvents streams the session events of every EVSE of a station
 	// from the moment of the call, until the client cancels or the station
 	// stops.
@@ -326,6 +362,12 @@ func (UnimplementedStationServiceServer) CarFault(context.Context, *CarFaultRequ
 }
 func (UnimplementedStationServiceServer) RebootStation(context.Context, *RebootStationRequest) (*RebootStationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RebootStation not implemented")
+}
+func (UnimplementedStationServiceServer) NetworkDown(context.Context, *NetworkDownRequest) (*NetworkDownResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method NetworkDown not implemented")
+}
+func (UnimplementedStationServiceServer) NetworkUp(context.Context, *NetworkUpRequest) (*NetworkUpResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method NetworkUp not implemented")
 }
 func (UnimplementedStationServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[WatchEventsResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
@@ -552,6 +594,42 @@ func _StationService_RebootStation_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StationService_NetworkDown_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NetworkDownRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).NetworkDown(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_NetworkDown_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).NetworkDown(ctx, req.(*NetworkDownRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StationService_NetworkUp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NetworkUpRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).NetworkUp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_NetworkUp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).NetworkUp(ctx, req.(*NetworkUpRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _StationService_WatchEvents_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(WatchEventsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -624,6 +702,14 @@ var StationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RebootStation",
 			Handler:    _StationService_RebootStation_Handler,
+		},
+		{
+			MethodName: "NetworkDown",
+			Handler:    _StationService_NetworkDown_Handler,
+		},
+		{
+			MethodName: "NetworkUp",
+			Handler:    _StationService_NetworkUp_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

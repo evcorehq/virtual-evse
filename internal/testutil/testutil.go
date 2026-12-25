@@ -246,6 +246,7 @@ func (f *Stations) New(setup server.Setup) (server.Station, error) {
 			return bus, nil
 		},
 		Demand: setup.Demand,
+		Relay:  setup.Relay,
 	})
 	if err != nil {
 		return nil, fmt.Errorf(wrapTestutil, err)

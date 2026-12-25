@@ -124,7 +124,9 @@ func TestSession(t *testing.T) {
 
 	addr := serveFake(t)
 	steps := [][]string{
-		{cmdStation, cmdStart, argProfile, profileFile(t)},
+		{cmdStation, cmdStart, argProfile, profileFile(t), "--relay"},
+		{"network", "down", argStation, stationID},
+		{"network", "up", argStation, stationID},
 		{cmdEVSE, cmdPlugIn, argStation, stationID, "--evse", "1"},
 		{"token", "present", argStation, stationID, "--id", "AABBCCDD"},
 		{

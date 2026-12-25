@@ -25,6 +25,8 @@ const (
 	UnplugEarly Kind = "unplug-early"
 	// CarPause stops the charge for a while.
 	CarPause Kind = "car-pause"
+	// NetworkLoss cuts the connection to the CSMS for a while.
+	NetworkLoss Kind = "network-loss"
 	// CarFault makes the car leak current to earth, and leave.
 	CarFault Kind = "car-fault"
 	// Reboot cuts the power of the station.
@@ -57,7 +59,9 @@ const (
 
 // Kinds returns every event, in the order of the draws.
 func Kinds() []Kind {
-	return []Kind{WrongCard, UnplugEarly, CarPause, CarFault, Reboot}
+	return []Kind{
+		WrongCard, UnplugEarly, CarPause, CarFault, Reboot, NetworkLoss,
+	}
 }
 
 // Ends reports whether the event ends the charging session.

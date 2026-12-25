@@ -108,6 +108,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The network of a station can be cut: `vevse network down` and `up`, the
+  actions `network-down` and `network-up` of a script, and the random event
+  `network-loss`, which lasts 30 s. The stations of a fleet can do it always,
+  and a single one after `vevse station start --relay`
+  ([ADR 0007](docs/adr/0007-ocpp-recorder.md)).
 - `vevse tui` shows a fleet in the terminal, starts and stops it, changes
   its speed, does actions by hand on one, some or all stations, and follows
   the OCPP messages of a station

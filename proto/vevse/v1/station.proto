@@ -77,6 +77,15 @@ service StationService {
   // go on. A station that does not come back is stopped and forgotten.
   rpc RebootStation(RebootStationRequest) returns (RebootStationResponse);
 
+  // NetworkDown cuts the connection of a station to its CSMS and refuses
+  // new ones until NetworkUp. The station goes on, also through a reboot. It
+  // needs StartStationRequest.relay.
+  rpc NetworkDown(NetworkDownRequest) returns (NetworkDownResponse);
+
+  // NetworkUp brings the connection back. The station connects again at its
+  // next try.
+  rpc NetworkUp(NetworkUpRequest) returns (NetworkUpResponse);
+
   // WatchEvents streams the session events of every EVSE of a station
   // from the moment of the call, until the client cancels or the station
   // stops.
@@ -140,6 +149,10 @@ message StartStationRequest {
   Profile profile = 1;
   // The power a newly plugged-in car draws.
   Demand demand = 2;
+  // Puts a relay between the station and its CSMS, so that NetworkDown can
+  // cut the connection. The OCPP settings of the station then show the
+  // address of the relay. It needs security profile 0 or 1.
+  bool relay = 3;
 }
 
 // StartStationResponse has no fields.
@@ -217,6 +230,22 @@ message PresentTokenRequest {
 
 // PresentTokenResponse has no fields.
 message PresentTokenResponse {}
+
+// NetworkDownRequest names the station.
+message NetworkDownRequest {
+  string station_id = 1;
+}
+
+// NetworkDownResponse has no fields.
+message NetworkDownResponse {}
+
+// NetworkUpRequest names the station.
+message NetworkUpRequest {
+  string station_id = 1;
+}
+
+// NetworkUpResponse has no fields.
+message NetworkUpResponse {}
 
 // WatchEventsRequest names the station.
 message WatchEventsRequest {

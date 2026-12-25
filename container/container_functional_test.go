@@ -149,6 +149,7 @@ func config(t *testing.T, docker *fakeDocker) container.Config {
 	t.Helper()
 
 	return container.Config{
+		Relay: true,
 		Profile: profile.Profile{
 			OCPPVersion:       profile.OCPP16,
 			StationID:         stationID,
@@ -271,6 +272,18 @@ func TestStation_actions(t *testing.T) {
 		if status.Code(err) != codes.InvalidArgument {
 			t.Errorf("%s at EVSE 7: got %v, want InvalidArgument", name, err)
 		}
+	}
+}
+
+func TestStation_network(t *testing.T) {
+	t.Parallel()
+
+	docker, _ := inside(t)
+	vevse, _ := started(t, docker)
+
+	err := errors.Join(vevse.NetworkDown(), vevse.NetworkUp())
+	if err != nil {
+		t.Error(err)
 	}
 }
 

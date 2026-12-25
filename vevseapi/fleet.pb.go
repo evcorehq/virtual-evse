@@ -47,7 +47,8 @@ type StartFleetRequest struct {
 	Speed int32 `protobuf:"varint,7,opt,name=speed,proto3" json:"speed,omitempty"`
 	// The random events, one per line with its chance per charging session,
 	// for example "5% unplug-early". Empty means none. The events are
-	// wrong-card, unplug-early, car-pause, car-fault and reboot.
+	// wrong-card, unplug-early, car-pause, network-loss, car-fault and
+	// reboot.
 	Random string `protobuf:"bytes,8,opt,name=random,proto3" json:"random,omitempty"`
 	// The seed of the random events. The same plan with the same seed has the
 	// same events. 0 lets the server choose one, which Fleet shows.

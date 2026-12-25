@@ -51,6 +51,9 @@ func (f *fakeStation) Pause(int) error    { return f.do(doPause) }
 func (f *fakeStation) Resume(int) error   { return f.do(doResume) }
 func (f *fakeStation) CarFault(int) error { return f.do("car-fault") }
 
+func (f *fakeStation) NetworkDown() error { return f.do("network-down") }
+func (f *fakeStation) NetworkUp() error   { return f.do("network-up") }
+
 func (f *fakeStation) SetDemand(int, carsim.Demand) error {
 	return f.do("demand")
 }

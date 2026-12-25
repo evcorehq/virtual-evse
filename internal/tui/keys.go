@@ -70,6 +70,8 @@ func newKeyMap() keyMap {
 			{bind("t", "show the card", "t"), script.Token},
 			{bind("u", "unplug", "u"), script.Unplug},
 			{bind("f", "car fault", "f"), script.CarFault},
+			{bind("n", "network down", "n"), script.NetworkDown},
+			{bind("N", "network up", "N"), script.NetworkUp},
 			{bind("r", "reboot", "r"), script.Reboot},
 		},
 	}
