@@ -99,6 +99,17 @@ func (l *ledger) awaitBoot(ctx context.Context) error {
 	})
 }
 
+// awaitStart waits for the first accepted StartTransaction of the session.
+func (l *ledger) awaitStart(ctx context.Context) error {
+	return l.await(ctx, func() error {
+		if l.started == none {
+			return errNotStarted
+		}
+
+		return nil
+	})
+}
+
 // settle waits until every transaction of the session is stopped, at most
 // limit. least is the number of transactions that the session needs.
 func (l *ledger) settle(

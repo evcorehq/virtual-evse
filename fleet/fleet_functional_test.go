@@ -101,6 +101,13 @@ func (f *fakeStation) CarFault(int) error { return f.act("car-fault", nothing) }
 
 func (f *fakeStation) PresentToken(_ int, token station.Token) error {
 	return f.act("token "+token.Value, func() {
+		if token.Value == "DEADBEEF" {
+			f.call("Authorize", `{"idTag":"DEADBEEF"}`,
+				`{"idTagInfo":{"status":"Invalid"}}`)
+
+			return
+		}
+
 		f.open = f.sent
 		f.call("StartTransaction", fmt.Sprintf(`{"connectorId":1,`+
 			`"idTag":"%s","meterStart":0,"timestamp":`+
@@ -281,7 +288,7 @@ func testPlan(t *testing.T, text string, sessions int) fleet.Plan {
 			BasicAuthPassword: "", MeterInterval: never,
 		},
 		Count: stations, Script: steps, Sessions: sessions,
-		Ramp: time.Minute, Speed: normal,
+		Ramp: time.Minute, Speed: normal, Random: nil, Seed: never,
 	}
 }
 

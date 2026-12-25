@@ -22,6 +22,7 @@ const (
 	first       = 0
 	fast        = 5
 	tooFast     = 11
+	dance       = "dance"
 )
 
 func fleetPlan() *vevseapi.StartFleetRequest {
@@ -32,7 +33,7 @@ func fleetPlan() *vevseapi.StartFleetRequest {
 	return &vevseapi.StartFleetRequest{
 		Profile: prof, Demand: testDemand(), Count: twoStations,
 		Script: fleetScript, Sessions: one, Ramp: durationpb.New(none),
-		Speed: none,
+		Speed: none, Random: "", Seed: none,
 	}
 }
 
@@ -169,7 +170,7 @@ func TestDoAction(t *testing.T) {
 		want    codes.Code
 	}{
 		"action":          {"car-fault", stationID, codes.OK},
-		"unknown action":  {"dance", stationID, codes.InvalidArgument},
+		"unknown action":  {dance, stationID, codes.InvalidArgument},
 		"wait":            {"wait 1s", stationID, codes.InvalidArgument},
 		"unknown station": {"unplug", "cp009", codes.NotFound},
 	} {
@@ -217,6 +218,44 @@ func TestSetFleetSpeed(t *testing.T) {
 	}
 }
 
+func TestStartFleet_choosesASeed(t *testing.T) {
+	t.Parallel()
+
+	const chosen = 7
+
+	if got := seedOf(t, chosen); got != chosen {
+		t.Errorf("seed %d, want the chosen one", got)
+	}
+
+	if got := seedOf(t, none); got == none {
+		t.Error("no seed was chosen")
+	}
+}
+
+// seedOf starts a fleet with random events and returns the seed it has.
+func seedOf(t *testing.T, seed uint64) uint64 {
+	t.Helper()
+
+	conn, _, _ := dial(t)
+	client := vevseapi.NewFleetServiceClient(conn)
+
+	req := fleetPlan()
+	req.Random = "5% reboot"
+	req.Seed = seed
+
+	_, err := client.StartFleet(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now, err := client.GetFleet(t.Context(), &vevseapi.GetFleetRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return now.GetFleet().GetSeed()
+}
+
 func TestStartFleet_invalid(t *testing.T) {
 	t.Parallel()
 
@@ -225,7 +264,8 @@ func TestStartFleet_invalid(t *testing.T) {
 
 	for name, change := range map[string]func(*vevseapi.StartFleetRequest){
 		"count":  func(r *vevseapi.StartFleetRequest) { r.Count = none },
-		"script": func(r *vevseapi.StartFleetRequest) { r.Script = "dance" },
+		"script": func(r *vevseapi.StartFleetRequest) { r.Script = dance },
+		"random": func(r *vevseapi.StartFleetRequest) { r.Random = dance },
 		"demand": func(r *vevseapi.StartFleetRequest) { r.Demand = nil },
 	} {
 		req := fleetPlan()

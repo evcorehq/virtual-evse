@@ -63,6 +63,13 @@ message StartFleetRequest {
   google.protobuf.Duration ramp = 6;
   // The speed of the waits in the script, 1 to 10. 0 means 1.
   int32 speed = 7;
+  // The random events, one per line with its chance per charging session,
+  // for example "5% unplug-early". Empty means none. The events are
+  // wrong-card, unplug-early, car-pause, car-fault and reboot.
+  string random = 8;
+  // The seed of the random events. The same plan with the same seed has the
+  // same events. 0 lets the server choose one, which Fleet shows.
+  uint64 seed = 9;
 }
 
 // StartFleetResponse has no fields.
@@ -121,6 +128,8 @@ message Fleet {
   repeated FleetAnswers answers = 6;
   // The last things that happened, oldest first.
   repeated FleetEntry log = 7;
+  // The seed of the random events, 0 without random events.
+  uint64 seed = 8;
 }
 
 // FleetStation is the state of one station of a fleet.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
@@ -49,6 +50,10 @@ type Plan struct {
 	Ramp time.Duration
 	// Speed is the speed of the waits in the script (see package pace).
 	Speed int
+	// Random holds the random events, nil for none. They need a script.
+	Random chance.Table
+	// Seed fixes the draws of the random events.
+	Seed uint64
 }
 
 // Identity is what a CSMS must know to accept a station.
@@ -81,21 +86,19 @@ func (p Plan) Validate() error {
 		return invalid("%d stations, not 1 to %d", p.Count, MaxCount)
 	}
 
-	if p.Sessions < none || p.Ramp < none {
-		return invalid("the sessions and the ramp cannot be negative")
-	}
-
-	err := p.checkProfile()
-	if err != nil {
-		return err
-	}
-
-	_, err = pace.New(p.Speed)
+	_, err := pace.New(p.Speed)
 	if err != nil {
 		return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
 	}
 
-	return nil
+	switch {
+	case p.Sessions < none, p.Ramp < none:
+		return invalid("the sessions and the ramp cannot be negative")
+	case len(p.Random) > none && len(p.Script) == none:
+		return invalid("random events need a script")
+	default:
+		return p.checkProfile()
+	}
 }
 
 func (p Plan) checkProfile() error {

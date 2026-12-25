@@ -79,6 +79,7 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | [`carsim`](carsim) | The commands of the simulated car: plug in, demand, pause, unplug |
 | [`station`](station) | One station in physical terms: start, plug in, present a token, session events |
 | [`fleet`](fleet) | Runs up to 100 stations with one script, and counts their sessions |
+| [`chance`](chance) | Draws the random events of a fleet from a seed |
 | [`script`](script) | Reads and runs scripts: one action of the driver or the car per line |
 | [`pace`](pace) | A clock for the waits of a script, at 1x to 10x |
 | [`server`](server) | The station API over gRPC, on top of `station` |
@@ -242,6 +243,31 @@ with `fleet start` instead:
   stations saw it.
 - Each fleet has new stations, in `<data-dir>/fleet-<time>`. They send a
   meter value every 60 s, unless the profile has a `meterInterval`.
+
+`--random events.txt` adds random events. Each line gives the chance of one
+event per charging session:
+
+```text
+5%   unplug-early
+2.5% car-fault
+```
+
+| Event | What happens | The session |
+| --- | --- | --- |
+| `wrong-card` | The driver shows the unknown card `DEADBEEF`, and the right one 5 s later | Goes on |
+| `car-pause` | The car stops charging for 1 minute | Goes on |
+| `unplug-early` | The car leaves | Ends |
+| `car-fault` | The car leaks current to earth, and leaves 10 s later | Ends |
+| `reboot` | The station loses power and boots again | Ends |
+
+- Apart from `wrong-card`, an event happens at a random moment of the
+  charge. `--speed` shortens these times too.
+- An event that ends the session is the last one of that session. The
+  session counts as ended by an event, not as failed.
+- `--seed 42` repeats the same events for the same script and events file.
+  Without it, `fleet status` and the summary show the seed that was chosen.
+  The seed fixes the events and their moments. It does not fix the answers
+  of the CSMS.
 
 [AGENTS.md](AGENTS.md) lists the `make` targets.
 

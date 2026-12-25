@@ -5,9 +5,11 @@ package server
 import (
 	"context"
 	"math"
+	"math/rand/v2"
 	"strings"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
@@ -26,6 +28,9 @@ const (
 	// fleet has new stations.
 	folderForm   = "fleet-20060102-150405"
 	unsetSpeed   = 0
+	unsetSeed    = 0
+	firstSeed    = 1
+	seeds        = 1_000_000
 	normalSpeed  = 1
 	firstStation = 0
 )
@@ -263,17 +268,38 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 		Sessions: int(req.GetSessions()),
 		Ramp:     req.GetRamp().AsDuration(),
 		Speed:    speed,
-	}
-
-	if req.GetScript() == "" {
-		return plan, nil
+		Random:   nil,
+		Seed:     unsetSeed,
 	}
 
 	var err error
 
-	plan.Script, err = script.Parse(strings.NewReader(req.GetScript()))
+	if req.GetScript() != "" {
+		plan.Script, err = script.Parse(strings.NewReader(req.GetScript()))
+		if err != nil {
+			return plan, err //nolint:wrapcheck // it names the line
+		}
+	}
+
+	if req.GetRandom() == "" {
+		return plan, nil
+	}
+
+	plan.Seed = seedOf(req)
+	plan.Random, err = chance.Parse(strings.NewReader(req.GetRandom()))
 
 	return plan, err //nolint:wrapcheck // it names the line
+}
+
+// seedOf returns the seed, or a new one when there is none. A new one is
+// short, since a person types it to repeat a run.
+func seedOf(req *vevseapi.StartFleetRequest) uint64 {
+	if req.GetSeed() != unsetSeed {
+		return req.GetSeed()
+	}
+
+	//nolint:gosec // it only has to differ between runs
+	return firstSeed + rand.Uint64N(seeds)
 }
 
 func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
@@ -283,6 +309,7 @@ func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
 		Finished: now.Finished,
 		Speed:    number(now.Speed),
 		Sessions: number(now.Sessions),
+		Seed:     now.Seed,
 		Stations: nil, Answers: nil, Log: nil,
 	}
 
