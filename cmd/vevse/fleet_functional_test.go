@@ -1,0 +1,219 @@
+//go:build !unit && !integration
+
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/internal/testutil"
+)
+
+const (
+	cmdFleet   = "fleet"
+	cmdStatus  = "status"
+	argCount   = "--count"
+	argScript  = "--script"
+	argRamp    = "--ramp"
+	countOne   = "1"
+	cmdDo      = "do"
+	cmdList    = "list"
+	noRamp     = "0s"
+	poll       = 10 * time.Millisecond
+	waitLimit  = 10 * time.Second
+	fleetSteps = "plug-in\ntoken\nunplug"
+)
+
+// fleetProfile writes the profile of a fleet, whose stations are cp001 and
+// so on.
+func fleetProfile(t *testing.T) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "fleet.json")
+
+	err := os.WriteFile(path, []byte(
+		strings.Replace(profileJSON, stationID, "cp", countOneTime)),
+		fileMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return path
+}
+
+const countOneTime = 1
+
+func bootStation(t *testing.T, stations *testutil.Stations) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	err := stations.Boot(ctx, stationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// awaitStatus polls vevse fleet status until its output holds text.
+func awaitStatus(t *testing.T, addr, text string) {
+	t.Helper()
+
+	var got result
+
+	for deadline := time.Now().Add(waitLimit); time.Now().Before(deadline); {
+		got = runCLI(t, argServer, addr, cmdFleet, cmdStatus)
+		if strings.Contains(got.stdout, text) {
+			return
+		}
+
+		time.Sleep(poll)
+	}
+
+	t.Fatalf("no %q in the status: %+v", text, got)
+}
+
+func TestFleetRun(t *testing.T) {
+	t.Parallel()
+
+	addr, stations := serveStations(t)
+	script, prof := scriptFile(t, fleetSteps), fleetProfile(t)
+	done := make(chan result)
+
+	go func() {
+		done <- runCLI(t, argServer, addr, cmdFleet, cmdRun,
+			argProfile, prof, argCount, countOne, argScript, script,
+			argRamp, noRamp)
+	}()
+
+	bootStation(t, stations)
+	awaitStatus(t, addr, "charging")
+
+	err := stations.Transaction(stationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := <-done
+	if got.code != exitOK ||
+		!strings.Contains(got.stdout, "sessions: 1 completed, 0 failed") ||
+		!strings.Contains(got.stdout, "StopTransaction") {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestFleet_byHand(t *testing.T) {
+	t.Parallel()
+
+	addr, stations := serveStations(t)
+
+	fleet := func(args ...string) result {
+		return runCLI(t, append([]string{argServer, addr, cmdFleet},
+			args...)...)
+	}
+
+	got := fleet(cmdStart, argProfile, fleetProfile(t), argCount, countOne,
+		argRamp, noRamp)
+	if got.code != exitOK {
+		t.Fatalf(wrong, got)
+	}
+
+	bootStation(t, stations)
+	awaitStatus(t, addr, "idle")
+
+	for _, args := range [][]string{
+		{cmdDo, cmdPlugIn, "--all"},
+		{cmdDo, "token", "AABBCCDD", argStation, stationID},
+		{"speed", "10"},
+	} {
+		got = fleet(args...)
+		if got.code != exitOK {
+			t.Errorf("%v: %+v", args, got)
+		}
+	}
+
+	got = fleet("stop", argOutput, outputJSON)
+
+	var state struct {
+		Speed    int              `json:"speed"`
+		Stations []map[string]any `json:"stations"`
+	}
+
+	err := json.Unmarshal([]byte(got.stdout), &state)
+	if err != nil {
+		t.Fatalf("%v: %+v", err, got)
+	}
+
+	const fastest = 10
+
+	if state.Speed != fastest || len(state.Stations) != countOneTime {
+		t.Errorf("last state %+v", state)
+	}
+}
+
+func TestFleetList(t *testing.T) {
+	t.Parallel()
+
+	got := runCLI(t, cmdFleet, cmdList, argProfile, fleetProfile(t),
+		argCount, "2")
+	if got.code != exitOK || got.stdout != "cp001 EC000001\ncp002 EC000002\n" {
+		t.Errorf("text: %+v", got)
+	}
+
+	got = runCLI(t, cmdFleet, cmdList, argProfile, fleetProfile(t),
+		argCount, countOne, argOutput, outputJSON)
+
+	const want = `[{"station_id":"cp001","card":"EC000001"}]` + "\n"
+
+	if got.stdout != want {
+		t.Errorf("JSON: %+v", got)
+	}
+}
+
+func TestFleet_exitCodes(t *testing.T) {
+	t.Parallel()
+
+	addr, prof := serveFake(t), fleetProfile(t)
+	script := scriptFile(t, fleetSteps)
+
+	for name, test := range map[string]struct {
+		args []string
+		code int
+	}{
+		"no fleet": {[]string{cmdStatus}, exitRefused},
+		"no station named": {
+			[]string{cmdDo, cmdPlugIn}, exitUsage,
+		},
+		"speed is no number": {[]string{"speed", "x"}, exitUsage},
+		"endless run": {
+			[]string{
+				cmdRun, argProfile, prof, argScript, script, "--sessions", "0",
+			}, exitUsage,
+		},
+		"too many stations": {
+			[]string{cmdList, argProfile, prof, argCount, "101"}, exitUsage,
+		},
+		"script file missing": {
+			[]string{
+				cmdStart, argProfile, prof, argScript, "missing.txt",
+			}, exitUsage,
+		},
+		"too fast": {
+			[]string{cmdStart, argProfile, prof, "--speed", "11"},
+			exitRefused,
+		},
+	} {
+		got := runCLI(t, append([]string{argServer, addr, cmdFleet},
+			test.args...)...)
+		if got.code != test.code {
+			t.Errorf("%s: got %+v, want exit %d", name, got, test.code)
+		}
+	}
+}

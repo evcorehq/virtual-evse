@@ -8,8 +8,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/internal/ocpplog"
+	"github.com/evcorehq/virtual-evse/station"
 )
 
 const (
@@ -138,5 +140,96 @@ func TestResult_String(t *testing.T) {
 	got := result.String()
 	if !strings.Contains(got, "pass") || !strings.HasPrefix(got, "Authorize") {
 		t.Errorf("got %q", got)
+	}
+}
+
+func message(sent bool, seconds int, text string) station.Message {
+	const day, month, year, midnight = 25, 12, 2026, 0
+
+	return station.Message{
+		Time: time.Date(year, month, day, midnight, midnight, seconds,
+			midnight, time.UTC),
+		Sent: sent, Text: text,
+	}
+}
+
+func TestExchanges(t *testing.T) {
+	t.Parallel()
+
+	const (
+		asked, answered = 1, 3
+		transaction     = 7
+		startCall       = `[2,"1","StartTransaction",{"connectorId":1,` +
+			`"idTag":"A","meterStart":0,"timestamp":"2026-12-25T00:00:00Z"}]`
+	)
+
+	for name, test := range map[string]struct {
+		call, answer string
+		passed       bool
+		transaction  int32
+	}{
+		"start": {
+			startCall, `[3,"1",{"idTagInfo":{"status":"Accepted"},` +
+				`"transactionId":7}]`, true, transaction,
+		},
+		"start refused": {
+			startCall, `[3,"1",{"idTagInfo":{"status":"Blocked"},` +
+				`"transactionId":7}]`, false, transaction,
+		},
+		"start with an error": {
+			startCall, `[4,"1","InternalError","",{}]`, false,
+			ocpplog.NoTransaction,
+		},
+		"stop": {
+			`[2,"1","StopTransaction",{"meterStop":1,"timestamp":` +
+				`"2026-12-25T00:00:00Z","transactionId":7}]`,
+			`[3,"1",{}]`, true, transaction,
+		},
+		"heartbeat": {
+			`[2,"1","Heartbeat",{}]`, `[3,"1",{}]`, true,
+			ocpplog.NoTransaction,
+		},
+		"heartbeat with an error": {
+			`[2,"1","Heartbeat",{}]`, `[4,"1","InternalError","",{}]`, false,
+			ocpplog.NoTransaction,
+		},
+	} {
+		pairs := ocpplog.NewExchanges()
+
+		_, complete, err := pairs.Next(message(true, asked, test.call))
+		if complete || err != nil {
+			t.Errorf("%s: a request alone: %t, %v", name, complete, err)
+		}
+
+		got, complete, err := pairs.Next(message(false, answered, test.answer))
+		if !complete || err != nil || got.Passed != test.passed ||
+			got.TransactionID != test.transaction ||
+			got.Took != (answered-asked)*time.Second {
+			t.Errorf("%s: %+v, %t, %v", name, got, complete, err)
+		}
+	}
+}
+
+func TestExchanges_noExchange(t *testing.T) {
+	t.Parallel()
+
+	const now = 1
+
+	pairs := ocpplog.NewExchanges()
+
+	for _, msg := range []station.Message{
+		message(false, now, `[2,"1","Reset",{"type":"Soft"}]`),
+		message(true, now, `[3,"1",{"status":"Accepted"}]`),
+		message(false, now, `[3,"unknown",{}]`),
+	} {
+		_, complete, err := pairs.Next(msg)
+		if complete || err != nil {
+			t.Errorf("%s: %t, %v", msg.Text, complete, err)
+		}
+	}
+
+	_, _, err := pairs.Next(message(true, now, "[]"))
+	if !errors.Is(err, ocpplog.ErrMalformed) {
+		t.Errorf("no OCPP-J message: %v, want ErrMalformed", err)
 	}
 }

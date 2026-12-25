@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MIT
+
+syntax = "proto3";
+
+package vevse.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "vevse/v1/station.proto";
+
+option go_package = "github.com/evcorehq/virtual-evse/vevseapi;vevseapi";
+
+// The fleet API of virtual-evse over gRPC (ADR 0015). A fleet is a group of
+// up to 100 stations that run the same script. A server runs one fleet at a
+// time. The stations of the fleet are normal stations, so the calls of
+// StationService work on them too.
+//
+// Errors use the gRPC status codes:
+//
+//   - INVALID_ARGUMENT: a wrong plan, action or speed.
+//   - NOT_FOUND: no fleet runs, or it has no station with that identity.
+//   - ALREADY_EXISTS: a fleet runs already.
+//   - FAILED_PRECONDITION: a station that the action needs is not up.
+//   - INTERNAL: anything else.
+
+// FleetService runs a fleet of virtual charging stations.
+service FleetService {
+  // StartFleet checks the plan and returns. The stations then start one
+  // after the other.
+  rpc StartFleet(StartFleetRequest) returns (StartFleetResponse);
+
+  // GetFleet returns the state of the fleet.
+  rpc GetFleet(GetFleetRequest) returns (GetFleetResponse);
+
+  // DoAction does one action by hand on some stations of the fleet, or on
+  // all of them. Their scripts go on. A reboot ends the charging session.
+  rpc DoAction(DoActionRequest) returns (DoActionResponse);
+
+  // SetFleetSpeed changes the speed of the scripts from now on.
+  rpc SetFleetSpeed(SetFleetSpeedRequest) returns (SetFleetSpeedResponse);
+
+  // StopFleet stops the scripts and the stations, and returns the last
+  // state of the fleet.
+  rpc StopFleet(StopFleetRequest) returns (StopFleetResponse);
+}
+
+// StartFleetRequest is the plan of a fleet.
+message StartFleetRequest {
+  // The profile that every station shares. Its station_id is the start of
+  // each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
+  // needs OCPP 1.6, one EVSE, and security profile 0 or 1.
+  Profile profile = 1;
+  // The power a newly plugged-in car draws.
+  Demand demand = 2;
+  // The number of stations, 1 to 100.
+  int32 count = 3;
+  // The text of the script that each station runs once per session. Empty
+  // leaves the stations idle.
+  string script = 4;
+  // The number of sessions per station. 0 goes on until StopFleet.
+  int32 sessions = 5;
+  // The time over which the stations start.
+  google.protobuf.Duration ramp = 6;
+  // The speed of the waits in the script, 1 to 10. 0 means 1.
+  int32 speed = 7;
+}
+
+// StartFleetResponse has no fields.
+message StartFleetResponse {}
+
+// GetFleetRequest has no fields.
+message GetFleetRequest {}
+
+// GetFleetResponse holds the state of the fleet.
+message GetFleetResponse {
+  Fleet fleet = 1;
+}
+
+// DoActionRequest names the action and the stations.
+message DoActionRequest {
+  // The stations. Empty means every station of the fleet.
+  repeated string station_ids = 1;
+  // One line of a script, for example "plug-in" or "token AABBCCDD". The
+  // wait actions are not allowed.
+  string action = 2;
+}
+
+// DoActionResponse has no fields.
+message DoActionResponse {}
+
+// SetFleetSpeedRequest holds the new speed.
+message SetFleetSpeedRequest {
+  // 1 to 10.
+  int32 speed = 1;
+}
+
+// SetFleetSpeedResponse has no fields.
+message SetFleetSpeedResponse {}
+
+// StopFleetRequest has no fields.
+message StopFleetRequest {}
+
+// StopFleetResponse holds the last state of the fleet.
+message StopFleetResponse {
+  Fleet fleet = 1;
+}
+
+// Fleet is the state of a fleet.
+message Fleet {
+  // When StartFleet was called.
+  google.protobuf.Timestamp started = 1;
+  // True once every station has run its sessions or failed.
+  bool finished = 2;
+  // The speed of the scripts.
+  int32 speed = 3;
+  // The number of sessions per station, 0 for no end.
+  int32 sessions = 4;
+  // Every station, in order.
+  repeated FleetStation stations = 5;
+  // How the CSMS answered, by OCPP action.
+  repeated FleetAnswers answers = 6;
+  // The last things that happened, oldest first.
+  repeated FleetEntry log = 7;
+}
+
+// FleetStation is the state of one station of a fleet.
+message FleetStation {
+  string station_id = 1;
+  // The card of the station, the token of a "token" action without an ID.
+  string card = 2;
+  // "waiting", "starting", "idle", "charging", "done" or "failed".
+  // "charging" means that a session runs, from the first line of the
+  // script on.
+  string state = 3;
+  // The line of the script that runs.
+  string step = 4;
+  // The number of the current or last session, from 1.
+  int32 session = 5;
+  // Sessions with StartTransaction accepted and StopTransaction answered.
+  int32 completed = 6;
+  // Sessions in which a step failed or one of these messages is missing.
+  int32 failed = 7;
+  // Sessions that an event, such as a reboot, ended early.
+  int32 ended = 8;
+  // Why the station or its last failed session failed.
+  string error = 9;
+}
+
+// FleetAnswers says how the CSMS answered one kind of request.
+message FleetAnswers {
+  // The OCPP action, for example "StartTransaction".
+  string action = 1;
+  // The number of answers.
+  int64 count = 2;
+  // The answers that are an error, are not valid, or refuse the request.
+  int64 refused = 3;
+  // The average and the longest time to an answer, as the station saw it.
+  google.protobuf.Duration average = 4;
+  google.protobuf.Duration longest = 5;
+}
+
+// FleetEntry is one thing that happened in the fleet.
+message FleetEntry {
+  google.protobuf.Timestamp time = 1;
+  string station_id = 2;
+  string text = 3;
+}

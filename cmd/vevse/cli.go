@@ -46,8 +46,9 @@ var errUsage = errors.New("usage")
 // errVersion means the server speaks another API version.
 var errVersion = errors.New("server speaks another API version")
 
-// errFailed means that a script did not run to its end.
-var errFailed = errors.New("script failed")
+// errFailed means that a script did not run to its end, or that a fleet has
+// failed sessions.
+var errFailed = errors.New("failed")
 
 // options are the global flags.
 type options struct {
@@ -118,7 +119,7 @@ func newRoot(opts *options) *cobra.Command {
 
 	root.AddCommand(newServe(), newVersion(opts), newStationCmd(opts),
 		newEVSECmd(opts), newTokenCmd(opts), newEventsCmd(opts),
-		newRun(opts), newMessagesCmd(opts))
+		newRun(opts), newMessagesCmd(opts), newFleetCmd(opts))
 
 	return root
 }
@@ -137,13 +138,26 @@ func (o *options) address() string {
 	return defaultServer
 }
 
-// client connects to the server and checks its API version. The caller
-// calls the returned close function.
+// client returns the station API of the server. The caller calls the
+// returned close function.
 //
 //nolint:ireturn // the generated client is an interface
 func (o *options) client(
 	ctx context.Context,
 ) (vevseapi.StationServiceClient, func(), error) {
+	conn, closeConn, err := o.connect(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return vevseapi.NewStationServiceClient(conn), closeConn, nil
+}
+
+// connect connects to the server and checks its API version. The caller
+// calls the returned close function.
+func (o *options) connect(
+	ctx context.Context,
+) (*grpc.ClientConn, func(), error) {
 	if o.output != outputText && o.output != outputJSON {
 		return nil, nil, fmt.Errorf("%w: --output %q is not text or json",
 			errUsage, o.output)
@@ -156,9 +170,9 @@ func (o *options) client(
 	}
 
 	closeConn := func() { _ = conn.Close() } // nothing to do on failure
-	client := vevseapi.NewStationServiceClient(conn)
 
-	version, err := client.GetVersion(ctx, &vevseapi.GetVersionRequest{})
+	version, err := vevseapi.NewStationServiceClient(conn).GetVersion(ctx,
+		&vevseapi.GetVersionRequest{})
 	if err != nil {
 		closeConn()
 
@@ -172,7 +186,7 @@ func (o *options) client(
 			version.GetApiVersion(), server.APIVersion)
 	}
 
-	return client, closeConn, nil
+	return conn, closeConn, nil
 }
 
 // print writes a result: text as is, or a JSON object.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -57,12 +58,16 @@ const minEVSEs = 1
 // noCurrent is zero ampere.
 const noCurrent = 0.0
 
+// noInterval sends no periodic meter values.
+const noInterval = 0
+
 // Field names and reasons in validation errors.
 const (
-	fieldStationID = "StationID"
-	fieldCSMSURL   = "CSMSURL"
-	fieldPassword  = "BasicAuthPassword"
-	reasonEmpty    = "empty"
+	fieldStationID     = "StationID"
+	fieldCSMSURL       = "CSMSURL"
+	fieldPassword      = "BasicAuthPassword"
+	fieldMeterInterval = "MeterInterval"
+	reasonEmpty        = "empty"
 )
 
 // ErrInvalidProfile is the error every validation failure wraps.
@@ -96,6 +101,10 @@ type Profile struct {
 	Vendor          string
 	Model           string
 	FirmwareVersion string
+	// MeterInterval is the time between two meter values during a
+	// transaction, in whole seconds: MeterValueSampleInterval (OCPP 1.6
+	// section 9.1.19). Zero sends none. Only OCPP 1.6 has it for now.
+	MeterInterval time.Duration
 }
 
 // Validate checks the profile. It returns an error that wraps
@@ -109,6 +118,7 @@ func (p Profile) Validate() error {
 		p.checkPassword,
 		p.checkEVSEs,
 		p.checkBootFields,
+		p.checkMeterInterval,
 	}
 
 	for _, check := range checks {
@@ -221,6 +231,22 @@ func (p Profile) checkBootFields() error {
 		return invalid("Vendor", reasonEmpty)
 	case p.Model == "":
 		return invalid("Model", reasonEmpty)
+	default:
+		return nil
+	}
+}
+
+func (p Profile) checkMeterInterval() error {
+	switch {
+	case p.MeterInterval == noInterval:
+		return nil
+	case p.MeterInterval < noInterval ||
+		p.MeterInterval%time.Second != noInterval:
+		return invalid(fieldMeterInterval, "%s is not in whole seconds",
+			p.MeterInterval)
+	case p.OCPPVersion != OCPP16:
+		return invalid(fieldMeterInterval, "only OCPP 1.6 has it, not %s",
+			p.OCPPVersion)
 	default:
 		return nil
 	}

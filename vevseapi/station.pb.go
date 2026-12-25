@@ -11,6 +11,7 @@ package vevseapi
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -131,8 +132,11 @@ type Profile struct {
 	Vendor          string `protobuf:"bytes,9,opt,name=vendor,proto3" json:"vendor,omitempty"`
 	Model           string `protobuf:"bytes,10,opt,name=model,proto3" json:"model,omitempty"`
 	FirmwareVersion string `protobuf:"bytes,11,opt,name=firmware_version,json=firmwareVersion,proto3" json:"firmware_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The time between two meter values during a transaction, in whole
+	// seconds. Unset or zero sends none. OCPP 1.6 only.
+	MeterInterval *durationpb.Duration `protobuf:"bytes,12,opt,name=meter_interval,json=meterInterval,proto3" json:"meter_interval,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Profile) Reset() {
@@ -240,6 +244,13 @@ func (x *Profile) GetFirmwareVersion() string {
 		return x.FirmwareVersion
 	}
 	return ""
+}
+
+func (x *Profile) GetMeterInterval() *durationpb.Duration {
+	if x != nil {
+		return x.MeterInterval
+	}
+	return nil
 }
 
 // Demand is the power a car draws.
@@ -1487,11 +1498,11 @@ var File_vevse_v1_station_proto protoreflect.FileDescriptor
 
 const file_vevse_v1_station_proto_rawDesc = "" +
 	"\n" +
-	"\x16vevse/v1/station.proto\x12\bvevse.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x13\n" +
+	"\x16vevse/v1/station.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x13\n" +
 	"\x11GetVersionRequest\"5\n" +
 	"\x12GetVersionResponse\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
-	"apiVersion\"\xfb\x02\n" +
+	"apiVersion\"\xbd\x03\n" +
 	"\aProfile\x12!\n" +
 	"\focpp_version\x18\x01 \x01(\tR\vocppVersion\x12\x1d\n" +
 	"\n" +
@@ -1505,7 +1516,8 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\x06vendor\x18\t \x01(\tR\x06vendor\x12\x14\n" +
 	"\x05model\x18\n" +
 	" \x01(\tR\x05model\x12)\n" +
-	"\x10firmware_version\x18\v \x01(\tR\x0ffirmwareVersion\"=\n" +
+	"\x10firmware_version\x18\v \x01(\tR\x0ffirmwareVersion\x12@\n" +
+	"\x0emeter_interval\x18\f \x01(\v2\x19.google.protobuf.DurationR\rmeterInterval\"=\n" +
 	"\x06Demand\x12\x1b\n" +
 	"\tcurrent_a\x18\x01 \x01(\x01R\bcurrentA\x12\x16\n" +
 	"\x06phases\x18\x02 \x01(\x05R\x06phases\"l\n" +
@@ -1636,46 +1648,48 @@ var file_vevse_v1_station_proto_goTypes = []any{
 	(*RebootStationResponse)(nil), // 26: vevse.v1.RebootStationResponse
 	(*WatchMessagesRequest)(nil),  // 27: vevse.v1.WatchMessagesRequest
 	(*WatchMessagesResponse)(nil), // 28: vevse.v1.WatchMessagesResponse
-	(*timestamppb.Timestamp)(nil), // 29: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 29: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 30: google.protobuf.Timestamp
 }
 var file_vevse_v1_station_proto_depIdxs = []int32{
-	2,  // 0: vevse.v1.StartStationRequest.profile:type_name -> vevse.v1.Profile
-	3,  // 1: vevse.v1.StartStationRequest.demand:type_name -> vevse.v1.Demand
-	3,  // 2: vevse.v1.SetDemandRequest.demand:type_name -> vevse.v1.Demand
-	18, // 3: vevse.v1.PresentTokenRequest.token:type_name -> vevse.v1.Token
-	29, // 4: vevse.v1.WatchEventsResponse.time:type_name -> google.protobuf.Timestamp
-	29, // 5: vevse.v1.WatchMessagesResponse.time:type_name -> google.protobuf.Timestamp
-	0,  // 6: vevse.v1.StationService.GetVersion:input_type -> vevse.v1.GetVersionRequest
-	4,  // 7: vevse.v1.StationService.StartStation:input_type -> vevse.v1.StartStationRequest
-	6,  // 8: vevse.v1.StationService.StopStation:input_type -> vevse.v1.StopStationRequest
-	8,  // 9: vevse.v1.StationService.PlugIn:input_type -> vevse.v1.PlugInRequest
-	10, // 10: vevse.v1.StationService.Unplug:input_type -> vevse.v1.UnplugRequest
-	12, // 11: vevse.v1.StationService.SetDemand:input_type -> vevse.v1.SetDemandRequest
-	14, // 12: vevse.v1.StationService.Pause:input_type -> vevse.v1.PauseRequest
-	16, // 13: vevse.v1.StationService.Resume:input_type -> vevse.v1.ResumeRequest
-	19, // 14: vevse.v1.StationService.PresentToken:input_type -> vevse.v1.PresentTokenRequest
-	23, // 15: vevse.v1.StationService.CarFault:input_type -> vevse.v1.CarFaultRequest
-	25, // 16: vevse.v1.StationService.RebootStation:input_type -> vevse.v1.RebootStationRequest
-	21, // 17: vevse.v1.StationService.WatchEvents:input_type -> vevse.v1.WatchEventsRequest
-	27, // 18: vevse.v1.StationService.WatchMessages:input_type -> vevse.v1.WatchMessagesRequest
-	1,  // 19: vevse.v1.StationService.GetVersion:output_type -> vevse.v1.GetVersionResponse
-	5,  // 20: vevse.v1.StationService.StartStation:output_type -> vevse.v1.StartStationResponse
-	7,  // 21: vevse.v1.StationService.StopStation:output_type -> vevse.v1.StopStationResponse
-	9,  // 22: vevse.v1.StationService.PlugIn:output_type -> vevse.v1.PlugInResponse
-	11, // 23: vevse.v1.StationService.Unplug:output_type -> vevse.v1.UnplugResponse
-	13, // 24: vevse.v1.StationService.SetDemand:output_type -> vevse.v1.SetDemandResponse
-	15, // 25: vevse.v1.StationService.Pause:output_type -> vevse.v1.PauseResponse
-	17, // 26: vevse.v1.StationService.Resume:output_type -> vevse.v1.ResumeResponse
-	20, // 27: vevse.v1.StationService.PresentToken:output_type -> vevse.v1.PresentTokenResponse
-	24, // 28: vevse.v1.StationService.CarFault:output_type -> vevse.v1.CarFaultResponse
-	26, // 29: vevse.v1.StationService.RebootStation:output_type -> vevse.v1.RebootStationResponse
-	22, // 30: vevse.v1.StationService.WatchEvents:output_type -> vevse.v1.WatchEventsResponse
-	28, // 31: vevse.v1.StationService.WatchMessages:output_type -> vevse.v1.WatchMessagesResponse
-	19, // [19:32] is the sub-list for method output_type
-	6,  // [6:19] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	29, // 0: vevse.v1.Profile.meter_interval:type_name -> google.protobuf.Duration
+	2,  // 1: vevse.v1.StartStationRequest.profile:type_name -> vevse.v1.Profile
+	3,  // 2: vevse.v1.StartStationRequest.demand:type_name -> vevse.v1.Demand
+	3,  // 3: vevse.v1.SetDemandRequest.demand:type_name -> vevse.v1.Demand
+	18, // 4: vevse.v1.PresentTokenRequest.token:type_name -> vevse.v1.Token
+	30, // 5: vevse.v1.WatchEventsResponse.time:type_name -> google.protobuf.Timestamp
+	30, // 6: vevse.v1.WatchMessagesResponse.time:type_name -> google.protobuf.Timestamp
+	0,  // 7: vevse.v1.StationService.GetVersion:input_type -> vevse.v1.GetVersionRequest
+	4,  // 8: vevse.v1.StationService.StartStation:input_type -> vevse.v1.StartStationRequest
+	6,  // 9: vevse.v1.StationService.StopStation:input_type -> vevse.v1.StopStationRequest
+	8,  // 10: vevse.v1.StationService.PlugIn:input_type -> vevse.v1.PlugInRequest
+	10, // 11: vevse.v1.StationService.Unplug:input_type -> vevse.v1.UnplugRequest
+	12, // 12: vevse.v1.StationService.SetDemand:input_type -> vevse.v1.SetDemandRequest
+	14, // 13: vevse.v1.StationService.Pause:input_type -> vevse.v1.PauseRequest
+	16, // 14: vevse.v1.StationService.Resume:input_type -> vevse.v1.ResumeRequest
+	19, // 15: vevse.v1.StationService.PresentToken:input_type -> vevse.v1.PresentTokenRequest
+	23, // 16: vevse.v1.StationService.CarFault:input_type -> vevse.v1.CarFaultRequest
+	25, // 17: vevse.v1.StationService.RebootStation:input_type -> vevse.v1.RebootStationRequest
+	21, // 18: vevse.v1.StationService.WatchEvents:input_type -> vevse.v1.WatchEventsRequest
+	27, // 19: vevse.v1.StationService.WatchMessages:input_type -> vevse.v1.WatchMessagesRequest
+	1,  // 20: vevse.v1.StationService.GetVersion:output_type -> vevse.v1.GetVersionResponse
+	5,  // 21: vevse.v1.StationService.StartStation:output_type -> vevse.v1.StartStationResponse
+	7,  // 22: vevse.v1.StationService.StopStation:output_type -> vevse.v1.StopStationResponse
+	9,  // 23: vevse.v1.StationService.PlugIn:output_type -> vevse.v1.PlugInResponse
+	11, // 24: vevse.v1.StationService.Unplug:output_type -> vevse.v1.UnplugResponse
+	13, // 25: vevse.v1.StationService.SetDemand:output_type -> vevse.v1.SetDemandResponse
+	15, // 26: vevse.v1.StationService.Pause:output_type -> vevse.v1.PauseResponse
+	17, // 27: vevse.v1.StationService.Resume:output_type -> vevse.v1.ResumeResponse
+	20, // 28: vevse.v1.StationService.PresentToken:output_type -> vevse.v1.PresentTokenResponse
+	24, // 29: vevse.v1.StationService.CarFault:output_type -> vevse.v1.CarFaultResponse
+	26, // 30: vevse.v1.StationService.RebootStation:output_type -> vevse.v1.RebootStationResponse
+	22, // 31: vevse.v1.StationService.WatchEvents:output_type -> vevse.v1.WatchEventsResponse
+	28, // 32: vevse.v1.StationService.WatchMessages:output_type -> vevse.v1.WatchMessagesResponse
+	20, // [20:33] is the sub-list for method output_type
+	7,  // [7:20] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_vevse_v1_station_proto_init() }

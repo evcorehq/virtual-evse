@@ -23,6 +23,8 @@ with the section names of Conventional Changelog. The project follows
 - `server.NewStationFunc` returns the new interface `server.Station`.
 - `server.Station` and `vevseapi.StationServiceClient` have the new methods of
   the station API (see Features), so other implementations must add them.
+- `server.NewStationFunc` takes one `server.Setup`, which also names the
+  folder of the station.
 
 ### Bug Fixes
 
@@ -106,6 +108,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `vevse fleet` runs up to 100 stations with one profile and one script
+  ([ADR 0015](docs/adr/0015-fleets.md)): `run`, `start`, `status`, `do`,
+  `speed`, `stop` and `list`. It counts the completed and failed sessions,
+  and the time the CSMS took to answer. The new package `fleet` and the new
+  gRPC service `FleetService` hold it.
+- `profile.Profile.MeterInterval` sends meter values during a transaction
+  (OCPP 1.6 only). Without it a station sends none, as before.
 - `vevse run FILE` runs a script on a station: `plug-in`, `unplug`,
   `token`, `demand`, `pause`, `resume`, `car-fault`, `reboot`, `wait` and
   `wait-for`, one per line. `--speed` shortens the waits, 1x to 10x. The new

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
@@ -28,6 +29,7 @@ const (
 	oneEVSE     = 1
 	oneProfile  = 1
 	noEVSE      = 0
+	noInterval  = 0
 	first       = 0
 	stationDir  = "/var/lib/vevse/cp001"
 )
@@ -45,6 +47,7 @@ func station(version profile.Version, evses int) profile.Profile {
 		Vendor:            vendor,
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
+		MeterInterval:     noInterval,
 	}
 }
 
@@ -212,6 +215,30 @@ func TestRender_ocpp16(t *testing.T) {
 			t.Errorf("%s.%s = %v, want %v",
 				check.section, check.key, got, check.want)
 		}
+	}
+}
+
+func TestRender_meterInterval(t *testing.T) {
+	t.Parallel()
+
+	const (
+		core     = "Core"
+		key      = "MeterValueSampleInterval"
+		interval = 60
+	)
+
+	prof := station(profile.OCPP16, oneEVSE)
+
+	config := decode(t, mustRender(t, prof)[render.OCPP16File])
+	if got, set := config[core][key]; set {
+		t.Errorf("without an interval: %s = %v, want none", key, got)
+	}
+
+	prof.MeterInterval = interval * time.Second
+
+	config = decode(t, mustRender(t, prof)[render.OCPP16File])
+	if got := config[core][key]; got != float64(interval) {
+		t.Errorf("%s = %v, want %d", key, got, interval)
 	}
 }
 

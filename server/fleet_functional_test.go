@@ -1,0 +1,239 @@
+//go:build !unit && !integration
+
+// SPDX-License-Identifier: MIT
+
+package server_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/internal/testutil"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+const (
+	fleetScript = "plug-in\ntoken\nunplug"
+	twoStations = 2
+	charging    = "charging"
+	first       = 0
+	fast        = 5
+	tooFast     = 11
+)
+
+func fleetPlan() *vevseapi.StartFleetRequest {
+	prof := testProfile()
+	prof.StationId = "cp"
+	prof.Evses = one
+
+	return &vevseapi.StartFleetRequest{
+		Profile: prof, Demand: testDemand(), Count: twoStations,
+		Script: fleetScript, Sessions: one, Ramp: durationpb.New(none),
+		Speed: none,
+	}
+}
+
+// startFleet starts a fleet and boots its stations.
+func startFleet(
+	t *testing.T,
+	client vevseapi.FleetServiceClient,
+	stations *testutil.Stations,
+) {
+	t.Helper()
+
+	_, err := client.StartFleet(t.Context(), fleetPlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	for _, station := range []string{stationID, "cp002"} {
+		err = stations.Boot(ctx, station)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// awaitFleet polls the fleet until reached says yes.
+func awaitFleet(
+	t *testing.T,
+	client vevseapi.FleetServiceClient,
+	reached func(*vevseapi.Fleet) bool,
+) {
+	t.Helper()
+
+	var last *vevseapi.Fleet
+
+	for deadline := time.Now().Add(waitLimit); time.Now().Before(deadline); {
+		now, err := client.GetFleet(t.Context(), &vevseapi.GetFleetRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		last = now.GetFleet()
+		if reached(last) {
+			return
+		}
+
+		time.Sleep(pushEvery)
+	}
+
+	t.Fatalf("the fleet stays at %v", last)
+}
+
+func allCharging(state *vevseapi.Fleet) bool {
+	for _, member := range state.GetStations() {
+		if member.GetState() != charging {
+			return false
+		}
+	}
+
+	return true
+}
+
+func TestFleet(t *testing.T) {
+	t.Parallel()
+
+	conn, stations, _ := dial(t)
+	client := vevseapi.NewFleetServiceClient(conn)
+
+	startFleet(t, client, stations)
+	awaitFleet(t, client, allCharging)
+
+	_, err := client.StartFleet(t.Context(), fleetPlan())
+	if codeOf(err) != codes.AlreadyExists {
+		t.Errorf("second fleet: %v, want AlreadyExists", err)
+	}
+
+	for _, station := range []string{stationID, "cp002"} {
+		err = stations.Transaction(station)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	awaitFleet(t, client, (*vevseapi.Fleet).GetFinished)
+
+	last, err := client.StopFleet(t.Context(), &vevseapi.StopFleetRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkLast(t, last.GetFleet())
+
+	if got := len(stations.Runtime.Stopped()); got != twoStations {
+		t.Errorf("%d stations stopped, want 2", got)
+	}
+
+	_, err = client.GetFleet(t.Context(), &vevseapi.GetFleetRequest{})
+	if codeOf(err) != codes.NotFound {
+		t.Errorf("after the stop: %v, want NotFound", err)
+	}
+}
+
+func checkLast(t *testing.T, last *vevseapi.Fleet) {
+	t.Helper()
+
+	member := last.GetStations()[first]
+	if member.GetCompleted() != one || member.GetCard() != "EC000001" {
+		t.Errorf("station %v", member)
+	}
+
+	const answerTime = 250 * time.Millisecond
+
+	boot := last.GetAnswers()[first]
+	if boot.GetCount() != twoStations ||
+		boot.GetAverage().AsDuration() != answerTime {
+		t.Errorf("answers %v", boot)
+	}
+}
+
+func TestDoAction(t *testing.T) {
+	t.Parallel()
+
+	conn, stations, _ := dial(t)
+	client := vevseapi.NewFleetServiceClient(conn)
+
+	startFleet(t, client, stations)
+	awaitFleet(t, client, allCharging)
+
+	for name, test := range map[string]struct {
+		action  string
+		station string
+		want    codes.Code
+	}{
+		"action":          {"car-fault", stationID, codes.OK},
+		"unknown action":  {"dance", stationID, codes.InvalidArgument},
+		"wait":            {"wait 1s", stationID, codes.InvalidArgument},
+		"unknown station": {"unplug", "cp009", codes.NotFound},
+	} {
+		_, err := client.DoAction(t.Context(), &vevseapi.DoActionRequest{
+			StationIds: []string{test.station}, Action: test.action,
+		})
+		if codeOf(err) != test.want {
+			t.Errorf("%s: got %v, want %s", name, err, test.want)
+		}
+	}
+}
+
+func TestSetFleetSpeed(t *testing.T) {
+	t.Parallel()
+
+	conn, stations, srv := dial(t)
+	client := vevseapi.NewFleetServiceClient(conn)
+
+	startFleet(t, client, stations)
+
+	_, err := client.SetFleetSpeed(t.Context(),
+		&vevseapi.SetFleetSpeedRequest{Speed: fast})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = client.SetFleetSpeed(t.Context(),
+		&vevseapi.SetFleetSpeedRequest{Speed: tooFast})
+	if codeOf(err) != codes.InvalidArgument {
+		t.Errorf("speed 11: %v, want InvalidArgument", err)
+	}
+
+	awaitFleet(t, client, func(state *vevseapi.Fleet) bool {
+		return state.GetSpeed() == fast && allCharging(state)
+	})
+
+	// StopAll ends a fleet that runs.
+	err = srv.StopAll(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := len(stations.Runtime.Stopped()); got != twoStations {
+		t.Errorf("%d stations stopped, want 2", got)
+	}
+}
+
+func TestStartFleet_invalid(t *testing.T) {
+	t.Parallel()
+
+	conn, _, _ := dial(t)
+	client := vevseapi.NewFleetServiceClient(conn)
+
+	for name, change := range map[string]func(*vevseapi.StartFleetRequest){
+		"count":  func(r *vevseapi.StartFleetRequest) { r.Count = none },
+		"script": func(r *vevseapi.StartFleetRequest) { r.Script = "dance" },
+		"demand": func(r *vevseapi.StartFleetRequest) { r.Demand = nil },
+	} {
+		req := fleetPlan()
+		change(req)
+
+		_, err := client.StartFleet(t.Context(), req)
+		if codeOf(err) != codes.InvalidArgument {
+			t.Errorf("%s: got %v, want InvalidArgument", name, err)
+		}
+	}
+}

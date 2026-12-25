@@ -3,8 +3,8 @@
 # Runs a full OCPP 1.6 session of a virtual-evse station (the image, with
 # upstream EVerest and vevse serve) against each CSMS of the conformance
 # rig (evcorehq/ocpp-conformance, rig/<target>/compose.yaml), and checks
-# it in the station's OCPP message log. Against the engine, 3 stations then
-# run at once, each in a container of its own. See rig/README.md.
+# it in the station's OCPP message log. Against the engine, a fleet of 3
+# stations then runs, each in a container of its own. See rig/README.md.
 name: Session
 
 on:
@@ -15,6 +15,8 @@ on:
       - "rig/**"
       - "image/**"
       - "internal/ocpplog/**"
+      - "internal/ocppfile/**"
+      - "internal/remote/**"
       - "internal/cmd/sessioncheck/**"
       - "cmd/**"
       - "server/**"
@@ -23,6 +25,9 @@ on:
       - "carsim/**"
       - "backend/**"
       - "container/**"
+      - "fleet/**"
+      - "script/**"
+      - "pace/**"
       - ".github/workflows/session.yml"
   schedule:
     - cron: "0 6 * * 1"
@@ -93,11 +98,11 @@ jobs:
           KEEP_UP: ${{ matrix.target == 'engine' && '1' || '0' }}
         run: rig/session.sh "$TARGET" rig-checkout "out/$TARGET"
 
-      - name: Run 3 stations at once, one container each
+      - name: Run a fleet of 3 stations, one container each
         if: matrix.target == 'engine'
         env:
           VEVSE_IMAGE: virtual-evse:session
-        run: rig/stations.sh out/engine/stations
+        run: rig/fleet.sh out/engine/fleet
 
       - name: Write the job summary
         if: always()
@@ -111,6 +116,7 @@ jobs:
             cat "out/$TARGET/result.txt" 2>/dev/null ||
               cat "out/$TARGET/steps.txt" 2>/dev/null ||
               echo "no step was checked: see the logs"
+            cat "out/$TARGET/fleet/summary.txt" 2>/dev/null || true
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
@@ -125,7 +131,6 @@ jobs:
           path: |
             out/${{ matrix.target }}
             !out/${{ matrix.target }}/data/*/ocpp-logs
-            !out/${{ matrix.target }}/stations/data
-            !out/${{ matrix.target }}/stations/vevse
-            !out/${{ matrix.target }}/stations/sessioncheck
+            !out/${{ matrix.target }}/fleet/data
+            !out/${{ matrix.target }}/fleet/vevse
           retention-days: 14

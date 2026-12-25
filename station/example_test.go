@@ -6,6 +6,7 @@ package station_test
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/carsim"
@@ -35,6 +36,7 @@ func ExampleNew() {
 			Vendor:            "example vendor",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",
+			MeterInterval:     time.Minute,
 		},
 		Dir:        "/var/lib/vevse/cp-example",
 		EVerestDir: "",

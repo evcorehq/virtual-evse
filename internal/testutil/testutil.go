@@ -11,13 +11,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/backend"
-	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/mqtt"
-	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
@@ -33,6 +33,7 @@ const (
 	fileMode     = 0o600
 	wrapTestutil = "testutil: %w"
 	extraBuffer  = 1
+	pollEvery    = 10 * time.Millisecond
 )
 
 // Runtime records Start and Stop and does nothing else.
@@ -68,6 +69,14 @@ func (r *Runtime) Stopped() []string {
 	defer r.mu.Unlock()
 
 	return append([]string(nil), r.stopped...)
+}
+
+// runs reports whether the station with this name was started.
+func (r *Runtime) runs(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return slices.Contains(r.started, name)
 }
 
 // Bus answers a new heartbeat subscription with the heartbeats of
@@ -218,10 +227,8 @@ func NewStations(dir string) *Stations {
 // server.NewStationFunc.
 //
 //nolint:ireturn // server.NewStationFunc returns the interface
-func (f *Stations) New(
-	prof profile.Profile,
-	demand carsim.Demand,
-) (server.Station, error) {
+func (f *Stations) New(setup server.Setup) (server.Station, error) {
+	prof := setup.Profile
 	bus := NewBus(prof.EVSEs)
 
 	f.mu.Lock()
@@ -238,7 +245,7 @@ func (f *Stations) New(
 		Dial: func(context.Context) (station.Bus, error) {
 			return bus, nil
 		},
-		Demand: demand,
+		Demand: setup.Demand,
 	})
 	if err != nil {
 		return nil, fmt.Errorf(wrapTestutil, err)
@@ -277,10 +284,60 @@ func (f *Stations) LogMessage(stationID, file, header, text string) error {
 	return nil
 }
 
+// Boot waits until a station starts, and logs its BootNotification, which
+// the CSMS accepts.
+func (f *Stations) Boot(ctx context.Context, stationID string) error {
+	for !f.Runtime.runs("vevse-" + stationID) {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf(wrapTestutil, ctx.Err())
+		case <-time.After(pollEvery):
+		}
+	}
+
+	return f.exchange(stationID, "BootNotification",
+		`{"chargePointModel":"m","chargePointVendor":"v"}`,
+		`{"currentTime":"2026-12-25T00:00:00Z","interval":300,`+
+			`"status":"Accepted"}`)
+}
+
+// Transaction logs an accepted StartTransaction and an answered
+// StopTransaction.
+func (f *Stations) Transaction(stationID string) error {
+	err := f.exchange(stationID, "StartTransaction",
+		`{"connectorId":1,"idTag":"EC000001","meterStart":0,`+
+			`"timestamp":"2026-12-25T00:00:00Z"}`,
+		`{"idTagInfo":{"status":"Accepted"},"transactionId":7}`)
+	if err != nil {
+		return err
+	}
+
+	return f.exchange(stationID, "StopTransaction",
+		`{"meterStop":10,"timestamp":"2026-12-25T00:10:00Z",`+
+			`"transactionId":7}`, `{}`)
+}
+
 // Bus returns the bus of a station.
 func (f *Stations) Bus(stationID string) *Bus {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	return f.buses[stationID]
+}
+
+// exchange adds a request of a station and the answer of its CSMS to the
+// OCPP log.
+func (f *Stations) exchange(stationID, action, request, answer string) error {
+	const boot = "boot1"
+
+	err := f.LogMessage(stationID, boot,
+		"2026-12-25T12:00:00.000Z: ChargePoint>CentralSystem "+action,
+		fmt.Sprintf(`[2,"%s-1","%s",%s]`, action, action, request))
+	if err != nil {
+		return err
+	}
+
+	return f.LogMessage(stationID, boot,
+		"2026-12-25T12:00:00.250Z: CentralSystem>ChargePoint "+action,
+		fmt.Sprintf(`[3,"%s-1",%s]`, action, answer))
 }

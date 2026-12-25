@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT
+
+// Package fleet runs a group of up to 100 charging stations that share a
+// profile and a script (ADR 0015).
+//
+// A [Plan] says how many stations there are and what they do. [New] checks
+// it, and [Fleet.Run] starts the stations one after the other and runs the
+// script on each, once per charging session. Meanwhile [Fleet.Status]
+// returns a snapshot, [Fleet.Do] does an action by hand, and
+// [Fleet.SetSpeed] changes the speed of the waits.
+//
+// The package reads the OCPP 1.6 messages of the stations to count the
+// sessions: a session is completed when the CSMS accepted StartTransaction
+// and answered StopTransaction. It sends no message and holds no verdict on
+// OCPP rules.
+package fleet

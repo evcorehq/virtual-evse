@@ -130,6 +130,10 @@ func formatAmpere(ampere float64) string {
 	return strconv.FormatFloat(ampere, 'f', ampereDecimals, ampereBits)
 }
 
+// noInterval leaves the meter values to the base configuration, which sends
+// none during a transaction.
+const noInterval = 0
+
 // firstEVSE is the number of the first EVSE.
 const firstEVSE = 1
 
@@ -195,6 +199,16 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 		security["AuthorizationKey"] = prof.BasicAuthPassword
 	}
 
+	core := map[string]any{
+		"NumberOfConnectors": prof.EVSEs,
+		"SupportedFeatureProfiles": "Core,FirmwareManagement," +
+			"RemoteTrigger,Reservation,LocalAuthListManagement," +
+			"SmartCharging",
+	}
+	if prof.MeterInterval > noInterval {
+		core["MeterValueSampleInterval"] = int(prof.MeterInterval.Seconds())
+	}
+
 	config := map[string]any{
 		"Internal": map[string]any{
 			"ChargePointId":         prof.StationID,
@@ -207,12 +221,7 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 			// text to [OCPPLogDir].
 			"LogMessagesFormat": []string{"log"},
 		},
-		"Core": map[string]any{
-			"NumberOfConnectors": prof.EVSEs,
-			"SupportedFeatureProfiles": "Core,FirmwareManagement," +
-				"RemoteTrigger,Reservation,LocalAuthListManagement," +
-				"SmartCharging",
-		},
+		"Core":     core,
 		"Security": security,
 	}
 

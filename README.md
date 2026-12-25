@@ -11,8 +11,8 @@ command serves that API over gRPC. The image runs `vevse serve`.
 The phase 1 spike in [spike/](spike/README.md) runs EVerest against
 CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6 session
 of a station in the image against CitrineOS v2.1.0 and the evcore engine,
-with the compose files of the conformance rig. Next come fleets of up to 100
-chargers ([ADR 0015](docs/adr/0015-fleets.md)).
+with the compose files of the conformance rig. `vevse fleet` runs up to 100
+stations at once ([ADR 0015](docs/adr/0015-fleets.md)).
 
 ## Why
 
@@ -78,6 +78,7 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | [`mqtt`](mqtt) | The EVerest MQTT topic names, and a small MQTT 3.1.1 client (QoS 0) on the standard library |
 | [`carsim`](carsim) | The commands of the simulated car: plug in, demand, pause, unplug |
 | [`station`](station) | One station in physical terms: start, plug in, present a token, session events |
+| [`fleet`](fleet) | Runs up to 100 stations with one script, and counts their sessions |
 | [`script`](script) | Reads and runs scripts: one action of the driver or the car per line |
 | [`pace`](pace) | A clock for the waits of a script, at 1x to 10x |
 | [`server`](server) | The station API over gRPC, on top of `station` |
@@ -203,6 +204,45 @@ vevse station start --profile cp002.json
   `serve` with the same `--data-dir` removes them, so give each server a
   folder of its own.
 
+### Fleets
+
+`vevse fleet` runs up to 100 stations with one profile and one script. It
+needs `vevse serve --backend docker`, and about 80 MB of memory per station.
+
+```sh
+vevse fleet list --profile fleet.json --count 100   # what the CSMS must know
+vevse fleet run --profile fleet.json --count 100 --script session.txt --sessions 5 --speed 10
+```
+
+The `stationId` of the profile is the start of each identity: `cp` gives
+`cp001` to `cp100`. Their cards are `EC000001` to `EC000064`. A fleet needs
+OCPP 1.6, one EVSE, and security profile 0 or 1.
+
+`fleet run` waits for the end, prints a summary, and exits with 1 when a
+session or a station failed. To work with a fleet while it runs, start it
+with `fleet start` instead:
+
+| Command | Effect |
+| --- | --- |
+| `vevse fleet start` | Starts the fleet and returns. Without `--script` the stations stay idle; without `--sessions` the script repeats until `fleet stop` |
+| `vevse fleet status` | Prints every station and the summary |
+| `vevse fleet do ACTION --station cp001,cp002` | Does one action of a script by hand, or on every station with `--all` |
+| `vevse fleet speed 5` | Changes the speed of the scripts |
+| `vevse fleet stop` | Stops the stations and prints the summary |
+
+- `--ramp 60s` spreads the start of the stations over that time.
+- A session is completed when the CSMS accepted StartTransaction and
+  answered StopTransaction. It is failed when a step fails, or when one of
+  these messages is missing 60 s after the script. The station then unplugs
+  and goes on with the next session.
+- After an action by hand the script goes on. A later step that makes no
+  sense, such as `unplug` without a car, is skipped. A `reboot` ends the
+  session, which counts as ended by an event.
+- The summary shows how fast the CSMS answered each kind of request, as the
+  stations saw it.
+- Each fleet has new stations, in `<data-dir>/fleet-<time>`. They send a
+  meter value every 60 s, unless the profile has a `meterInterval`.
+
 [AGENTS.md](AGENTS.md) lists the `make` targets.
 
 ## Dependencies
@@ -212,9 +252,9 @@ Every package uses only the standard library, except these:
 | Module | Used by | Reason |
 | --- | --- | --- |
 | `google.golang.org/grpc` | `vevseapi`, `server`, `container`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
-| `google.golang.org/protobuf` | `vevseapi`, `server`, `cmd/vevse` | The runtime of the generated code |
+| `google.golang.org/protobuf` | `vevseapi`, `server`, `container`, `cmd/vevse` | The runtime of the generated code |
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
-| `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J frames of the station's message log ([ADR 0003](docs/adr/0003-go.md)) |
+| `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J messages of a station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
 | `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |
 

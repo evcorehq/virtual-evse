@@ -258,6 +258,7 @@ func testProfile() profile.Profile {
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
+		MeterInterval:     time.Minute,
 	}
 }
 

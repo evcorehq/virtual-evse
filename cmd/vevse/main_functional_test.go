@@ -50,6 +50,16 @@ const (
 func serveFake(t *testing.T) string {
 	t.Helper()
 
+	addr, _ := serveStations(t)
+
+	return addr
+}
+
+// serveStations serves a server on fakes. It returns its address and the
+// fakes.
+func serveStations(t *testing.T) (string, *testutil.Stations) {
+	t.Helper()
+
 	stations := testutil.NewStations(t.TempDir())
 
 	srv, err := server.New(server.Config{NewStation: stations.New})
@@ -66,6 +76,7 @@ func serveFake(t *testing.T) string {
 
 	grpcServer := grpc.NewServer()
 	vevseapi.RegisterStationServiceServer(grpcServer, srv)
+	vevseapi.RegisterFleetServiceServer(grpcServer, srv)
 
 	go func() { _ = grpcServer.Serve(listener) }() // ends with Stop
 
@@ -75,7 +86,7 @@ func serveFake(t *testing.T) string {
 		grpcServer.Stop()
 	})
 
-	return listener.Addr().String()
+	return listener.Addr().String(), stations
 }
 
 // result is what one command line gave.
