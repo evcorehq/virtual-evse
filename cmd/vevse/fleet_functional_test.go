@@ -205,6 +205,12 @@ func TestFleet_exitCodes(t *testing.T) {
 				cmdStart, argProfile, prof, argScript, "missing.txt",
 			}, exitUsage,
 		},
+		"wrong random events": {
+			[]string{
+				cmdStart, argProfile, prof, argScript, script, "--random",
+				script,
+			}, exitUsage,
+		},
 		"too fast": {
 			[]string{cmdStart, argProfile, prof, "--speed", "11"},
 			exitRefused,

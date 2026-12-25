@@ -80,10 +80,10 @@ func New(cfg Config) (*Fleet, error) {
 		mu: sync.Mutex{}, started: time.Time{}, finished: false,
 	}
 
-	for _, identity := range Identities(
+	for index, identity := range Identities(
 		cfg.Plan.Profile.StationID, cfg.Plan.Count) {
 		fleet.chargers = append(fleet.chargers,
-			newCharger(identity, fleet, cfg.Launch))
+			newCharger(index+one, identity, fleet, cfg.Launch))
 	}
 
 	return fleet, nil
@@ -133,6 +133,7 @@ func (f *Fleet) Status() Status {
 		Finished: f.finished,
 		Speed:    f.clock.Speed(),
 		Sessions: f.plan.Sessions,
+		Seed:     f.plan.Seed,
 		Stations: make([]StationStatus, len(f.chargers)),
 		Answers:  answers,
 		Log:      log,

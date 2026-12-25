@@ -87,6 +87,10 @@ func summaryText(state *vevseapi.Fleet) string {
 		sum.up, sum.down, len(state.GetStations()),
 		sum.completed, sum.failed, sum.ended)
 
+	if state.GetSeed() != noSeed {
+		text += fmt.Sprintf("\nseed of the random events: %d", state.GetSeed())
+	}
+
 	if len(state.GetAnswers()) == minWidth {
 		return text
 	}

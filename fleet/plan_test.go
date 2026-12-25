@@ -8,12 +8,16 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/profile"
 )
 
-const none = 0
+const (
+	none = 0
+	one  = 1
+)
 
 func validPlan() fleet.Plan {
 	const (
@@ -37,7 +41,7 @@ func validPlan() fleet.Plan {
 			MeterInterval:     none,
 		},
 		Count: fleet.MaxCount, Script: nil, Sessions: none, Ramp: none,
-		Speed: pace.MinSpeed,
+		Speed: pace.MinSpeed, Random: nil, Seed: none,
 	}
 }
 
@@ -57,14 +61,17 @@ func TestPlan_validate(t *testing.T) {
 	}
 
 	for name, change := range map[string]func(*fleet.Plan){
-		"too many":       func(p *fleet.Plan) { p.Count = tooMany },
-		"none":           func(p *fleet.Plan) { p.Count = none },
-		"sessions":       func(p *fleet.Plan) { p.Sessions = minusOne },
-		"ramp":           func(p *fleet.Plan) { p.Ramp = minusOne },
-		"speed":          func(p *fleet.Plan) { p.Speed = tooFast },
-		"no vendor":      func(p *fleet.Plan) { p.Profile.Vendor = "" },
-		"two EVSEs":      func(p *fleet.Plan) { p.Profile.EVSEs = twoEVSEs },
-		"OCPP 2.0.1":     func(p *fleet.Plan) { useOCPP201(&p.Profile) },
+		"too many":   func(p *fleet.Plan) { p.Count = tooMany },
+		"none":       func(p *fleet.Plan) { p.Count = none },
+		"sessions":   func(p *fleet.Plan) { p.Sessions = minusOne },
+		"ramp":       func(p *fleet.Plan) { p.Ramp = minusOne },
+		"speed":      func(p *fleet.Plan) { p.Speed = tooFast },
+		"no vendor":  func(p *fleet.Plan) { p.Profile.Vendor = "" },
+		"two EVSEs":  func(p *fleet.Plan) { p.Profile.EVSEs = twoEVSEs },
+		"OCPP 2.0.1": func(p *fleet.Plan) { useOCPP201(&p.Profile) },
+		"no script": func(p *fleet.Plan) {
+			p.Random = chance.Table{chance.Reboot: one}
+		},
 		"mutual TLS":     func(p *fleet.Plan) { useMTLS(&p.Profile) },
 		"identity chars": func(p *fleet.Plan) { p.Profile.StationID = "cp/" },
 	} {

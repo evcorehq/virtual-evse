@@ -44,7 +44,14 @@ type StartFleetRequest struct {
 	// The time over which the stations start.
 	Ramp *durationpb.Duration `protobuf:"bytes,6,opt,name=ramp,proto3" json:"ramp,omitempty"`
 	// The speed of the waits in the script, 1 to 10. 0 means 1.
-	Speed         int32 `protobuf:"varint,7,opt,name=speed,proto3" json:"speed,omitempty"`
+	Speed int32 `protobuf:"varint,7,opt,name=speed,proto3" json:"speed,omitempty"`
+	// The random events, one per line with its chance per charging session,
+	// for example "5% unplug-early". Empty means none. The events are
+	// wrong-card, unplug-early, car-pause, car-fault and reboot.
+	Random string `protobuf:"bytes,8,opt,name=random,proto3" json:"random,omitempty"`
+	// The seed of the random events. The same plan with the same seed has the
+	// same events. 0 lets the server choose one, which Fleet shows.
+	Seed          uint64 `protobuf:"varint,9,opt,name=seed,proto3" json:"seed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -124,6 +131,20 @@ func (x *StartFleetRequest) GetRamp() *durationpb.Duration {
 func (x *StartFleetRequest) GetSpeed() int32 {
 	if x != nil {
 		return x.Speed
+	}
+	return 0
+}
+
+func (x *StartFleetRequest) GetRandom() string {
+	if x != nil {
+		return x.Random
+	}
+	return ""
+}
+
+func (x *StartFleetRequest) GetSeed() uint64 {
+	if x != nil {
+		return x.Seed
 	}
 	return 0
 }
@@ -521,7 +542,9 @@ type Fleet struct {
 	// How the CSMS answered, by OCPP action.
 	Answers []*FleetAnswers `protobuf:"bytes,6,rep,name=answers,proto3" json:"answers,omitempty"`
 	// The last things that happened, oldest first.
-	Log           []*FleetEntry `protobuf:"bytes,7,rep,name=log,proto3" json:"log,omitempty"`
+	Log []*FleetEntry `protobuf:"bytes,7,rep,name=log,proto3" json:"log,omitempty"`
+	// The seed of the random events, 0 without random events.
+	Seed          uint64 `protobuf:"varint,8,opt,name=seed,proto3" json:"seed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -603,6 +626,13 @@ func (x *Fleet) GetLog() []*FleetEntry {
 		return x.Log
 	}
 	return nil
+}
+
+func (x *Fleet) GetSeed() uint64 {
+	if x != nil {
+		return x.Seed
+	}
+	return 0
 }
 
 // FleetStation is the state of one station of a fleet.
@@ -870,7 +900,7 @@ var File_vevse_v1_fleet_proto protoreflect.FileDescriptor
 
 const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\n" +
-	"\x14vevse/v1/fleet.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16vevse/v1/station.proto\"\xf9\x01\n" +
+	"\x14vevse/v1/fleet.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16vevse/v1/station.proto\"\xa5\x02\n" +
 	"\x11StartFleetRequest\x12+\n" +
 	"\aprofile\x18\x01 \x01(\v2\x11.vevse.v1.ProfileR\aprofile\x12(\n" +
 	"\x06demand\x18\x02 \x01(\v2\x10.vevse.v1.DemandR\x06demand\x12\x14\n" +
@@ -878,7 +908,9 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\x06script\x18\x04 \x01(\tR\x06script\x12\x1a\n" +
 	"\bsessions\x18\x05 \x01(\x05R\bsessions\x12-\n" +
 	"\x04ramp\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x04ramp\x12\x14\n" +
-	"\x05speed\x18\a \x01(\x05R\x05speed\"\x14\n" +
+	"\x05speed\x18\a \x01(\x05R\x05speed\x12\x16\n" +
+	"\x06random\x18\b \x01(\tR\x06random\x12\x12\n" +
+	"\x04seed\x18\t \x01(\x04R\x04seed\"\x14\n" +
 	"\x12StartFleetResponse\"\x11\n" +
 	"\x0fGetFleetRequest\"9\n" +
 	"\x10GetFleetResponse\x12%\n" +
@@ -893,7 +925,7 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\x15SetFleetSpeedResponse\"\x12\n" +
 	"\x10StopFleetRequest\":\n" +
 	"\x11StopFleetResponse\x12%\n" +
-	"\x05fleet\x18\x01 \x01(\v2\x0f.vevse.v1.FleetR\x05fleet\"\x99\x02\n" +
+	"\x05fleet\x18\x01 \x01(\v2\x0f.vevse.v1.FleetR\x05fleet\"\xad\x02\n" +
 	"\x05Fleet\x124\n" +
 	"\astarted\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\astarted\x12\x1a\n" +
 	"\bfinished\x18\x02 \x01(\bR\bfinished\x12\x14\n" +
@@ -901,7 +933,8 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\bsessions\x18\x04 \x01(\x05R\bsessions\x122\n" +
 	"\bstations\x18\x05 \x03(\v2\x16.vevse.v1.FleetStationR\bstations\x120\n" +
 	"\aanswers\x18\x06 \x03(\v2\x16.vevse.v1.FleetAnswersR\aanswers\x12&\n" +
-	"\x03log\x18\a \x03(\v2\x14.vevse.v1.FleetEntryR\x03log\"\xe7\x01\n" +
+	"\x03log\x18\a \x03(\v2\x14.vevse.v1.FleetEntryR\x03log\x12\x12\n" +
+	"\x04seed\x18\b \x01(\x04R\x04seed\"\xe7\x01\n" +
 	"\fFleetStation\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x01 \x01(\tR\tstationId\x12\x12\n" +

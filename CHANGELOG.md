@@ -108,6 +108,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `vevse fleet --random FILE` adds random events, each with a chance per
+  charging session: `wrong-card`, `unplug-early`, `car-pause`, `car-fault`
+  and `reboot`. `--seed` repeats the same events. The new package `chance`
+  draws them.
 - `vevse fleet` runs up to 100 stations with one profile and one script
   ([ADR 0015](docs/adr/0015-fleets.md)): `run`, `start`, `status`, `do`,
   `speed`, `stop` and `list`. It counts the completed and failed sessions,

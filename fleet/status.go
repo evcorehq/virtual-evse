@@ -41,6 +41,9 @@ type Status struct {
 	Speed int
 	// Sessions is the number of sessions per station, 0 for no end.
 	Sessions int
+	// Seed fixes the random events. The same plan with the same seed has
+	// the same events.
+	Seed uint64
 	// Stations holds every station, in order.
 	Stations []StationStatus
 	// Answers says how the CSMS answered, sorted by action.

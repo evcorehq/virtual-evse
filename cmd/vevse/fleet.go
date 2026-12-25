@@ -3,14 +3,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -25,6 +29,7 @@ const (
 	normalSpeed = 1
 	oneSession  = 1
 	noEnd       = 0
+	noSeed      = 0
 	speedArg    = 0
 	pollEvery   = time.Second
 	stopLimit   = 3 * time.Minute
@@ -38,6 +43,8 @@ type planFlags struct {
 	sessions int32
 	ramp     time.Duration
 	speed    int32
+	random   string
+	seed     uint64
 	demand   demandFlags
 }
 
@@ -61,6 +68,11 @@ func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 		"time over which the stations start")
 	cmd.Flags().Int32Var(&p.speed, "speed", normalSpeed,
 		"speed of the waits in the script, 1 to 10")
+	cmd.Flags().StringVar(&p.random, "random", "",
+		"file with the random events, one per line, such as "+
+			`"5% unplug-early": the chance per charging session`)
+	cmd.Flags().Uint64Var(&p.seed, "seed", noSeed,
+		"seed of the random events, to repeat a run; 0 chooses one")
 	p.demand.flags(cmd)
 }
 
@@ -70,27 +82,51 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		Profile: new(vevseapi.Profile), Demand: p.demand.demand(),
 		Count: p.count, Script: "", Sessions: p.sessions,
 		Ramp: durationpb.New(p.ramp), Speed: p.speed,
+		Random: "", Seed: p.seed,
 	}
 
 	err := readProfile(p.profile, req.GetProfile())
-	if err != nil || p.script == "" {
-		return req, err
-	}
-
-	// The server reads the script again; this names the file in an error.
-	_, err = readScript(p.script)
 	if err != nil {
 		return nil, err
 	}
 
-	text, err := os.ReadFile(p.script)
+	// The server parses the files again. Here an error names the file.
+	req.Script, err = readChecked(p.script, func(text io.Reader) error {
+		_, err := script.Parse(text)
+
+		return err //nolint:wrapcheck // readChecked wraps it
+	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errUsage, err)
+		return nil, err
 	}
 
-	req.Script = string(text)
+	req.Random, err = readChecked(p.random, func(text io.Reader) error {
+		_, err := chance.Parse(text)
 
-	return req, nil
+		return err //nolint:wrapcheck // readChecked wraps it
+	})
+
+	return req, err
+}
+
+// readChecked returns the content of a file that check accepts, or nothing
+// without a path.
+func readChecked(path string, check func(io.Reader) error) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+
+	text, err := os.ReadFile(path) //nolint:gosec // the user's own file
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", errUsage, err)
+	}
+
+	err = check(bytes.NewReader(text))
+	if err != nil {
+		return "", fmt.Errorf("%w: %s: %w", errUsage, path, err)
+	}
+
+	return string(text), nil
 }
 
 func newFleetCmd(opts *options) *cobra.Command {

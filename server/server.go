@@ -10,6 +10,7 @@ import (
 
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/profile"
@@ -494,6 +495,7 @@ func statusOf(err error) error {
 		errors.Is(err, fleet.ErrInvalidPlan),
 		errors.Is(err, fleet.ErrInvalidAction),
 		errors.Is(err, script.ErrInvalid),
+		errors.Is(err, chance.ErrInvalid),
 		errors.Is(err, pace.ErrInvalidSpeed):
 		code = codes.InvalidArgument
 	case errors.Is(err, station.ErrRunning),

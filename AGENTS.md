@@ -33,6 +33,7 @@ Read first:
 | `carsim` | The car command strings of EvManager; the only package that knows them |
 | `station` | The station API: start, stop, plug in, present a token, session events |
 | `fleet` | Run up to 100 stations with one plan, and count their sessions from their OCPP messages |
+| `chance` | Read a table of random events and draw them from a seed; it makes nothing happen |
 | `script` | Read and run the scripts of `vevse run`; no OCPP, no verdicts |
 | `pace` | The clock of the waits of a script: speed 1 to 10 |
 | `server` | The station API over gRPC (implements `vevseapi`) |

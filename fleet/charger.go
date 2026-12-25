@@ -3,12 +3,14 @@
 package fleet
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"sync"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
 )
@@ -33,6 +35,7 @@ const (
 
 // charger is one station of a fleet and its driver.
 type charger struct {
+	number   int // from 1
 	identity Identity
 	profile  profile.Profile
 	plan     Plan
@@ -47,11 +50,13 @@ type charger struct {
 }
 
 func newCharger(
+	number int,
 	identity Identity,
 	fleet *Fleet,
 	launch func(context.Context, profile.Profile) (Station, error),
 ) *charger {
 	return &charger{
+		number:   number,
 		identity: identity,
 		profile:  fleet.plan.profileOf(identity),
 		plan:     fleet.plan,
@@ -164,7 +169,7 @@ func (c *charger) session(ctx context.Context, number int) error {
 	c.update(func(s *StationStatus) { s.State, s.Session = Charging, number })
 	c.ledger.begin()
 
-	err := c.play(ctx)
+	err := c.play(ctx, c.plan.Random.Draw(c.plan.Seed, c.number, number))
 	ended := errors.Is(err, errEnded)
 
 	switch {
@@ -183,17 +188,20 @@ func (c *charger) session(ctx context.Context, number int) error {
 	return err
 }
 
-// play runs the script. Its error is errEnded when an event ended it.
-func (c *charger) play(ctx context.Context) error {
-	ctx, end := context.WithCancelCause(ctx)
+// play runs the script and the random events. Its error is errEnded when an
+// event ended the script.
+func (c *charger) play(outer context.Context, events []chance.Event) error {
+	ctx, end := context.WithCancelCause(outer)
 	defer end(nil)
 
 	c.mu.Lock()
 	c.end = end
 	c.mu.Unlock()
 
+	disturbing := c.disturb(outer, ctx, events)
+
 	err := c.plan.Script.Run(ctx, script.Config{
-		Station: c.bay, EVSE: onlyEVSE, Card: c.identity.Card,
+		Station: c.reader(ctx, events), EVSE: onlyEVSE, Card: c.identity.Card,
 		Clock: c.fleet.clock,
 		Before: func(step script.Step) {
 			c.update(func(s *StationStatus) { s.Step = step.String() })
@@ -204,11 +212,12 @@ func (c *charger) play(ctx context.Context) error {
 	c.end = nil
 	c.mu.Unlock()
 
-	if errors.Is(context.Cause(ctx), errEnded) {
-		return errEnded
-	}
+	reason := context.Cause(ctx)
 
-	return err //nolint:wrapcheck // it names the line
+	end(nil)
+	disturbing.Wait() // a reboot goes on to its end
+
+	return cmp.Or(reason, err) //nolint:wrapcheck // it names the line
 }
 
 // finish waits for the messages of the session. Without them it unplugs the
@@ -272,11 +281,15 @@ func (c *charger) do(ctx context.Context, step script.Step) error {
 
 // endSession ends the script of the session, if one runs.
 func (c *charger) endSession() {
+	c.endWith(errEnded)
+}
+
+func (c *charger) endWith(reason error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.end != nil {
-		c.end(errEnded)
+		c.end(reason)
 	}
 }
 
