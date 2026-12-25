@@ -39,7 +39,6 @@ func ExampleNew() {
 		Dir:        "/var/lib/vevse/cp-example",
 		EVerestDir: "",
 		Runtime:    &backend.Process{Prefix: "", Broker: ""},
-		Image:      "",
 		Dial: station.DialBroker(backend.BrokerAddress,
 			"vevse-cp-example"),
 		Demand: carsim.Demand{

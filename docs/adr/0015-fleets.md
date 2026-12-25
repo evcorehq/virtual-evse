@@ -34,7 +34,9 @@ EVerest station.
 1. **One container per charger.** `vevse serve --backend docker` is the outer
    server. Each container runs the image as it is, with `vevse serve` and one
    station inside (the inner server). The outer server calls the inner one
-   over the same gRPC API that Octane uses.
+   over the same gRPC API that Octane uses. It runs the `docker` command,
+   not the Docker Engine API of ADR 0005, which would add a large client
+   library. The default backend stays `process`.
 2. **The fleet lives in the outer server.** Scripts, random events, speed and
    manual events drive a charger through the station API. The inner server
    does not know about them.
@@ -55,7 +57,6 @@ EVerest station.
    can cut the network of a station. That would also cut the API of the inner
    server, and a CSMS on the same machine would stay reachable through any
    other Docker network.
-
 8. **Octane triggers a fleet, it does not contain one.** An Octane story can
    start a fleet over gRPC and run its test cases against the CSMS meanwhile.
    Octane must give the same result on every run, so random events and charger
@@ -71,7 +72,6 @@ profiles 0 and 1.
   one host.
 - **A light charger on libocpp.** Less memory, but it drops EVerest's
   charging logic and adds C++ code to maintain.
-
 - **Scripts, random events and speed in Octane.** One script language instead
   of two, but Octane would need a charger model, and random events work
   against its determinism and its result cache.

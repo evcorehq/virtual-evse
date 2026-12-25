@@ -17,6 +17,7 @@ import (
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/mqtt"
 	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
 )
 
@@ -209,10 +210,12 @@ func NewStations(dir string) *Stations {
 
 // New builds a station on a new fake bus; it has the shape of
 // server.NewStationFunc.
+//
+//nolint:ireturn // server.NewStationFunc returns the interface
 func (f *Stations) New(
 	prof profile.Profile,
 	demand carsim.Demand,
-) (*station.Station, error) {
+) (server.Station, error) {
 	bus := NewBus(prof.EVSEs)
 
 	f.mu.Lock()
@@ -223,10 +226,9 @@ func (f *Stations) New(
 		Profile: prof,
 		Dir:     filepath.Join(f.Dir, prof.StationID),
 		// EVerest runs on Linux and sees a slash path, also when the
-		// tests run on Windows, as with the docker backend.
+		// tests run on Windows.
 		EVerestDir: path.Join(everestRoot, prof.StationID),
 		Runtime:    f.Runtime,
-		Image:      "",
 		Dial: func(context.Context) (station.Bus, error) {
 			return bus, nil
 		},

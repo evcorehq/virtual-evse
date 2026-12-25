@@ -75,9 +75,7 @@ type Files map[string][]byte
 // [OCPP16File] there and keeps the station's OCPP databases and
 // [OCPPLogDir] in it. When
 // EVerest runs in a container, dir is the path inside the container, not
-// the host folder: under the docker backend it is
-// [github.com/evcorehq/virtual-evse/backend.ConfigMount] ("/etc/vevse").
-// Either way, a new host folder starts a new station; the path EVerest
+// the host folder. Either way, a new host folder starts a new station; the path EVerest
 // sees can stay the same.
 func Render(prof profile.Profile, dir string) (Files, error) {
 	err := prof.Validate()

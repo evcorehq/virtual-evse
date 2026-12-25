@@ -223,10 +223,12 @@ CI runs the same commands. Run `make check` before pushing.
   against CitrineOS; it is a manual experiment, not a test level.
 - Unit tests: `profile` (profile validation), `render` (the EVerest files
   of a profile, from the embedded template), `mqtt` (topic names),
-  `backend/backend_test.go` (`RunArgs`, the docker command line) and the
-  `Example` functions.
-- Functional tests: `backend/docker_functional_test.go` replaces the
-  docker CLI with a recording `Runner`, a hand-written fake.
+  `container/container_test.go` (the checks of a configuration, the docker
+  names and mounts) and the `Example` functions.
+- Functional tests: `container/container_functional_test.go` replaces the
+  docker CLI with a recording `Runner`, a hand-written fake, and the
+  container with a `server` on the fakes of `internal/testutil`.
+  `rig/stations.sh` runs the real containers in the `Session` workflow.
 - Fuzz targets: none. The module parses no station or API input: a
   profile is a Go value that the caller builds. The station API of phase 3
   brings the first parsers and their fuzz targets.

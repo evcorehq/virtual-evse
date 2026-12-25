@@ -68,8 +68,8 @@ type child struct {
 var _ Runtime = (*Process)(nil)
 
 // Start starts the broker, waits until it accepts connections, then
-// starts the manager with ConfigDir/config.yaml. Image and Env are
-// ignored, except that Env is added to the manager's environment.
+// starts the manager with ConfigDir/config.yaml. Env is added
+// to the manager's environment.
 func (p *Process) Start(ctx context.Context, station Station) error {
 	switch {
 	case station.Name == "":

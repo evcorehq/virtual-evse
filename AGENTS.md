@@ -27,7 +27,8 @@ Read first:
 | --- | --- |
 | `profile` | The station profile and its validation |
 | `render` | The EVerest files for a profile: manager YAML, and the 1.6 JSON or the 2.x device model variables |
-| `backend` | Start and stop a station; the runtime interface, the docker backend and the process backend |
+| `backend` | Start and stop EVerest on this host; the runtime interface and the process backend |
+| `container` | One station in a container of its own, driven over `vevseapi`; the only package that runs the docker CLI |
 | `mqtt` | The EVerest MQTT topic names, and the MQTT client (QoS 0, standard library only) |
 | `carsim` | The car command strings of EvManager; the only package that knows them |
 | `station` | The station API: start, stop, plug in, present a token, session events |

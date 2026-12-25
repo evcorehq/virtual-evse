@@ -274,7 +274,6 @@ func testConfig(
 		// The folder EVerest sees is a slash path on every host OS.
 		EVerestDir: "/var/lib/vevse/" + stationID,
 		Runtime:    runtime,
-		Image:      "",
 		Dial: func(context.Context) (station.Bus, error) {
 			return bus, nil
 		},
@@ -368,7 +367,7 @@ func TestStart_everestDir(t *testing.T) {
 
 	runtime := newRuntime(nil)
 	cfg := testConfig(t, runtime, newFakeBus(readyModules()...))
-	cfg.EVerestDir = backend.ConfigMount
+	cfg.EVerestDir = "/etc/vevse"
 
 	vevse, err := station.New(cfg)
 	if err != nil {

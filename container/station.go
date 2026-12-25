@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: MIT
+
+package container
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/station"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+)
+
+// HostName is the name of this host inside a container.
+const HostName = "host.docker.internal"
+
+// ErrLoopbackCSMS is the error [New] wraps when the CSMS URL names this
+// host as localhost: inside the container that is the container itself.
+var ErrLoopbackCSMS = errors.New("the CSMS address is a loopback address, " +
+	"which a container cannot reach; use " + HostName)
+
+const (
+	noneLeft = 0
+	dirMode  = 0o700
+	// cleanUp bounds the removal of a container, also when the context of
+	// the caller has ended.
+	cleanUp      = 30 * time.Second
+	wrapStart    = "container: start station %s: %w"
+	wrapStop     = "container: stop station %s: %w"
+	localhostTLD = ".localhost"
+	localhost    = "localhost"
+)
+
+// DialFunc connects to the API of a container at address (host:port).
+type DialFunc func(address string) (*grpc.ClientConn, error)
+
+// Dial is the [DialFunc] for a container on this host. The API has no TLS
+// and is published on the loopback only.
+func Dial(address string) (*grpc.ClientConn, error) {
+	conn, err := grpc.NewClient(address,
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return nil, fmt.Errorf("container: dial %s: %w", address, err)
+	}
+
+	return conn, nil
+}
+
+// Config is what a station in a container needs.
+type Config struct {
+	// Profile is the station profile. It must be valid, and its CSMS URL
+	// must be reachable from a container.
+	Profile profile.Profile
+	// Demand is the power a newly plugged-in car draws.
+	Demand carsim.Demand
+	// DataDir is the absolute data folder of the server. The station
+	// keeps its files in DataDir/<station id>.
+	DataDir string
+	// Image is the virtual-evse image.
+	Image string
+	// User is the "uid:gid" that runs in the container and owns the
+	// files. Empty means the user of the image, root.
+	User string
+	// Run runs the docker CLI. Use [Exec].
+	Run Runner
+	// Dial connects to the container. Use [Dial].
+	Dial DialFunc
+}
+
+func (c Config) dir() string {
+	return filepath.Join(c.DataDir, c.Profile.StationID)
+}
+
+func (c Config) validate() error {
+	err := c.Profile.Validate()
+	if err != nil {
+		return fmt.Errorf("%w: %w", station.ErrInvalidConfig, err)
+	}
+
+	err = c.Demand.Validate()
+	if err != nil {
+		return fmt.Errorf("%w: %w", station.ErrInvalidConfig, err)
+	}
+
+	switch {
+	case !filepath.IsAbs(c.DataDir):
+		return fmt.Errorf("%w: DataDir %q is not absolute",
+			station.ErrInvalidConfig, c.DataDir)
+	case filepath.Dir(c.dir()) != filepath.Clean(c.DataDir):
+		return fmt.Errorf("%w: station id %q is not a folder name",
+			station.ErrInvalidConfig, c.Profile.StationID)
+	case c.Image == "", c.Run == nil, c.Dial == nil:
+		return fmt.Errorf("%w: Image, Run and Dial are required",
+			station.ErrInvalidConfig)
+	case isLoopback(c.Profile.CSMSURL):
+		return fmt.Errorf("%w: %w: %s", station.ErrInvalidConfig,
+			ErrLoopbackCSMS, c.Profile.CSMSURL)
+	default:
+		return nil
+	}
+}
+
+func isLoopback(csmsURL string) bool {
+	parsed, err := url.Parse(csmsURL)
+	if err != nil {
+		return false // Profile.Validate reports it
+	}
+
+	host := strings.ToLower(parsed.Hostname())
+	addr := net.ParseIP(host)
+
+	return host == localhost || strings.HasSuffix(host, localhostTLD) ||
+		(addr != nil && addr.IsLoopback())
+}
+
+// Station is one charging station in its own container. Its methods are
+// safe for concurrent use.
+type Station struct {
+	cfg Config
+
+	mu       sync.Mutex
+	starting bool
+	conn     *grpc.ClientConn
+}
+
+// New checks the config and returns a stopped station.
+func New(cfg Config) (*Station, error) {
+	err := cfg.validate()
+	if err != nil {
+		return nil, err
+	}
+
+	return &Station{
+		cfg: cfg, mu: sync.Mutex{}, starting: false, conn: nil,
+	}, nil
+}
+
+// Start starts the container and the station in it. It returns once every
+// EVSE is up. ctx bounds the whole start; a minute is enough for one
+// station, and more when many start at once.
+func (s *Station) Start(ctx context.Context) error {
+	s.mu.Lock()
+	if s.conn != nil || s.starting {
+		s.mu.Unlock()
+
+		return station.ErrRunning
+	}
+
+	s.starting = true
+	s.mu.Unlock()
+
+	conn, err := s.boot(ctx)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.starting = false
+	s.conn = conn
+
+	return err
+}
+
+// Stop powers the station off and removes its container. The station
+// folder stays. The container goes away also when the station in it does not
+// answer.
+func (s *Station) Stop(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.conn == nil {
+		return station.ErrNotRunning
+	}
+
+	// A station that does not stop is removed with its container.
+	_, _ = vevseapi.NewStationServiceClient(s.conn).StopStation(ctx,
+		&vevseapi.StopStationRequest{StationId: s.cfg.Profile.StationID})
+	_ = s.conn.Close()
+	s.conn = nil
+
+	err := s.remove(ctx)
+	if err != nil {
+		return fmt.Errorf(wrapStop, s.cfg.Profile.StationID, err)
+	}
+
+	return nil
+}
+
+// boot runs the container and starts the station in it. It leaves no
+// container behind when it fails.
+func (s *Station) boot(ctx context.Context) (*grpc.ClientConn, error) {
+	stationID := s.cfg.Profile.StationID
+
+	err := os.MkdirAll(s.cfg.dir(), dirMode)
+	if err != nil {
+		return nil, fmt.Errorf(wrapStart, stationID, err)
+	}
+
+	_, err = s.cfg.Run(ctx, docker, runArgs(s.cfg)...)
+	if err != nil {
+		// docker run can create the container and then fail to start it.
+		// A name that another container holds is not ours to remove.
+		if !strings.Contains(err.Error(), "is already in use") {
+			_ = s.remove(ctx) // the start error is reported
+		}
+
+		return nil, fmt.Errorf(wrapStart, stationID, err)
+	}
+
+	conn, err := s.startInside(ctx)
+	if err != nil {
+		_ = s.remove(ctx) // the start error is reported
+
+		return nil, fmt.Errorf(wrapStart, stationID, err)
+	}
+
+	return conn, nil
+}
+
+func (s *Station) startInside(ctx context.Context) (*grpc.ClientConn, error) {
+	address, err := s.cfg.Run(ctx, docker, "port",
+		containerName(s.cfg.Profile.StationID), apiPort)
+	if err != nil {
+		return nil, err
+	}
+
+	conn, err := s.cfg.Dial(address)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = vevseapi.NewStationServiceClient(conn).StartStation(ctx,
+		&vevseapi.StartStationRequest{
+			Profile: profileOf(s.cfg.Profile),
+			Demand:  demandOf(s.cfg.Demand),
+		}, grpc.WaitForReady(true))
+	if err != nil {
+		_ = conn.Close() // the start error is reported
+
+		return nil, err //nolint:wrapcheck // keeps the gRPC status
+	}
+
+	return conn, nil
+}
+
+func (s *Station) remove(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanUp)
+	defer cancel()
+
+	_, err := s.cfg.Run(ctx, docker, remove, flagForce,
+		containerName(s.cfg.Profile.StationID))
+
+	return err
+}
+
+// client returns the API of the running station.
+//
+//nolint:ireturn // the generated client is an interface
+func (s *Station) client() (vevseapi.StationServiceClient, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.conn == nil {
+		return nil, station.ErrNotRunning
+	}
+
+	return vevseapi.NewStationServiceClient(s.conn), nil
+}
+
+// evseNumber is the number as the API has it. A number that does not fit
+// names no EVSE, as 0 does.
+func evseNumber(evse int) int32 {
+	if evse < noneLeft || evse > math.MaxInt32 {
+		return noneLeft
+	}
+
+	return int32(evse)
+}
+
+func profileOf(prof profile.Profile) *vevseapi.Profile {
+	return &vevseapi.Profile{
+		OcppVersion:       string(prof.OCPPVersion),
+		StationId:         prof.StationID,
+		CsmsUrl:           prof.CSMSURL,
+		SecurityProfile:   evseNumber(prof.SecurityProfile),
+		BasicAuthPassword: prof.BasicAuthPassword,
+		Evses:             evseNumber(prof.EVSEs),
+		ConnectorType:     prof.ConnectorType,
+		MaxCurrentA:       prof.MaxCurrentA,
+		Vendor:            prof.Vendor,
+		Model:             prof.Model,
+		FirmwareVersion:   prof.FirmwareVersion,
+	}
+}
+
+func demandOf(demand carsim.Demand) *vevseapi.Demand {
+	return &vevseapi.Demand{
+		CurrentA: demand.CurrentA,
+		Phases:   evseNumber(demand.Phases),
+	}
+}
