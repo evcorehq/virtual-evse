@@ -56,6 +56,11 @@ EVerest station.
    server, and a CSMS on the same machine would stay reachable through any
    other Docker network.
 
+8. **Octane triggers a fleet, it does not contain one.** An Octane story can
+   start a fleet over gRPC and run its test cases against the CSMS meanwhile.
+   Octane must give the same result on every run, so random events and charger
+   behaviour stay here.
+
 The first version covers OCPP 1.6, one EVSE per charger, and security
 profiles 0 and 1.
 
@@ -66,6 +71,10 @@ profiles 0 and 1.
   one host.
 - **A light charger on libocpp.** Less memory, but it drops EVerest's
   charging logic and adds C++ code to maintain.
+
+- **Scripts, random events and speed in Octane.** One script language instead
+  of two, but Octane would need a charger model, and random events work
+  against its determinism and its result cache.
 
 ## Consequences
 

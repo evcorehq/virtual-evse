@@ -89,6 +89,8 @@ phases come before phase 5 and use phase 4.
 | F6 | The recorder (phase 4) in each container: network cuts | A charger loses the CSMS and reconnects during a session |
 
 Then 100 chargers run against the engine, with the results in this folder.
+After that, Octane stories can start a fleet and run test cases while it
+charges (Octane, with phase 6).
 
 ## Phase 5: TUI, web page and GitHub Action
 
