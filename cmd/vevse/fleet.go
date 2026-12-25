@@ -52,7 +52,6 @@ type planFlags struct {
 func (p *planFlags) who(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&p.profile, flagProfile, "",
 		"profile file; its stationId is the start of each identity")
-	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
 	cmd.Flags().Int32Var(&p.count, flagCount, fleet.MaxCount,
 		"number of stations, at most 100")
 }
@@ -175,6 +174,7 @@ func newFleetStart(opts *options) *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 	plan.all(cmd, noEnd)
+	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
 	cmd.RunE = fleetAction(opts, func(
 		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
 	) error {
@@ -206,7 +206,8 @@ func newFleetRun(opts *options) *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	plan.all(cmd, oneSession)
-	_ = cmd.MarkFlagRequired("script") // the flag exists
+	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
+	_ = cmd.MarkFlagRequired("script")    // the flag exists
 	cmd.RunE = fleetAction(opts, func(
 		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
 	) error {
@@ -428,6 +429,7 @@ func newFleetList(opts *options) *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	plan.who(cmd)
+	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
 	cmd.RunE = func(*cobra.Command, []string) error {
 		if plan.count <= noEnd || plan.count > fleet.MaxCount {
 			return fmt.Errorf("%w: --count %d is not 1 to %d", errUsage,

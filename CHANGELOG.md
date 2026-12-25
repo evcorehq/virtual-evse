@@ -108,6 +108,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `vevse tui` shows a fleet in the terminal, starts and stops it, changes
+  its speed, does actions by hand on one, some or all stations, and follows
+  the OCPP messages of a station
+  ([ADR 0013](docs/adr/0013-user-surfaces.md)).
 - `vevse fleet --random FILE` adds random events, each with a chance per
   charging session: `wrong-card`, `unplug-early`, `car-pause`, `car-fault`
   and `reboot`. `--seed` repeats the same events. The new package `chance`

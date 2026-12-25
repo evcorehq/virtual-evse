@@ -269,6 +269,36 @@ event per charging session:
   The seed fixes the events and their moments. It does not fix the answers
   of the CSMS.
 
+### Terminal interface
+
+`vevse tui` does all of this in the terminal. It is a client of
+`vevse serve`, as every other command:
+
+```sh
+vevse serve --backend docker &
+vevse tui --profile fleet.json --count 20 --script session.txt --speed 10
+```
+
+The flags fill the form that starts a fleet, which `n` opens. The first
+screen shows the sessions, the answers of the CSMS, every station and the
+events. `enter` opens a station with its live OCPP messages.
+
+| Key | Effect |
+| --- | --- |
+| `n`, `S` | Starts a fleet, or stops it |
+| `space`, `a` | Marks the station with the cursor, or all of them |
+| `p`, `t`, `u`, `f`, `r` | Plug in, show the card, unplug, car fault, reboot |
+| `:` | Any other action of a script, such as `demand 10 1` |
+| `+`, `-` | Changes the speed of the scripts |
+| `enter`, `esc`, `←`, `→` | Opens a station, goes back, or goes to the next one |
+| `?`, `q` | Shows every key, or quits |
+
+- An action is for the marked stations, or for the one with the cursor. A
+  reboot, and any action on all stations, asks first.
+- The fleet belongs to the server. It goes on after you quit, and another
+  `vevse tui` or `vevse fleet status` shows it again.
+- The messages show the payload alone. `vevse messages` prints them whole.
+
 [AGENTS.md](AGENTS.md) lists the `make` targets.
 
 ## Dependencies
@@ -280,6 +310,8 @@ Every package uses only the standard library, except these:
 | `google.golang.org/grpc` | `vevseapi`, `server`, `container`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
 | `google.golang.org/protobuf` | `vevseapi`, `server`, `container`, `cmd/vevse` | The runtime of the generated code |
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
+| `github.com/spf13/pflag` | `cmd/vevse` | The flags of cobra, which `vevse tui` shows as a form |
+| `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/lipgloss/v2` | `internal/tui`, `cmd/vevse` | The terminal interface, as in reference-csms ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 | `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J messages of a station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
 | `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |

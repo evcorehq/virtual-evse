@@ -59,9 +59,11 @@ Distribution:
   talks to EVerest or Docker directly.
 - The TUI and the web page add dependencies (Charm libraries, templ) only to the
   binary, not to the station API package.
-- A long-running process (`vevse serve` or `vevse tui`) owns the stations.
-  Single CLI commands are clients: they talk to it over the gRPC API, so
+- A long-running process, `vevse serve`, owns the stations. Every other
+  command is a client: it talks to the server over the gRPC API, so
   `vevse evse plug-in` works from a second terminal while the TUI runs.
+  (Corrected on 2026-12-25: `vevse tui` is a client too. The stations go on
+  when the user quits it.)
 - The CLI client finds the server with `--server` or `VEVSE_SERVER` (default
   `127.0.0.1:50051`). It does not matter where each side runs:
   - native CLI to a native server,

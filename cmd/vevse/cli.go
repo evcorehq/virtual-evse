@@ -119,7 +119,8 @@ func newRoot(opts *options) *cobra.Command {
 
 	root.AddCommand(newServe(), newVersion(opts), newStationCmd(opts),
 		newEVSECmd(opts), newTokenCmd(opts), newEventsCmd(opts),
-		newRun(opts), newMessagesCmd(opts), newFleetCmd(opts))
+		newRun(opts), newMessagesCmd(opts), newFleetCmd(opts),
+		newTUI(opts))
 
 	return root
 }

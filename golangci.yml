@@ -91,6 +91,11 @@ linters:
             - google.golang.org/protobuf
             # The CLI, as in Octane (ADR 0013).
             - github.com/spf13/cobra
+            - github.com/spf13/pflag
+            # The terminal interface (ADR 0013): internal/tui.
+            - charm.land/bubbletea/v2
+            - charm.land/bubbles/v2
+            - charm.land/lipgloss/v2
             # OCPP-J framing and 1.6 payloads (ADR 0003): internal/ocpplog.
             - github.com/evcorehq/ocpp16j
             - github.com/evcorehq/ocpp16messages
@@ -127,6 +132,20 @@ linters:
       - path: example.*_test\.go
         linters:
           - funlen
+      # Drawing code counts cells and joins short texts such as " ". A name
+      # for each of them hides the picture that the code draws. The tests
+      # leave out the fields of a message that they do not use. The same
+      # rules hold for the terminal interface of reference-csms.
+      - path: '^internal/tui/'
+        linters:
+          - revive
+        text: "add-constant:"
+      - path: '^internal/tui/'
+        linters:
+          - mnd
+      - path: '^internal/tui/.*_test\.go$'
+        linters:
+          - exhaustruct_v5
 
 output:
   formats:
