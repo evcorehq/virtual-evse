@@ -15,8 +15,9 @@ mark the old one "Superseded by ADR NNNN".
 | [0007](0007-ocpp-recorder.md) | OCPP recorder as a WebSocket proxy outside EVerest |
 | [0008](0008-octane-integration.md) | Test cases stay in Octane; virtual-evse is a station backend behind a gRPC API |
 | [0009](0009-behaviour-tier-reporting.md) | Behaviour-tier results are reported apart from wire conformance |
-| [0010](0010-load-testing-out-of-scope.md) | Load testing is out of scope |
+| [0010](0010-load-testing-out-of-scope.md) | Load testing is out of scope (superseded by 0015) |
 | [0011](0011-ocpp-version-order.md) | OCPP 1.6, 2.0.1 and 2.1 from the start |
 | [0012](0012-following-upstream.md) | Follow EVerest releases with a weekly bump pull request |
 | [0013](0013-user-surfaces.md) | One binary: CLI first, TUI, basic web page, gRPC; Docker image and GitHub Action |
 | [0014](0014-licence-mit.md) | Licence: MIT with a CLA |
+| [0015](0015-fleets.md) | Fleets of up to 100 chargers with full EVerest, one container each |
