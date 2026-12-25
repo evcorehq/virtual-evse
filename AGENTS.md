@@ -32,10 +32,14 @@ Read first:
 | `mqtt` | The EVerest MQTT topic names, and the MQTT client (QoS 0, standard library only) |
 | `carsim` | The car command strings of EvManager; the only package that knows them |
 | `station` | The station API: start, stop, plug in, present a token, session events |
+| `script` | Read and run the scripts of `vevse run`; no OCPP, no verdicts |
+| `pace` | The clock of the waits of a script: speed 1 to 10 |
 | `server` | The station API over gRPC (implements `vevseapi`) |
 | `vevseapi` | Generated from `proto/vevse/v1/station.proto` by `make proto`; never edit by hand |
 | `cmd/vevse` | The `vevse` command: `serve` and its client commands |
 | `internal/testutil` | Fakes of EVerest (runtime and bus) for the server and CLI tests |
+| `internal/remote` | A station of another `vevse serve`, over `vevseapi`, with the methods of `station` |
+| `internal/ocppfile` | Splits EVerest's OCPP message log into messages, and follows it |
 | `internal/ocpplog` | Reads a station's OCPP message log and checks the 1.6 session in it |
 | `internal/cmd/sessioncheck` | The check of [rig/session.sh](rig/README.md); not part of the public API |
 

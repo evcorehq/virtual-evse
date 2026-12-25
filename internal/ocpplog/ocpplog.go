@@ -11,24 +11,17 @@ package ocpplog
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/evcorehq/ocpp16j"
+	"github.com/evcorehq/virtual-evse/internal/ocppfile"
 )
 
 // ErrMalformed is the error Parse wraps, with the ocpp16j error, when a
 // frame in the log is not an OCPP-J 1.6 message.
 var ErrMalformed = errors.New("ocpplog: malformed frame")
-
-// The direction markers of a frame header line.
-const (
-	sentMarker     = ": ChargePoint>CentralSystem "
-	receivedMarker = ": CentralSystem>ChargePoint "
-)
 
 // Frame is one OCPP-J message in the log.
 type Frame struct {
@@ -44,15 +37,40 @@ type Frame struct {
 // Parse reads a log and returns its frames in order. Lines that are not
 // frames, such as "SYS> Connected", are skipped.
 func Parse(r io.Reader) ([]Frame, error) {
-	var parse parser
+	messages, err := split(r)
+	if err != nil {
+		return nil, err
+	}
 
+	frames := make([]Frame, len(messages))
+
+	for index, msg := range messages {
+		message, err := ocpp16j.Parse(msg.Text)
+		if err != nil {
+			return nil, fmt.Errorf("%w at %s: %w", ErrMalformed, msg.Time,
+				err)
+		}
+
+		frames[index] = Frame{
+			Time: msg.Time, Sent: msg.Sent, Message: message,
+		}
+	}
+
+	return frames, nil
+}
+
+// split returns the messages of a log.
+func split(r io.Reader) ([]ocppfile.Message, error) {
+	var messages []ocppfile.Message
+
+	splitter := ocppfile.NewSplitter()
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(nil, maxLine)
 
 	for scanner.Scan() {
-		err := parse.line(scanner.Text())
-		if err != nil {
-			return nil, err
+		msg, complete := splitter.Line(scanner.Text())
+		if complete {
+			messages = append(messages, msg)
 		}
 	}
 
@@ -61,78 +79,13 @@ func Parse(r io.Reader) ([]Frame, error) {
 		return nil, fmt.Errorf("ocpplog: %w", err)
 	}
 
-	err = parse.end()
-	if err != nil {
-		return nil, err
+	msg, complete := splitter.End()
+	if complete {
+		messages = append(messages, msg)
 	}
 
-	return parse.frames, nil
+	return messages, nil
 }
 
 // maxLine bounds one log line.
 const maxLine = 1 << 20
-
-// parser collects the frames of a log, line by line.
-type parser struct {
-	frames  []Frame
-	current *Frame
-	body    bytes.Buffer
-}
-
-func (p *parser) line(line string) error {
-	head, ok := headerOf(line)
-
-	switch {
-	case ok:
-		err := p.end()
-		p.current = &head
-
-		return err
-	case p.current == nil:
-		return nil
-	case strings.TrimSpace(line) == "" && p.body.String() != "":
-		return p.end()
-	default:
-		_, _ = p.body.WriteString(line + "\n")
-
-		return nil
-	}
-}
-
-// end closes the frame being read, if any.
-func (p *parser) end() error {
-	if p.current == nil {
-		return nil
-	}
-
-	raw := bytes.TrimSpace(p.body.Bytes())
-	frame := *p.current
-
-	p.current = nil
-
-	message, err := ocpp16j.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("%w at %s: %w", ErrMalformed, frame.Time, err)
-	}
-
-	frame.Message = message
-	p.frames = append(p.frames, frame)
-	p.body.Reset()
-
-	return nil
-}
-
-// headerOf returns the frame that a header line starts, without its
-// Message;
-// ok is false for any other line.
-func headerOf(line string) (Frame, bool) {
-	if before, _, found := strings.Cut(line, sentMarker); found {
-		return Frame{Time: before, Sent: true, Message: nil}, true
-	}
-
-	if before, _, found := strings.Cut(line, receivedMarker); found {
-		return Frame{Time: before, Sent: false, Message: nil}, true
-	}
-
-	return Frame{Time: "", Sent: false, Message: nil}, false
-}

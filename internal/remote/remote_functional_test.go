@@ -1,0 +1,239 @@
+//go:build !unit && !integration
+
+// SPDX-License-Identifier: MIT
+
+package remote_test
+
+import (
+	"context"
+	"errors"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/internal/remote"
+	"github.com/evcorehq/virtual-evse/internal/testutil"
+	"github.com/evcorehq/virtual-evse/server"
+	"github.com/evcorehq/virtual-evse/station"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
+)
+
+// The tests drive a station of a real server in memory (bufconn), whose
+// EVerest is replaced by the fakes of internal/testutil.
+
+const (
+	stationID   = "cp001"
+	evse1       = 1
+	noSuchEVSE  = 2
+	bufferSize  = 1 << 20
+	waitLimit   = 5 * time.Second
+	maxCurrentA = 32
+	carCurrentA = 16
+)
+
+func demand() carsim.Demand {
+	return carsim.Demand{CurrentA: carCurrentA, Phases: carsim.ThreePhases}
+}
+
+// startRemote starts a station on a server in memory.
+func startRemote(t *testing.T) (*remote.Station, *testutil.Stations) {
+	t.Helper()
+
+	stations := testutil.NewStations(t.TempDir())
+
+	srv, err := server.New(server.Config{NewStation: stations.New})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener := bufconn.Listen(bufferSize)
+	grpcServer := grpc.NewServer()
+	vevseapi.RegisterStationServiceServer(grpcServer, srv)
+
+	go func() { _ = grpcServer.Serve(listener) }() // ends with Stop
+
+	conn, err := grpc.NewClient("passthrough:///bufnet",
+		grpc.WithContextDialer(
+			func(ctx context.Context, _ string) (net.Conn, error) {
+				return listener.DialContext(ctx)
+			}),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = conn.Close()
+		_ = srv.StopAll(context.Background()) // the test is over
+
+		grpcServer.Stop()
+	})
+
+	client := vevseapi.NewStationServiceClient(conn)
+
+	//nolint:exhaustruct_v5 // no security
+	_, err = client.StartStation(t.Context(), &vevseapi.StartStationRequest{
+		Profile: &vevseapi.Profile{
+			OcppVersion: "1.6", StationId: stationID,
+			CsmsUrl: "ws://localhost:8180/", Evses: evse1,
+			ConnectorType: "cType2", MaxCurrentA: maxCurrentA,
+			Vendor: "evcore", Model: "virtual-evse", FirmwareVersion: "0.1",
+		},
+		Demand: remote.DemandOf(demand()),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return remote.New(stationID,
+		func() (vevseapi.StationServiceClient, error) {
+			return client, nil
+		}), stations
+}
+
+func actions(vevse *remote.Station) map[string]func(evse int) error {
+	return map[string]func(evse int) error{
+		"plug in": vevse.PlugIn,
+		"demand": func(evse int) error {
+			return vevse.SetDemand(evse, demand())
+		},
+		"pause":     vevse.Pause,
+		"resume":    vevse.Resume,
+		"car fault": vevse.CarFault,
+		"token": func(evse int) error {
+			return vevse.PresentToken(evse, station.Token{
+				Value: "AABBCCDD", Type: station.TokenISO14443,
+			})
+		},
+		"unplug": vevse.Unplug,
+	}
+}
+
+func TestActions(t *testing.T) {
+	t.Parallel()
+
+	vevse, stations := startRemote(t)
+	calls := actions(vevse)
+
+	for name, call := range calls {
+		err := call(evse1)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		err = call(noSuchEVSE)
+		if status.Code(err) != codes.InvalidArgument {
+			t.Errorf("%s at EVSE 2: %v, want InvalidArgument", name, err)
+		}
+	}
+
+	if got := len(stations.Bus(stationID).Published()); got != len(calls) {
+		t.Errorf("published %d messages, want %d", got, len(calls))
+	}
+}
+
+func TestClientError(t *testing.T) {
+	t.Parallel()
+
+	vevse := remote.New(stationID,
+		func() (vevseapi.StationServiceClient, error) {
+			return nil, station.ErrNotRunning
+		})
+
+	calls := actions(vevse)
+	calls["reboot"] = func(int) error { return vevse.Reboot(t.Context()) }
+	calls["events"] = func(int) error {
+		_, err := vevse.Events(t.Context())
+
+		return err //nolint:wrapcheck // the test reads it
+	}
+	calls["messages"] = func(int) error {
+		_, err := vevse.Messages(t.Context())
+
+		return err //nolint:wrapcheck // the test reads it
+	}
+
+	for name, call := range calls {
+		err := call(evse1)
+		if !errors.Is(err, station.ErrNotRunning) {
+			t.Errorf("%s: got %v, want ErrNotRunning", name, err)
+		}
+	}
+}
+
+func TestEvents(t *testing.T) {
+	t.Parallel()
+
+	vevse, stations := startRemote(t)
+
+	events, err := vevse.Events(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Events returns once the server listens, so one event is enough.
+	stations.Bus(stationID).Push(testutil.EventsFilter,
+		testutil.Event(evse1, station.TransactionStarted, "session-1"))
+
+	select {
+	case got := <-events:
+		if got.EVSE != evse1 || got.Name != station.TransactionStarted ||
+			got.SessionID != "session-1" || got.Time.IsZero() {
+			t.Errorf("got %+v", got)
+		}
+	case <-time.After(waitLimit):
+		t.Fatal("no event")
+	}
+}
+
+func TestMessages_goOnAfterAReboot(t *testing.T) {
+	t.Parallel()
+
+	vevse, stations := startRemote(t)
+
+	messages, err := vevse.Messages(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, boot := range []string{"boot1", "boot2"} {
+		err = stations.LogMessage(stationID, boot,
+			"2026-12-21T12:00:00.5Z: ChargePoint>CentralSystem Heartbeat ",
+			`[2, "`+boot+`", "Heartbeat", {}]`)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		awaitMessage(t, messages, boot)
+
+		err = vevse.Reboot(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// awaitMessage checks the next message, which holds text.
+func awaitMessage(
+	t *testing.T,
+	messages <-chan station.Message,
+	text string,
+) {
+	t.Helper()
+
+	select {
+	case got := <-messages:
+		if !got.Sent || got.Time.IsZero() || !strings.Contains(got.Text, text) {
+			t.Errorf("got %+v, want %s", got, text)
+		}
+	case <-time.After(waitLimit):
+		t.Fatal("no message")
+	}
+}

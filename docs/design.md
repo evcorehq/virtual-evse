@@ -96,7 +96,7 @@ Upstream ships SIL configurations in `config/`, for example
 | Way | Example |
 | --- | --- |
 | CLI, native | `vevse station start --profile cp01.yaml`, then `vevse evse plug-in --evse 1` |
-| CLI, script | `vevse run session.txt` (one command per line) |
+| CLI, script | `vevse run session.txt --station cp01 --speed 10` (one action per line) |
 | TUI | `vevse tui`: stations, EVSE states and live OCPP frames, with keys for plug in, token, unplug, fault |
 | Web page | `vevse serve --http 127.0.0.1:8080`: the same view and buttons in a browser (templ, htmx, Alpine.js) |
 | Docker | `docker run --rm -it ghcr.io/evcorehq/virtual-evse:main vevse tui` |

@@ -229,10 +229,8 @@ CI runs the same commands. Run `make check` before pushing.
   docker CLI with a recording `Runner`, a hand-written fake, and the
   container with a `server` on the fakes of `internal/testutil`.
   `rig/stations.sh` runs the real containers in the `Session` workflow.
-- Fuzz targets: none. The module parses no station or API input: a
-  profile is a Go value that the caller builds. The station API of phase 3
-  brings the first parsers and their fuzz targets.
+- Fuzz targets: `script.FuzzParse`, the script parser.
+- Time: tests of waits run in `testing/synctest`, on a fake clock.
 - Benchmarks: none. No path of this module is on the section 7.3 list.
-- Race tests: none owed. No state is shared across goroutines yet; every
-  level runs under `-race`.
+- Race tests: every level runs under `-race` in CI.
 - Exceptions: the `spike/*.sh` scripts have logic and no bats test yet.

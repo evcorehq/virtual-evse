@@ -49,6 +49,15 @@ func TestDemandValidate(t *testing.T) {
 	}
 }
 
+func TestFault(t *testing.T) {
+	t.Parallel()
+
+	const want = "rcd_current 30;sleep 36000"
+	if got := carsim.Fault(connector1).Payload; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestPlugInAndSetDemandRefuseBadDemand(t *testing.T) {
 	t.Parallel()
 

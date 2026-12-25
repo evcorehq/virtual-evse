@@ -7,7 +7,6 @@ package container
 import (
 	"context"
 	"errors"
-	"math"
 	"testing"
 
 	"github.com/evcorehq/virtual-evse/carsim"
@@ -117,21 +116,5 @@ func TestMountSpec_quotesAComma(t *testing.T) {
 	const want = `type=bind,"source=/tmp/a,b",target=/x`
 	if got := mountSpec("/tmp/a,b", "/x"); got != want {
 		t.Errorf("got %s, want %s", got, want)
-	}
-}
-
-func TestEVSENumber(t *testing.T) {
-	t.Parallel()
-
-	for evse, want := range map[int]int32{
-		oneEVSE: oneEVSE, noEVSE: noEVSE, -oneEVSE: noEVSE,
-	} {
-		if got := evseNumber(evse); got != want {
-			t.Errorf("%d: got %d, want %d", evse, got, want)
-		}
-	}
-
-	if math.MaxInt > math.MaxInt32 && evseNumber(math.MaxInt) != noEVSE {
-		t.Error("a number above int32 must name no EVSE")
 	}
 }

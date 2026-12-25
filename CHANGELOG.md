@@ -21,6 +21,8 @@ with the section names of Conventional Changelog. The project follows
   could not run the image, whose command is `vevse serve`. Use the package
   `container` instead.
 - `server.NewStationFunc` returns the new interface `server.Station`.
+- `server.Station` and `vevseapi.StationServiceClient` have the new methods of
+  the station API (see Features), so other implementations must add them.
 
 ### Bug Fixes
 
@@ -104,6 +106,15 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `vevse run FILE` runs a script on a station: `plug-in`, `unplug`,
+  `token`, `demand`, `pause`, `resume`, `car-fault`, `reboot`, `wait` and
+  `wait-for`, one per line. `--speed` shortens the waits, 1x to 10x. The new
+  packages `script` and `pace` hold the parser, the runner and the clock.
+- The station API has three new calls. `CarFault` makes the car leak
+  current to earth, `RebootStation` cuts the power of a station and starts
+  it again, and `WatchMessages` streams its OCPP messages. The CLI has them
+  as `evse car-fault`, `station reboot` and `messages`, and `station` as
+  `CarFault`, `Reboot` and `Messages`.
 - `vevse serve --backend docker` runs each station in a container of its
   own, so one server runs many stations at once
   ([ADR 0015](docs/adr/0015-fleets.md)). `--image` names the image. The new

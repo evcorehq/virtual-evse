@@ -46,6 +46,9 @@ var errUsage = errors.New("usage")
 // errVersion means the server speaks another API version.
 var errVersion = errors.New("server speaks another API version")
 
+// errFailed means that a script did not run to its end.
+var errFailed = errors.New("script failed")
+
 // options are the global flags.
 type options struct {
 	server string
@@ -83,6 +86,10 @@ func exitCode(err error) int {
 		return exitUsage
 	}
 
+	if errors.Is(err, errFailed) && status.Code(err) != codes.Unavailable {
+		return exitRefused
+	}
+
 	grpcStatus, ok := status.FromError(err)
 	if !ok {
 		return exitUsage // cobra's own errors: unknown command or flag
@@ -110,7 +117,8 @@ func newRoot(opts *options) *cobra.Command {
 		"output format: text or json")
 
 	root.AddCommand(newServe(), newVersion(opts), newStationCmd(opts),
-		newEVSECmd(opts), newTokenCmd(opts), newEventsCmd(opts))
+		newEVSECmd(opts), newTokenCmd(opts), newEventsCmd(opts),
+		newRun(opts), newMessagesCmd(opts))
 
 	return root
 }

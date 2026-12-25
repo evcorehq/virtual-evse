@@ -1202,6 +1202,287 @@ func (x *WatchEventsResponse) GetTime() *timestamppb.Timestamp {
 	return nil
 }
 
+// CarFaultRequest names the EVSE.
+type CarFaultRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StationId     string                 `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	Evse          int32                  `protobuf:"varint,2,opt,name=evse,proto3" json:"evse,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CarFaultRequest) Reset() {
+	*x = CarFaultRequest{}
+	mi := &file_vevse_v1_station_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CarFaultRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CarFaultRequest) ProtoMessage() {}
+
+func (x *CarFaultRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_station_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CarFaultRequest.ProtoReflect.Descriptor instead.
+func (*CarFaultRequest) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_station_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *CarFaultRequest) GetStationId() string {
+	if x != nil {
+		return x.StationId
+	}
+	return ""
+}
+
+func (x *CarFaultRequest) GetEvse() int32 {
+	if x != nil {
+		return x.Evse
+	}
+	return 0
+}
+
+// CarFaultResponse has no fields.
+type CarFaultResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CarFaultResponse) Reset() {
+	*x = CarFaultResponse{}
+	mi := &file_vevse_v1_station_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CarFaultResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CarFaultResponse) ProtoMessage() {}
+
+func (x *CarFaultResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_station_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CarFaultResponse.ProtoReflect.Descriptor instead.
+func (*CarFaultResponse) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_station_proto_rawDescGZIP(), []int{24}
+}
+
+// RebootStationRequest names the station.
+type RebootStationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StationId     string                 `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RebootStationRequest) Reset() {
+	*x = RebootStationRequest{}
+	mi := &file_vevse_v1_station_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RebootStationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RebootStationRequest) ProtoMessage() {}
+
+func (x *RebootStationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_station_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RebootStationRequest.ProtoReflect.Descriptor instead.
+func (*RebootStationRequest) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_station_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *RebootStationRequest) GetStationId() string {
+	if x != nil {
+		return x.StationId
+	}
+	return ""
+}
+
+// RebootStationResponse has no fields.
+type RebootStationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RebootStationResponse) Reset() {
+	*x = RebootStationResponse{}
+	mi := &file_vevse_v1_station_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RebootStationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RebootStationResponse) ProtoMessage() {}
+
+func (x *RebootStationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_station_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RebootStationResponse.ProtoReflect.Descriptor instead.
+func (*RebootStationResponse) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_station_proto_rawDescGZIP(), []int{26}
+}
+
+// WatchMessagesRequest names the station.
+type WatchMessagesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StationId     string                 `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchMessagesRequest) Reset() {
+	*x = WatchMessagesRequest{}
+	mi := &file_vevse_v1_station_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchMessagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchMessagesRequest) ProtoMessage() {}
+
+func (x *WatchMessagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_station_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchMessagesRequest.ProtoReflect.Descriptor instead.
+func (*WatchMessagesRequest) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_station_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *WatchMessagesRequest) GetStationId() string {
+	if x != nil {
+		return x.StationId
+	}
+	return ""
+}
+
+// WatchMessagesResponse is one OCPP-J message.
+type WatchMessagesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When EVerest logged the message.
+	Time *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=time,proto3" json:"time,omitempty"`
+	// True for a message the station sent, false for one it received.
+	Sent bool `protobuf:"varint,2,opt,name=sent,proto3" json:"sent,omitempty"`
+	// The OCPP-J message, as compact JSON text.
+	Text          string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchMessagesResponse) Reset() {
+	*x = WatchMessagesResponse{}
+	mi := &file_vevse_v1_station_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchMessagesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchMessagesResponse) ProtoMessage() {}
+
+func (x *WatchMessagesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_station_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchMessagesResponse.ProtoReflect.Descriptor instead.
+func (*WatchMessagesResponse) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_station_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *WatchMessagesResponse) GetTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Time
+	}
+	return nil
+}
+
+func (x *WatchMessagesResponse) GetSent() bool {
+	if x != nil {
+		return x.Sent
+	}
+	return false
+}
+
+func (x *WatchMessagesResponse) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
 var File_vevse_v1_station_proto protoreflect.FileDescriptor
 
 const file_vevse_v1_station_proto_rawDesc = "" +
@@ -1279,7 +1560,23 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x03 \x01(\tR\tsessionId\x12.\n" +
-	"\x04time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04time2\xc8\x05\n" +
+	"\x04time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\"D\n" +
+	"\x0fCarFaultRequest\x12\x1d\n" +
+	"\n" +
+	"station_id\x18\x01 \x01(\tR\tstationId\x12\x12\n" +
+	"\x04evse\x18\x02 \x01(\x05R\x04evse\"\x12\n" +
+	"\x10CarFaultResponse\"5\n" +
+	"\x14RebootStationRequest\x12\x1d\n" +
+	"\n" +
+	"station_id\x18\x01 \x01(\tR\tstationId\"\x17\n" +
+	"\x15RebootStationResponse\"5\n" +
+	"\x14WatchMessagesRequest\x12\x1d\n" +
+	"\n" +
+	"station_id\x18\x01 \x01(\tR\tstationId\"o\n" +
+	"\x15WatchMessagesResponse\x12.\n" +
+	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x12\n" +
+	"\x04sent\x18\x02 \x01(\bR\x04sent\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text2\xb1\a\n" +
 	"\x0eStationService\x12G\n" +
 	"\n" +
 	"GetVersion\x12\x1b.vevse.v1.GetVersionRequest\x1a\x1c.vevse.v1.GetVersionResponse\x12M\n" +
@@ -1290,8 +1587,11 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\tSetDemand\x12\x1a.vevse.v1.SetDemandRequest\x1a\x1b.vevse.v1.SetDemandResponse\x128\n" +
 	"\x05Pause\x12\x16.vevse.v1.PauseRequest\x1a\x17.vevse.v1.PauseResponse\x12;\n" +
 	"\x06Resume\x12\x17.vevse.v1.ResumeRequest\x1a\x18.vevse.v1.ResumeResponse\x12M\n" +
-	"\fPresentToken\x12\x1d.vevse.v1.PresentTokenRequest\x1a\x1e.vevse.v1.PresentTokenResponse\x12L\n" +
-	"\vWatchEvents\x12\x1c.vevse.v1.WatchEventsRequest\x1a\x1d.vevse.v1.WatchEventsResponse0\x01B4Z2github.com/evcorehq/virtual-evse/vevseapi;vevseapib\x06proto3"
+	"\fPresentToken\x12\x1d.vevse.v1.PresentTokenRequest\x1a\x1e.vevse.v1.PresentTokenResponse\x12A\n" +
+	"\bCarFault\x12\x19.vevse.v1.CarFaultRequest\x1a\x1a.vevse.v1.CarFaultResponse\x12P\n" +
+	"\rRebootStation\x12\x1e.vevse.v1.RebootStationRequest\x1a\x1f.vevse.v1.RebootStationResponse\x12L\n" +
+	"\vWatchEvents\x12\x1c.vevse.v1.WatchEventsRequest\x1a\x1d.vevse.v1.WatchEventsResponse0\x01\x12R\n" +
+	"\rWatchMessages\x12\x1e.vevse.v1.WatchMessagesRequest\x1a\x1f.vevse.v1.WatchMessagesResponse0\x01B4Z2github.com/evcorehq/virtual-evse/vevseapi;vevseapib\x06proto3"
 
 var (
 	file_vevse_v1_station_proto_rawDescOnce sync.Once
@@ -1305,7 +1605,7 @@ func file_vevse_v1_station_proto_rawDescGZIP() []byte {
 	return file_vevse_v1_station_proto_rawDescData
 }
 
-var file_vevse_v1_station_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_vevse_v1_station_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_vevse_v1_station_proto_goTypes = []any{
 	(*GetVersionRequest)(nil),     // 0: vevse.v1.GetVersionRequest
 	(*GetVersionResponse)(nil),    // 1: vevse.v1.GetVersionResponse
@@ -1330,39 +1630,52 @@ var file_vevse_v1_station_proto_goTypes = []any{
 	(*PresentTokenResponse)(nil),  // 20: vevse.v1.PresentTokenResponse
 	(*WatchEventsRequest)(nil),    // 21: vevse.v1.WatchEventsRequest
 	(*WatchEventsResponse)(nil),   // 22: vevse.v1.WatchEventsResponse
-	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
+	(*CarFaultRequest)(nil),       // 23: vevse.v1.CarFaultRequest
+	(*CarFaultResponse)(nil),      // 24: vevse.v1.CarFaultResponse
+	(*RebootStationRequest)(nil),  // 25: vevse.v1.RebootStationRequest
+	(*RebootStationResponse)(nil), // 26: vevse.v1.RebootStationResponse
+	(*WatchMessagesRequest)(nil),  // 27: vevse.v1.WatchMessagesRequest
+	(*WatchMessagesResponse)(nil), // 28: vevse.v1.WatchMessagesResponse
+	(*timestamppb.Timestamp)(nil), // 29: google.protobuf.Timestamp
 }
 var file_vevse_v1_station_proto_depIdxs = []int32{
 	2,  // 0: vevse.v1.StartStationRequest.profile:type_name -> vevse.v1.Profile
 	3,  // 1: vevse.v1.StartStationRequest.demand:type_name -> vevse.v1.Demand
 	3,  // 2: vevse.v1.SetDemandRequest.demand:type_name -> vevse.v1.Demand
 	18, // 3: vevse.v1.PresentTokenRequest.token:type_name -> vevse.v1.Token
-	23, // 4: vevse.v1.WatchEventsResponse.time:type_name -> google.protobuf.Timestamp
-	0,  // 5: vevse.v1.StationService.GetVersion:input_type -> vevse.v1.GetVersionRequest
-	4,  // 6: vevse.v1.StationService.StartStation:input_type -> vevse.v1.StartStationRequest
-	6,  // 7: vevse.v1.StationService.StopStation:input_type -> vevse.v1.StopStationRequest
-	8,  // 8: vevse.v1.StationService.PlugIn:input_type -> vevse.v1.PlugInRequest
-	10, // 9: vevse.v1.StationService.Unplug:input_type -> vevse.v1.UnplugRequest
-	12, // 10: vevse.v1.StationService.SetDemand:input_type -> vevse.v1.SetDemandRequest
-	14, // 11: vevse.v1.StationService.Pause:input_type -> vevse.v1.PauseRequest
-	16, // 12: vevse.v1.StationService.Resume:input_type -> vevse.v1.ResumeRequest
-	19, // 13: vevse.v1.StationService.PresentToken:input_type -> vevse.v1.PresentTokenRequest
-	21, // 14: vevse.v1.StationService.WatchEvents:input_type -> vevse.v1.WatchEventsRequest
-	1,  // 15: vevse.v1.StationService.GetVersion:output_type -> vevse.v1.GetVersionResponse
-	5,  // 16: vevse.v1.StationService.StartStation:output_type -> vevse.v1.StartStationResponse
-	7,  // 17: vevse.v1.StationService.StopStation:output_type -> vevse.v1.StopStationResponse
-	9,  // 18: vevse.v1.StationService.PlugIn:output_type -> vevse.v1.PlugInResponse
-	11, // 19: vevse.v1.StationService.Unplug:output_type -> vevse.v1.UnplugResponse
-	13, // 20: vevse.v1.StationService.SetDemand:output_type -> vevse.v1.SetDemandResponse
-	15, // 21: vevse.v1.StationService.Pause:output_type -> vevse.v1.PauseResponse
-	17, // 22: vevse.v1.StationService.Resume:output_type -> vevse.v1.ResumeResponse
-	20, // 23: vevse.v1.StationService.PresentToken:output_type -> vevse.v1.PresentTokenResponse
-	22, // 24: vevse.v1.StationService.WatchEvents:output_type -> vevse.v1.WatchEventsResponse
-	15, // [15:25] is the sub-list for method output_type
-	5,  // [5:15] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	29, // 4: vevse.v1.WatchEventsResponse.time:type_name -> google.protobuf.Timestamp
+	29, // 5: vevse.v1.WatchMessagesResponse.time:type_name -> google.protobuf.Timestamp
+	0,  // 6: vevse.v1.StationService.GetVersion:input_type -> vevse.v1.GetVersionRequest
+	4,  // 7: vevse.v1.StationService.StartStation:input_type -> vevse.v1.StartStationRequest
+	6,  // 8: vevse.v1.StationService.StopStation:input_type -> vevse.v1.StopStationRequest
+	8,  // 9: vevse.v1.StationService.PlugIn:input_type -> vevse.v1.PlugInRequest
+	10, // 10: vevse.v1.StationService.Unplug:input_type -> vevse.v1.UnplugRequest
+	12, // 11: vevse.v1.StationService.SetDemand:input_type -> vevse.v1.SetDemandRequest
+	14, // 12: vevse.v1.StationService.Pause:input_type -> vevse.v1.PauseRequest
+	16, // 13: vevse.v1.StationService.Resume:input_type -> vevse.v1.ResumeRequest
+	19, // 14: vevse.v1.StationService.PresentToken:input_type -> vevse.v1.PresentTokenRequest
+	23, // 15: vevse.v1.StationService.CarFault:input_type -> vevse.v1.CarFaultRequest
+	25, // 16: vevse.v1.StationService.RebootStation:input_type -> vevse.v1.RebootStationRequest
+	21, // 17: vevse.v1.StationService.WatchEvents:input_type -> vevse.v1.WatchEventsRequest
+	27, // 18: vevse.v1.StationService.WatchMessages:input_type -> vevse.v1.WatchMessagesRequest
+	1,  // 19: vevse.v1.StationService.GetVersion:output_type -> vevse.v1.GetVersionResponse
+	5,  // 20: vevse.v1.StationService.StartStation:output_type -> vevse.v1.StartStationResponse
+	7,  // 21: vevse.v1.StationService.StopStation:output_type -> vevse.v1.StopStationResponse
+	9,  // 22: vevse.v1.StationService.PlugIn:output_type -> vevse.v1.PlugInResponse
+	11, // 23: vevse.v1.StationService.Unplug:output_type -> vevse.v1.UnplugResponse
+	13, // 24: vevse.v1.StationService.SetDemand:output_type -> vevse.v1.SetDemandResponse
+	15, // 25: vevse.v1.StationService.Pause:output_type -> vevse.v1.PauseResponse
+	17, // 26: vevse.v1.StationService.Resume:output_type -> vevse.v1.ResumeResponse
+	20, // 27: vevse.v1.StationService.PresentToken:output_type -> vevse.v1.PresentTokenResponse
+	24, // 28: vevse.v1.StationService.CarFault:output_type -> vevse.v1.CarFaultResponse
+	26, // 29: vevse.v1.StationService.RebootStation:output_type -> vevse.v1.RebootStationResponse
+	22, // 30: vevse.v1.StationService.WatchEvents:output_type -> vevse.v1.WatchEventsResponse
+	28, // 31: vevse.v1.StationService.WatchMessages:output_type -> vevse.v1.WatchMessagesResponse
+	19, // [19:32] is the sub-list for method output_type
+	6,  // [6:19] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_vevse_v1_station_proto_init() }
@@ -1376,7 +1689,7 @@ func file_vevse_v1_station_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vevse_v1_station_proto_rawDesc), len(file_vevse_v1_station_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
