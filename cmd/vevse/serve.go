@@ -8,11 +8,13 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/container"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
@@ -24,8 +26,22 @@ import (
 // wrapServe prefixes the errors of serve.
 const wrapServe = "serve: %w"
 
-// stopWait bounds how long serve waits for its stations to stop.
-const stopWait = 30 * time.Second
+// stopWait bounds how long serve waits for its stations to stop, and
+// callsWait how long it waits for running calls, such as an open event
+// stream, before it ends them.
+const (
+	stopWait  = 2 * time.Minute
+	callsWait = 5 * time.Second
+)
+
+// The values of --backend (ADR 0005, ADR 0015).
+const (
+	backendProcess = "process"
+	backendDocker  = "docker"
+)
+
+// defaultImage is the image that CI builds from the main branch.
+const defaultImage = "ghcr.io/evcorehq/virtual-evse:main"
 
 // serveFlags are the flags of vevse serve.
 type serveFlags struct {
@@ -33,17 +49,23 @@ type serveFlags struct {
 	dataDir string
 	prefix  string
 	broker  string
+	backend string
+	image   string
 }
 
 func newServe() *cobra.Command {
-	flags := &serveFlags{grpc: "", dataDir: "", prefix: "", broker: ""}
+	flags := &serveFlags{
+		grpc: "", dataDir: "", prefix: "", broker: "", backend: "", image: "",
+	}
 
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run stations and serve the gRPC API",
-		Long: "serve runs the stations with EVerest on this host (process " +
-			"backend), one at a time, each in <data-dir>/<station id>, " +
-			"and serves the gRPC API until it is stopped.",
+		Long: "serve runs the stations, each in <data-dir>/<station id>, " +
+			"and serves the gRPC API until it is stopped. The process " +
+			"backend runs EVerest on this host, one station at a time. " +
+			"The docker backend runs each station in a container of its " +
+			"own, many at a time; its data folder belongs to one server.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return serve(cmd.Context(), flags, cmd)
@@ -59,7 +81,11 @@ func newServe() *cobra.Command {
 	cmd.Flags().StringVar(&flags.prefix, "everest-prefix",
 		backend.DefaultPrefix, "EVerest installation")
 	cmd.Flags().StringVar(&flags.broker, "broker", backend.DefaultBroker,
-		"MQTT broker program")
+		"MQTT broker program of the process backend")
+	cmd.Flags().StringVar(&flags.backend, "backend", backendProcess,
+		"where stations run: process or docker")
+	cmd.Flags().StringVar(&flags.image, "image", defaultImage,
+		"virtual-evse image of the docker backend")
 
 	return cmd
 }
@@ -70,50 +96,29 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 			flags.dataDir)
 	}
 
-	runtime := &backend.Process{Prefix: flags.prefix, Broker: flags.broker}
+	newStation, err := flags.newStation()
+	if err != nil {
+		return err
+	}
 
-	srv, err := server.New(server.Config{
-		NewStation: func(
-			prof profile.Profile,
-			demand carsim.Demand,
-		) (*station.Station, error) {
-			dir, err := stationDir(flags.dataDir, prof.StationID)
-			if err != nil {
-				return nil, err
-			}
-
-			return station.New(station.Config{
-				Profile:    prof,
-				Dir:        dir,
-				EVerestDir: "",
-				Runtime:    runtime,
-				Image:      "",
-				Dial: station.DialBroker(backend.BrokerAddress,
-					"vevse-"+prof.StationID),
-				Demand: demand,
-			})
-		},
-	})
+	srv, err := server.New(server.Config{NewStation: newStation})
 	if err != nil {
 		return fmt.Errorf(wrapServe, err)
 	}
 
-	var config net.ListenConfig
-
-	listener, err := config.Listen(ctx, "tcp", flags.grpc)
+	listener, err := flags.listen(ctx)
 	if err != nil {
 		return fmt.Errorf(wrapServe, err)
 	}
 
-	grpcServer := grpc.NewServer()
+	// A call that starts a station cleans up after itself, so Stop waits
+	// for the running calls.
+	grpcServer := grpc.NewServer(grpc.WaitForHandlers(true))
 	vevseapi.RegisterStationServiceServer(grpcServer, srv)
 
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), "serving", listener.Addr())
 
-	go func() {
-		<-ctx.Done()
-		grpcServer.GracefulStop()
-	}()
+	go stopServer(ctx, grpcServer)
 
 	err = grpcServer.Serve(listener)
 	if err != nil {
@@ -126,6 +131,104 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 	defer cancel()
 
 	return srv.StopAll(stopCtx) //nolint:wrapcheck // a gRPC status
+}
+
+// listen opens the gRPC address. With the docker backend it then removes
+// the containers of a server that crashed: the address is ours, so no other
+// server uses it with this folder.
+func (f *serveFlags) listen(ctx context.Context) (net.Listener, error) {
+	var config net.ListenConfig
+
+	listener, err := config.Listen(ctx, "tcp", f.grpc)
+	if err != nil || f.backend != backendDocker {
+		return listener, err //nolint:wrapcheck // serve wraps it
+	}
+
+	err = container.Sweep(ctx, container.Exec, f.dataDir)
+	if err != nil {
+		_ = listener.Close() // the sweep error is reported
+
+		return nil, err //nolint:wrapcheck // serve wraps it
+	}
+
+	return listener, nil
+}
+
+// stopServer waits for ctx, then lets the running calls end for callsWait
+// and ends the rest.
+func stopServer(ctx context.Context, grpcServer *grpc.Server) {
+	<-ctx.Done()
+
+	timer := time.AfterFunc(callsWait, grpcServer.Stop)
+	defer timer.Stop()
+
+	grpcServer.GracefulStop()
+}
+
+// newStation returns the station factory of the chosen backend.
+func (f *serveFlags) newStation() (server.NewStationFunc, error) {
+	switch f.backend {
+	case backendProcess:
+		return f.processStation(), nil
+	case backendDocker:
+		return f.dockerStation, nil
+	default:
+		return nil, fmt.Errorf("%w: --backend %q is not %s or %s", errUsage,
+			f.backend, backendProcess, backendDocker)
+	}
+}
+
+// processStation returns a factory of stations that run on this host.
+func (f *serveFlags) processStation() server.NewStationFunc {
+	runtime := &backend.Process{Prefix: f.prefix, Broker: f.broker}
+
+	return func(
+		prof profile.Profile,
+		demand carsim.Demand,
+	) (server.Station, error) {
+		dir, err := stationDir(f.dataDir, prof.StationID)
+		if err != nil {
+			return nil, err
+		}
+
+		vevse, err := station.New(station.Config{
+			Profile:    prof,
+			Dir:        dir,
+			EVerestDir: "",
+			Runtime:    runtime,
+			Dial: station.DialBroker(backend.BrokerAddress,
+				"vevse-"+prof.StationID),
+			Demand: demand,
+		})
+		if err != nil {
+			return nil, err //nolint:wrapcheck // server maps the error
+		}
+
+		return vevse, nil
+	}
+}
+
+// dockerStation builds a station that runs in a container.
+//
+//nolint:ireturn // server.NewStationFunc returns the interface
+func (f *serveFlags) dockerStation(
+	prof profile.Profile,
+	demand carsim.Demand,
+) (server.Station, error) {
+	vevse, err := container.New(container.Config{
+		Profile: prof,
+		Demand:  demand,
+		DataDir: f.dataDir,
+		Image:   f.image,
+		User:    fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
+		Run:     container.Exec,
+		Dial:    container.Dial,
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // server maps the error
+	}
+
+	return vevse, nil
 }
 
 // stationDir returns the folder of the station id under dataDir. It

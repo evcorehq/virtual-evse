@@ -70,14 +70,11 @@ type Files map[string][]byte
 // Render validates the profile and returns the files EVerest needs for it:
 // [ManagerFile], and [OCPP16File] or [DeviceModelFile].
 //
-// dir is the station folder as EVerest sees it: an absolute path that
-// EVerest can write to. The files name it, because EVerest reads
-// [OCPP16File] there and keeps the station's OCPP databases and
-// [OCPPLogDir] in it. When
-// EVerest runs in a container, dir is the path inside the container, not
-// the host folder: under the docker backend it is
-// [github.com/evcorehq/virtual-evse/backend.ConfigMount] ("/etc/vevse").
-// Either way, a new host folder starts a new station; the path EVerest
+// dir is the station folder as EVerest sees it: an absolute path that EVerest
+// can write to. The files name it, because EVerest reads [OCPP16File] there
+// and keeps the station's OCPP databases and [OCPPLogDir] in it. When EVerest
+// runs in a container, dir is the path inside the container, not the host
+// folder. Either way, a new host folder starts a new station; the path EVerest
 // sees can stay the same.
 func Render(prof profile.Profile, dir string) (Files, error) {
 	err := prof.Validate()

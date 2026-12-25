@@ -14,15 +14,19 @@ with the section names of Conventional Changelog. The project follows
   argument, and refuses a folder that is not absolute or that holds a
   double quote, a backslash or a control character
   (`render.ErrInvalidDir`). Callers that passed only the profile add the
-  folder: the host folder for the process backend, `backend.ConfigMount`
-  under the docker backend.
+  folder.
   ([#13](https://github.com/evcorehq/virtual-evse/pull/13))
+- `backend`: `Docker`, `RunArgs`, `Runner`, `ConfigMount` and
+  `Station.Image` are gone, and so is `station.Config.Image`. That backend
+  could not run the image, whose command is `vevse serve`. Use the package
+  `container` instead.
+- `server.NewStationFunc` returns the new interface `server.Station`.
 
 ### Bug Fixes
 
 - `station`: `Config.EVerestDir` is checked as a slash path (`path.IsAbs`),
   since it is the folder EVerest sees on Linux. On Windows the host check
-  (`filepath.IsAbs`) refused `/etc/vevse`, the docker backend's folder.
+  (`filepath.IsAbs`) refused a folder such as `/etc/vevse`.
 
 - `render`: EVerest 2026.10.0 ignored the OCPP 1.6 settings, so a 1.6
   station booted with EVerest's own identity, vendor and model. OCPPmulti
@@ -34,12 +38,15 @@ with the section names of Conventional Changelog. The project follows
 - `render`: the manager configuration starts `token_api`
   (`auth_token_provider_API`) and one `evse_api_N`
   (`evse_manager_consumer_API`) per EVSE, for the station API.
-- `backend`: the docker backend mounts the station folder writable, since
-  EVerest writes its databases there.
 - `render`: EVerest writes the OCPP message log of a station to its own
   folder, `render.OCPPLogDir` (`ocpp-logs`) in the station folder, instead
   of the shared `/tmp/everest_ocpp_logs`, so stations no longer mix their
   logs.
+
+- `server`: `StopAll` stops up to 16 stations at the same time, not one
+  after the other.
+- `vevse serve` ends an open `events` stream 5 seconds after it is told to
+  stop. Before, the stream kept the server running.
 
 ### Documentation
 
@@ -48,13 +55,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Tests
 
-- The test fakes and the session check test pass on Windows again. The
-  fake station factory joined a Windows host folder and the station id
-  with "/" and used that path as the folder EVerest sees, which
-  `render.Render` refuses. It now gives EVerest a Linux path, as the docker
-  backend does. The session check test no longer writes a log file with a
-  colon in its name, which Windows refuses. TestStart_otherCallsDoNotWait
-  fails instead of hanging when Start ends before it dials.
+- The test fakes and the session check test pass on Windows again. The fake
+  station factory joined a Windows host folder and the station id with "/" and
+  used that path as the folder EVerest sees, which `render.Render` refuses. It
+  now gives EVerest a Linux path. The session check test no longer writes a
+  log file with a colon in its name, which Windows refuses.
+  TestStart_otherCallsDoNotWait fails instead of hanging when Start ends
+  before it dials.
 
 - `rig/session.sh` runs a full OCPP 1.6 session (boot, authorize, start,
   meter values, stop) of a station in the image against a CSMS of the
@@ -97,6 +104,16 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `vevse serve --backend docker` runs each station in a container of its
+  own, so one server runs many stations at once
+  ([ADR 0015](docs/adr/0015-fleets.md)). `--image` names the image. The new
+  package `container` holds the station; the server removes its containers
+  when it stops, and those of a crashed server when it starts.
+- CI publishes the image from `main` as
+  `ghcr.io/evcorehq/virtual-evse:main` and `:sha-<commit>`, for
+  `linux/amd64` and `linux/arm64`.
+- `WatchEvents` sends its response header once the caller is registered, so
+  a client knows from when on it misses no event.
 - The station API over gRPC (roadmap phase 3, ADR 0008):
   `proto/vevse/v1/station.proto` is the contract, `vevseapi` holds the
   generated Go code, and the package `server` implements it on top of
@@ -121,8 +138,7 @@ with the section names of Conventional Changelog. The project follows
   waits until the API modules report ready and every EVSE reports
   `Enabled`, or `Disabled` when it was made Inoperative before a restart.
   The API talks to EVerest over MQTT only and never sends an OCPP message.
-  `Config.EVerestDir` names the station folder as EVerest sees it
-  (`backend.ConfigMount` under the docker backend).
+  `Config.EVerestDir` names the station folder as EVerest sees it.
 - `backend.Process`: the process backend (ADR 0005). It runs one station
   at a time (`ErrStationExists`). It starts the MQTT broker on
   `127.0.0.1:1883`, unless another program serves that address or the
@@ -147,5 +163,5 @@ with the section names of Conventional Changelog. The project follows
 - Add the Go module `github.com/evcorehq/virtual-evse` (roadmap phase 2)
   with the packages `profile` (station profile and validation), `render`
   (EVerest manager YAML, OCPP 1.6 JSON, OCPP 2.0.1 and 2.1 device model
-  variables), `backend` (runtime interface, docker backend) and `mqtt`
+  variables), `backend` (runtime interface) and `mqtt`
   (EVerest topic names).

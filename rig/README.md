@@ -45,6 +45,19 @@ lists every setting.
 The station runs with the host network: EVerest reaches the target on
 127.0.0.1, and its broker takes port 1883 of the host.
 
+## Several stations at once
+
+[stations.sh](stations.sh) runs one session on each of 3 stations at the
+same time. One `vevse serve --backend docker` drives them, each in a
+container of its own ([ADR 0015](../docs/adr/0015-fleets.md)). The script
+needs a CSMS that already runs, and fails when a container is left at the
+end:
+
+```sh
+KEEP_UP=1 rig/session.sh engine ../ocpp-conformance out/engine
+rig/stations.sh out/engine/stations
+```
+
 ## The check
 
 EVerest writes every OCPP message of the station to
@@ -73,6 +86,7 @@ target.
 
 The workflow [session.yml](../.github/workflows/session.yml) runs both
 targets on pull requests that change the station or the image, every
-Monday at 06:00 UTC, and by hand. It builds the image with the Image
+Monday at 06:00 UTC, and by hand. Against the engine it also runs
+`stations.sh`. It builds the image with the Image
 workflow's cache, pins the ocpp-conformance commit, and uploads
 `out/<target>` as the artifact `session-<target>`.

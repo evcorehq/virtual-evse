@@ -99,7 +99,7 @@ Upstream ships SIL configurations in `config/`, for example
 | CLI, script | `vevse run session.txt` (one command per line) |
 | TUI | `vevse tui`: stations, EVSE states and live OCPP frames, with keys for plug in, token, unplug, fault |
 | Web page | `vevse serve --http 127.0.0.1:8080`: the same view and buttons in a browser (templ, htmx, Alpine.js) |
-| Docker | `docker run --rm -it ghcr.io/evcorehq/virtual-evse vevse tui` |
+| Docker | `docker run --rm -it ghcr.io/evcorehq/virtual-evse:main vevse tui` |
 | GitHub Action | `uses: evcorehq/virtual-evse@v1` with `csms-url`, `ocpp-version` and `script` |
 | Octane | A behaviour-tier story; Octane calls `vevse serve --grpc` |
 
@@ -109,7 +109,7 @@ CLI command is a client of that server over the gRPC API, found with
 in a container, for example:
 
 ```text
-docker run -d -p 50051:50051 ghcr.io/evcorehq/virtual-evse vevse serve
+docker run -d -p 127.0.0.1:50051:50051 ghcr.io/evcorehq/virtual-evse:main
 vevse --server 127.0.0.1:50051 station start --profile cp01.yaml   # native CLI
 docker exec <container> vevse evse plug-in --evse 1                # CLI in the container
 ```

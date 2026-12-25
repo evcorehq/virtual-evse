@@ -96,13 +96,10 @@ type Config struct {
 	Dir string
 	// EVerestDir is the station folder as EVerest sees it: an absolute
 	// slash path, since EVerest runs on Linux. Empty means Dir, which is
-	// right when EVerest runs on this host (backend.Process). Under
-	// backend.Docker it is backend.ConfigMount.
+	// right when EVerest runs on this host (backend.Process).
 	EVerestDir string
 	// Runtime starts and stops EVerest, for example a *backend.Process.
 	Runtime backend.Runtime
-	// Image is the virtual-evse image, for the docker backend.
-	Image string
 	// Dial connects to the station's MQTT broker. [DialBroker] returns
 	// one for a broker address.
 	Dial DialFunc
@@ -221,7 +218,6 @@ func (s *Station) Start(ctx context.Context) error {
 
 	err = s.cfg.Runtime.Start(ctx, backend.Station{
 		Name:      s.name(),
-		Image:     s.cfg.Image,
 		ConfigDir: s.cfg.Dir,
 		Env:       nil,
 	})

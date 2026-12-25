@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/internal/testutil"
+	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
@@ -348,5 +350,53 @@ func TestWatchEvents(t *testing.T) {
 	err = srv.StopAll(t.Context())
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// remote is a station whose answers come from another gRPC server.
+type remote struct {
+	server.Station
+
+	err error
+}
+
+func (*remote) Start(context.Context) error { return nil }
+
+func (r *remote) Stop(context.Context) error { return r.err }
+
+func (r *remote) PlugIn(int) error { return r.err }
+
+func TestServer_keepsTheStatusOfARemoteStation(t *testing.T) {
+	t.Parallel()
+
+	srv, err := server.New(server.Config{NewStation: func(
+		profile.Profile, carsim.Demand,
+	) (server.Station, error) {
+		return &remote{
+			Station: nil,
+			err:     status.Error(codes.InvalidArgument, "no such EVSE"),
+		}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = srv.StartStation(t.Context(), &vevseapi.StartStationRequest{
+		Profile: testProfile(), Demand: testDemand(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = srv.PlugIn(t.Context(), &vevseapi.PlugInRequest{
+		StationId: stationID, Evse: evse1,
+	})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Errorf("PlugIn: got %v, want InvalidArgument", err)
+	}
+
+	err = srv.StopAll(t.Context())
+	if status.Code(err) != codes.InvalidArgument {
+		t.Errorf("StopAll: got %v, want InvalidArgument", err)
 	}
 }

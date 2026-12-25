@@ -8,6 +8,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/container"
+	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/station"
 )
 
@@ -33,5 +36,67 @@ func TestStationDir_joinsTheID(t *testing.T) {
 	const want = "/var/lib/vevse/cp.001"
 	if dir != want {
 		t.Errorf("got %q, want %q", dir, want)
+	}
+}
+
+func testFlags(backendName string) *serveFlags {
+	return &serveFlags{
+		grpc: "", dataDir: "/var/lib/vevse", prefix: "", broker: "",
+		backend: backendName, image: defaultImage,
+	}
+}
+
+func TestNewStation_unknownBackend(t *testing.T) {
+	t.Parallel()
+
+	_, err := testFlags("podman").newStation()
+	if !errors.Is(err, errUsage) {
+		t.Errorf("got %v, want errUsage", err)
+	}
+}
+
+// newWithLocalCSMS builds a station whose CSMS listens on localhost.
+func newWithLocalCSMS(t *testing.T, backendName string) error {
+	t.Helper()
+
+	const (
+		oneEVSE = 1
+		maxA    = 32
+		carA    = 16
+	)
+
+	newStation, err := testFlags(backendName).newStation()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = newStation(profile.Profile{
+		OCPPVersion:       profile.OCPP16,
+		StationID:         "cp001",
+		CSMSURL:           "ws://localhost:9000/",
+		SecurityProfile:   profile.SecurityProfileNone,
+		BasicAuthPassword: "",
+		EVSEs:             oneEVSE,
+		ConnectorType:     "cType2",
+		MaxCurrentA:       maxA,
+		Vendor:            "evcore",
+		Model:             "virtual-evse",
+		FirmwareVersion:   "0.1",
+	}, carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases})
+
+	return err
+}
+
+func TestNewStation_backends(t *testing.T) {
+	t.Parallel()
+
+	err := newWithLocalCSMS(t, backendProcess)
+	if err != nil {
+		t.Errorf("process: %v", err)
+	}
+
+	err = newWithLocalCSMS(t, backendDocker)
+	if !errors.Is(err, container.ErrLoopbackCSMS) {
+		t.Errorf("docker: got %v, want ErrLoopbackCSMS", err)
 	}
 }

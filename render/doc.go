@@ -26,9 +26,8 @@
 //
 // [Render] takes the station folder as EVerest sees it: the files go there,
 // and EVerest keeps the station's OCPP databases there. When EVerest runs
-// in a container, pass the path inside the container; under the docker
-// backend that is backend.ConfigMount ("/etc/vevse"). A new host folder is
-// a new station.
+// in a container, pass the path inside the container. A new host folder is a
+// new station.
 //
 // render only writes bytes. Writing them to disk and starting EVerest
 // belong to the backend package.

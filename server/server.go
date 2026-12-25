@@ -25,12 +25,29 @@ const APIVersion = "v1"
 // NewStation.
 var ErrNoNewStation = errors.New("server: no NewStation")
 
+// Station is one charging station that the server drives.
+// [station.Station] runs it on this host, and container.Station in a
+// container of its own.
+type Station interface {
+	Start(ctx context.Context) error
+	Stop(ctx context.Context) error
+	PlugIn(evse int) error
+	Unplug(evse int) error
+	SetDemand(evse int, demand carsim.Demand) error
+	Pause(evse int) error
+	Resume(evse int) error
+	PresentToken(evse int, token station.Token) error
+	Events(ctx context.Context) (<-chan station.Event, error)
+}
+
+var _ Station = (*station.Station)(nil)
+
 // NewStationFunc builds a stopped station for a profile and the demand of
 // a newly plugged-in car. It returns the error of station.New.
 type NewStationFunc func(
 	prof profile.Profile,
 	demand carsim.Demand,
-) (*station.Station, error)
+) (Station, error)
 
 // Config is what a server needs.
 type Config struct {
@@ -51,7 +68,7 @@ type Server struct {
 
 // entry is one station; ready is false while it starts.
 type entry struct {
-	station *station.Station
+	station Station
 	ready   bool
 }
 
@@ -137,7 +154,7 @@ func (s *Server) PlugIn(
 	_ context.Context,
 	req *vevseapi.PlugInRequest,
 ) (*vevseapi.PlugInResponse, error) {
-	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+	err := s.call(req.GetStationId(), func(vevse Station) error {
 		return vevse.PlugIn(int(req.GetEvse()))
 	})
 
@@ -149,7 +166,7 @@ func (s *Server) Unplug(
 	_ context.Context,
 	req *vevseapi.UnplugRequest,
 ) (*vevseapi.UnplugResponse, error) {
-	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+	err := s.call(req.GetStationId(), func(vevse Station) error {
 		return vevse.Unplug(int(req.GetEvse()))
 	})
 
@@ -161,7 +178,7 @@ func (s *Server) SetDemand(
 	_ context.Context,
 	req *vevseapi.SetDemandRequest,
 ) (*vevseapi.SetDemandResponse, error) {
-	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+	err := s.call(req.GetStationId(), func(vevse Station) error {
 		return vevse.SetDemand(int(req.GetEvse()), demandOf(req.GetDemand()))
 	})
 
@@ -173,7 +190,7 @@ func (s *Server) Pause(
 	_ context.Context,
 	req *vevseapi.PauseRequest,
 ) (*vevseapi.PauseResponse, error) {
-	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+	err := s.call(req.GetStationId(), func(vevse Station) error {
 		return vevse.Pause(int(req.GetEvse()))
 	})
 
@@ -185,7 +202,7 @@ func (s *Server) Resume(
 	_ context.Context,
 	req *vevseapi.ResumeRequest,
 ) (*vevseapi.ResumeResponse, error) {
-	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+	err := s.call(req.GetStationId(), func(vevse Station) error {
 		return vevse.Resume(int(req.GetEvse()))
 	})
 
@@ -202,7 +219,7 @@ func (s *Server) PresentToken(
 		Type:  req.GetToken().GetType(),
 	}
 
-	err := s.call(req.GetStationId(), func(vevse *station.Station) error {
+	err := s.call(req.GetStationId(), func(vevse Station) error {
 		return vevse.PresentToken(int(req.GetEvse()), token)
 	})
 
@@ -225,6 +242,12 @@ func (s *Server) WatchEvents(
 		return statusOf(err)
 	}
 
+	// The header tells the client that it misses no event from now on.
+	err = stream.SendHeader(nil)
+	if err != nil {
+		return err //nolint:wrapcheck // a gRPC status already
+	}
+
 	for event := range events {
 		err = stream.Send(eventOf(event))
 		if err != nil {
@@ -235,6 +258,9 @@ func (s *Server) WatchEvents(
 	return nil
 }
 
+// stopTogether is how many stations StopAll stops at the same time.
+const stopTogether = 16
+
 // StopAll stops every running station and forgets it. It returns the
 // first error, after it has tried every station.
 func (s *Server) StopAll(ctx context.Context) error {
@@ -243,12 +269,24 @@ func (s *Server) StopAll(ctx context.Context) error {
 	s.stations = map[string]*entry{}
 	s.mu.Unlock()
 
-	var first error
+	turns := make(chan struct{}, stopTogether)
+	results := make(chan error, len(running))
 
 	for _, found := range running {
-		err := found.station.Stop(ctx)
-		if err != nil && first == nil &&
-			!errors.Is(err, station.ErrNotRunning) {
+		go func() {
+			turns <- struct{}{}
+
+			results <- found.station.Stop(ctx)
+
+			<-turns
+		}()
+	}
+
+	var first error
+
+	for range running {
+		err := <-results
+		if first == nil && !errors.Is(err, station.ErrNotRunning) {
 			first = statusOf(err)
 		}
 	}
@@ -257,7 +295,7 @@ func (s *Server) StopAll(ctx context.Context) error {
 }
 
 // reserve records a starting station, unless one of that identity runs.
-func (s *Server) reserve(stationID string, vevse *station.Station) error {
+func (s *Server) reserve(stationID string, vevse Station) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -279,7 +317,9 @@ func (s *Server) release(stationID string) {
 }
 
 // lookup returns a started station.
-func (s *Server) lookup(stationID string) (*station.Station, error) {
+//
+//nolint:ireturn // the backends share this interface
+func (s *Server) lookup(stationID string) (Station, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -298,7 +338,7 @@ func (s *Server) lookup(stationID string) (*station.Station, error) {
 // call runs one station method and maps its error.
 func (s *Server) call(
 	stationID string,
-	method func(*station.Station) error,
+	method func(Station) error,
 ) error {
 	vevse, err := s.lookup(stationID)
 	if err != nil {
@@ -312,6 +352,12 @@ func (s *Server) call(
 func statusOf(err error) error {
 	if err == nil {
 		return nil
+	}
+
+	// A station in a container answers with a status of its own.
+	if remote, ok := status.FromError(err); ok {
+		return status.Error( //nolint:wrapcheck // a gRPC status
+			remote.Code(), err.Error())
 	}
 
 	code := codes.Internal

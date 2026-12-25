@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
 )
@@ -299,7 +298,7 @@ func TestRender_containerDir(t *testing.T) {
 	t.Parallel()
 
 	files, err := render.Render(station(profile.OCPP16, oneEVSE),
-		backend.ConfigMount)
+		"/etc/vevse")
 	if err != nil {
 		t.Fatal(err)
 	}

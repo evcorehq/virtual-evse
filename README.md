@@ -73,7 +73,8 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | --- | --- |
 | [`profile`](profile) | One station: OCPP version, identity, CSMS URL, security profile, EVSEs |
 | [`render`](render) | The files EVerest reads for a profile |
-| [`backend`](backend) | Start and stop a station (docker and process backends) |
+| [`backend`](backend) | Start and stop EVerest on this host |
+| [`container`](container) | One station in a container of its own, with the methods of `station` |
 | [`mqtt`](mqtt) | The EVerest MQTT topic names, and a small MQTT 3.1.1 client (QoS 0) on the standard library |
 | [`carsim`](carsim) | The commands of the simulated car: plug in, demand, pause, unplug |
 | [`station`](station) | One station in physical terms: start, plug in, present a token, session events |
@@ -95,8 +96,7 @@ files, err := render.Render(profile.Profile{
 // files["config.yaml"] is the EVerest manager configuration,
 // files["device-model.json"] the OCPP 2.0.1 settings. Write them to
 // /var/lib/vevse/cp001; EVerest keeps the station's databases there.
-// The folder is the path EVerest sees: under the docker backend, pass
-// backend.ConfigMount ("/etc/vevse").
+// The folder is the path EVerest sees.
 ```
 
 A station with EVerest installed on this host, driven through one OCPP 1.6
@@ -139,6 +139,30 @@ station controls and each profile's `basic_auth_password` in plain text.
 Each station runs in `<data-dir>/<station id>`; `serve` refuses the
 station ids `.` and `..`.
 
+### Many stations at once
+
+The process backend runs one station at a time. With `--backend docker`
+each station runs in a container of its own, so one server runs many
+([ADR 0015](docs/adr/0015-fleets.md)). It needs Docker, and no EVerest on
+the host:
+
+```sh
+vevse serve --backend docker --data-dir "$HOME/vevse" &
+vevse station start --profile cp001.json
+vevse station start --profile cp002.json
+```
+
+- The station commands are the same as above.
+- `--image` names the virtual-evse image. The default is
+  `ghcr.io/evcorehq/virtual-evse:main`, which CI builds from `main`.
+- In a container, `localhost` is the container itself. For a CSMS on this
+  machine, write `ws://host.docker.internal:9000/` in the profile. `serve`
+  refuses a loopback address (InvalidArgument). On Linux the CSMS must
+  also listen on the Docker bridge, not only on 127.0.0.1.
+- `serve` removes its containers when it stops. After a crash, the next
+  `serve` with the same `--data-dir` removes them, so give each server a
+  folder of its own.
+
 [AGENTS.md](AGENTS.md) lists the `make` targets.
 
 ## Dependencies
@@ -147,7 +171,7 @@ Every package uses only the standard library, except these:
 
 | Module | Used by | Reason |
 | --- | --- | --- |
-| `google.golang.org/grpc` | `vevseapi`, `server`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
+| `google.golang.org/grpc` | `vevseapi`, `server`, `container`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
 | `google.golang.org/protobuf` | `vevseapi`, `server`, `cmd/vevse` | The runtime of the generated code |
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 | `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J frames of the station's message log ([ADR 0003](docs/adr/0003-go.md)) |

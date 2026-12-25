@@ -170,7 +170,6 @@ func TestProcess_startStop(t *testing.T) {
 
 	err := process.Start(ctx, backend.Station{
 		Name:      stationName,
-		Image:     "",
 		ConfigDir: dir,
 		Env:       map[string]string{"VEVSE_TEST": "env-ok"},
 	})
@@ -189,7 +188,7 @@ func TestProcess_startStop(t *testing.T) {
 	// One station at a time, whatever its name: a second broker could not
 	// bind the address and the second manager would join the first bus.
 	err = process.Start(ctx, backend.Station{
-		Name: "cp004", Image: "", ConfigDir: t.TempDir(), Env: nil,
+		Name: "cp004", ConfigDir: t.TempDir(), Env: nil,
 	})
 	if !errors.Is(err, backend.ErrStationExists) {
 		t.Errorf("second Start: got %v, want ErrStationExists", err)
@@ -227,8 +226,8 @@ func TestProcess_errors(t *testing.T) {
 	process := &backend.Process{Prefix: "", Broker: ""}
 
 	invalid := []backend.Station{
-		{Name: "", Image: "", ConfigDir: t.TempDir(), Env: nil},
-		{Name: stationName, Image: "", ConfigDir: "relative", Env: nil},
+		{Name: "", ConfigDir: t.TempDir(), Env: nil},
+		{Name: stationName, ConfigDir: "relative", Env: nil},
 	}
 	for _, station := range invalid {
 		err := process.Start(ctx, station)
@@ -248,7 +247,7 @@ func TestProcess_errors(t *testing.T) {
 	}
 
 	err = missing.Start(ctx, backend.Station{
-		Name: stationName, Image: "", ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
 	})
 	if err == nil {
 		t.Error("Start with no broker program: want an error")
@@ -268,7 +267,7 @@ func TestProcess_noManager(t *testing.T) {
 	defer cancel()
 
 	err := process.Start(ctx, backend.Station{
-		Name: stationName, Image: "", ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
 	})
 	if err == nil {
 		t.Fatal("Start with no manager: want an error")
@@ -305,7 +304,7 @@ func TestProcess_foreignBroker(t *testing.T) {
 	process := &backend.Process{Prefix: fake.prefix, Broker: fake.broker}
 
 	err = process.Start(ctx, backend.Station{
-		Name: stationName, Image: "", ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
 	})
 	if !errors.Is(err, backend.ErrBrokerInUse) {
 		t.Fatalf("got %v, want ErrBrokerInUse", err)
@@ -322,7 +321,7 @@ func TestProcess_brokerExits(t *testing.T) {
 	process := &backend.Process{Prefix: t.TempDir(), Broker: "false"}
 
 	err := process.Start(ctx, backend.Station{
-		Name: stationName, Image: "", ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
 	})
 	if !errors.Is(err, backend.ErrBrokerInUse) {
 		t.Fatalf("got %v, want ErrBrokerInUse", err)
