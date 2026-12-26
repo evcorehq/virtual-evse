@@ -12,6 +12,7 @@ import (
 	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // Layout of the tables.
@@ -28,8 +29,9 @@ const (
 // totals sums up a fleet.
 type totals struct {
 	completed, failed, ended int32
-	// up counts the stations that run, and down those that failed.
-	up, down int
+	// up counts the stations that run, down those that failed, and stopped
+	// those that the guard gave up.
+	up, down, stopped int
 }
 
 func totalsOf(state *vevseapi.Fleet) totals {
@@ -44,6 +46,8 @@ func totalsOf(state *vevseapi.Fleet) totals {
 		switch fleet.State(one.GetState()) {
 		case fleet.Failed:
 			sum.down++
+		case fleet.Stopped:
+			sum.stopped++
 		case fleet.Idle, fleet.Charging, fleet.Done:
 			sum.up++
 		default: // not up yet
@@ -53,13 +57,13 @@ func totalsOf(state *vevseapi.Fleet) totals {
 	return sum
 }
 
-// printFleet writes the state: text as is, or a JSON object with the names
-// of the .proto file.
-func (o *options) printFleet(state *vevseapi.Fleet, text string) error {
+// printProto writes an answer of the server: text as is, or a JSON object
+// with the names of the .proto file.
+func (o *options) printProto(answer proto.Message, text string) error {
 	//nolint:exhaustruct_v5 // the other options are off
 	data, err := protojson.MarshalOptions{
 		UseProtoNames: true, EmitDefaultValues: true,
-	}.Marshal(state)
+	}.Marshal(answer)
 	if err != nil {
 		return fmt.Errorf("encode output: %w", err)
 	}
@@ -87,6 +91,15 @@ func summaryText(state *vevseapi.Fleet) string {
 		sum.up, sum.down, len(state.GetStations()),
 		sum.completed, sum.failed, sum.ended)
 
+	if sum.stopped > minWidth {
+		text += fmt.Sprintf("\nstopped to protect the machine: %d stations",
+			sum.stopped)
+	}
+
+	if state.GetMachine() != nil {
+		text += "\nmachine: " + machineText(state.GetMachine())
+	}
+
 	if state.GetSeed() != noSeed {
 		text += fmt.Sprintf("\nseed of the random events: %d", state.GetSeed())
 	}
@@ -105,6 +118,16 @@ func summaryText(state *vevseapi.Fleet) string {
 	}
 
 	return text + "\n\n" + table(lines)
+}
+
+// machineText returns the load of the machine.
+func machineText(now *vevseapi.Machine) string {
+	const gigabyte = 1 << 30
+
+	return fmt.Sprintf("%d CPUs at %d%%, %.1f of %.1f GB memory free",
+		now.GetCpus(), now.GetCpuPercent(),
+		float64(now.GetFreeBytes())/gigabyte,
+		float64(now.GetMemoryBytes())/gigabyte)
 }
 
 // statusText returns a line per station, and the summary.

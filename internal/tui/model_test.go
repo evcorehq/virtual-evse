@@ -92,6 +92,7 @@ func testFleet(count int) *vevseapi.Fleet {
 
 	return &vevseapi.Fleet{
 		Speed: 5, Sessions: 3, Seed: 42, Stations: stations,
+		Machine: testMachine(),
 		Answers: []*vevseapi.FleetAnswers{{
 			Action: "Authorize", Count: 9, Refused: 1,
 			Average: durationpb.New(90 * time.Millisecond),
@@ -108,6 +109,33 @@ func testFleet(count int) *vevseapi.Fleet {
 			},
 		},
 	}
+}
+
+func testMachine() *vevseapi.Machine {
+	return &vevseapi.Machine{
+		Cpus: 4, CpuPercent: 78, MemoryBytes: 16 << 30, FreeBytes: 3 << 30,
+	}
+}
+
+func TestView_machine(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.Update(fleetMsg{
+		fleet: nil, err: status.Error(codes.NotFound, "no fleet"),
+		machine: &vevseapi.GetMachineResponse{
+			Machine: testMachine(), SafeStations: 17,
+		},
+	})
+	wantTexts(t, model, "This machine can take 17 stations now.",
+		"4 CPUs, CPU 78%, 3.0 GB free")
+
+	busy := testFleet(3)
+	busy.Machine.Busy = true
+	busy.Stations[2].State = "stopped"
+	busy.Stations[2].Error = "the machine is busy"
+	model.Update(fleetMsg{fleet: busy})
+	wantTexts(t, model, "Machine   CPU 78%, 3.0 GB free", "■ 1 stopped")
 }
 
 // screen returns the text of the model without colors. It fails when a line
@@ -256,7 +284,7 @@ func TestCursor(t *testing.T) {
 		{down, cp2},
 		{"j", "cp003"},
 		{"k", cp2},
-		{"pgdown", "cp022"},
+		{"pgdown", "cp021"},
 		{"pgup", cp2},
 		{"end", last},
 		{down, last},

@@ -22,6 +22,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	FleetService_StartFleet_FullMethodName    = "/vevse.v1.FleetService/StartFleet"
+	FleetService_GetMachine_FullMethodName    = "/vevse.v1.FleetService/GetMachine"
 	FleetService_GetFleet_FullMethodName      = "/vevse.v1.FleetService/GetFleet"
 	FleetService_DoAction_FullMethodName      = "/vevse.v1.FleetService/DoAction"
 	FleetService_SetFleetSpeed_FullMethodName = "/vevse.v1.FleetService/SetFleetSpeed"
@@ -37,6 +38,10 @@ type FleetServiceClient interface {
 	// StartFleet checks the plan and returns. The stations then start one
 	// after the other.
 	StartFleet(ctx context.Context, in *StartFleetRequest, opts ...grpc.CallOption) (*StartFleetResponse, error)
+	// GetMachine returns the load of the machine that runs the stations, and
+	// the number of stations that it can take. FAILED_PRECONDITION means that
+	// the server does not measure it.
+	GetMachine(ctx context.Context, in *GetMachineRequest, opts ...grpc.CallOption) (*GetMachineResponse, error)
 	// GetFleet returns the state of the fleet.
 	GetFleet(ctx context.Context, in *GetFleetRequest, opts ...grpc.CallOption) (*GetFleetResponse, error)
 	// DoAction does one action by hand on some stations of the fleet, or on
@@ -61,6 +66,16 @@ func (c *fleetServiceClient) StartFleet(ctx context.Context, in *StartFleetReque
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StartFleetResponse)
 	err := c.cc.Invoke(ctx, FleetService_StartFleet_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *fleetServiceClient) GetMachine(ctx context.Context, in *GetMachineRequest, opts ...grpc.CallOption) (*GetMachineResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetMachineResponse)
+	err := c.cc.Invoke(ctx, FleetService_GetMachine_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +131,10 @@ type FleetServiceServer interface {
 	// StartFleet checks the plan and returns. The stations then start one
 	// after the other.
 	StartFleet(context.Context, *StartFleetRequest) (*StartFleetResponse, error)
+	// GetMachine returns the load of the machine that runs the stations, and
+	// the number of stations that it can take. FAILED_PRECONDITION means that
+	// the server does not measure it.
+	GetMachine(context.Context, *GetMachineRequest) (*GetMachineResponse, error)
 	// GetFleet returns the state of the fleet.
 	GetFleet(context.Context, *GetFleetRequest) (*GetFleetResponse, error)
 	// DoAction does one action by hand on some stations of the fleet, or on
@@ -138,6 +157,9 @@ type UnimplementedFleetServiceServer struct{}
 
 func (UnimplementedFleetServiceServer) StartFleet(context.Context, *StartFleetRequest) (*StartFleetResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartFleet not implemented")
+}
+func (UnimplementedFleetServiceServer) GetMachine(context.Context, *GetMachineRequest) (*GetMachineResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetMachine not implemented")
 }
 func (UnimplementedFleetServiceServer) GetFleet(context.Context, *GetFleetRequest) (*GetFleetResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetFleet not implemented")
@@ -186,6 +208,24 @@ func _FleetService_StartFleet_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(FleetServiceServer).StartFleet(ctx, req.(*StartFleetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FleetService_GetMachine_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetMachineRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FleetServiceServer).GetMachine(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FleetService_GetMachine_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FleetServiceServer).GetMachine(ctx, req.(*GetMachineRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -272,6 +312,10 @@ var FleetService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartFleet",
 			Handler:    _FleetService_StartFleet_Handler,
+		},
+		{
+			MethodName: "GetMachine",
+			Handler:    _FleetService_GetMachine_Handler,
 		},
 		{
 			MethodName: "GetFleet",

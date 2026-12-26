@@ -29,7 +29,7 @@ const (
 	sideMaxWidth = 48
 	sidePercent  = 35
 	allPercent   = 100
-	fleetHeight  = 6
+	fleetHeight  = 7
 	// The Events pane takes a fourth of the height, at least this much.
 	eventsMinHeight = 6
 	eventsShare     = 4

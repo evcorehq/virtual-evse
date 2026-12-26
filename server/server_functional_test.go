@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/internal/testutil"
+	"github.com/evcorehq/virtual-evse/machine"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
@@ -84,9 +85,21 @@ func dial(
 ) (*grpc.ClientConn, *testutil.Stations, *server.Server) {
 	t.Helper()
 
+	return dialOn(t, nil)
+}
+
+// dialOn is dial for a server that measures its machine.
+func dialOn(
+	t *testing.T,
+	load func(ctx context.Context) (machine.Load, error),
+) (*grpc.ClientConn, *testutil.Stations, *server.Server) {
+	t.Helper()
+
 	stations := testutil.NewStations(t.TempDir())
 
-	srv, err := server.New(server.Config{NewStation: stations.New})
+	srv, err := server.New(server.Config{
+		NewStation: stations.New, Machine: load,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +149,7 @@ func start(t *testing.T, client vevseapi.StationServiceClient) {
 func TestNew_noNewStation(t *testing.T) {
 	t.Parallel()
 
-	_, err := server.New(server.Config{NewStation: nil})
+	_, err := server.New(server.Config{NewStation: nil, Machine: nil})
 	if !errors.Is(err, server.ErrNoNewStation) {
 		t.Fatalf("got %v, want ErrNoNewStation", err)
 	}
@@ -425,7 +438,7 @@ func remoteServer(t *testing.T, failure error) *server.Server {
 		server.Setup,
 	) (server.Station, error) {
 		return &remote{Station: nil, err: failure}, nil
-	}})
+	}, Machine: nil})
 	if err != nil {
 		t.Fatal(err)
 	}

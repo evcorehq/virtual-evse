@@ -83,6 +83,8 @@ func (f *fakeDocker) run(
 		return f.address, nil
 	case cmdList:
 		return f.left, nil
+	case cmdRun:
+		return "c0ffee", nil
 	default:
 		return "", nil
 	}
@@ -114,7 +116,9 @@ func inside(t *testing.T) (*fakeDocker, *testutil.Stations) {
 
 	stations := testutil.NewStations(t.TempDir())
 
-	srv, err := server.New(server.Config{NewStation: stations.New})
+	srv, err := server.New(server.Config{
+		NewStation: stations.New, Machine: nil,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

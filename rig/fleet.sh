@@ -106,7 +106,7 @@ done
 failed=0
 vevse fleet run --profile "$OUT/profile.json" --count "$STATIONS" \
 	--script "$OUT/script.txt" --sessions "$SESSIONS" --ramp "$RAMP" \
-	--speed 10 | tee "$OUT/summary.txt" || failed=1
+	--speed 10 --force | tee "$OUT/summary.txt" || failed=1
 
 # The server stops its stations and removes their containers.
 stop_server

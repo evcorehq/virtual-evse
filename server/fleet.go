@@ -66,6 +66,11 @@ func (s *Server) StartFleet(
 		return nil, statusOf(err)
 	}
 
+	plan.Count, err = s.limit(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
 	setup := Setup{
 		Profile: plan.Profile,
 		Demand:  demandOf(req.GetDemand()),
@@ -87,6 +92,8 @@ func (s *Server) StartFleet(
 
 			return s.launch(ctx, one)
 		},
+		Machine: s.machine,
+		Stop:    s.stopMember,
 	})
 	if err != nil {
 		return nil, statusOf(err)
@@ -311,6 +318,7 @@ func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
 		Speed:    number(now.Speed),
 		Sessions: number(now.Sessions),
 		Seed:     now.Seed,
+		Machine:  machineOf(now.Machine),
 		Stations: nil, Answers: nil, Log: nil,
 	}
 

@@ -75,7 +75,7 @@ the CLI inside the container.
 Done when: the phase 3 test asserts on the recorded frames, and a test drops
 one frame and sees the station retry.
 
-## Fleets (phases F1 to F6)
+## Fleets (phases F1 to F7)
 
 Up to 100 chargers with full EVerest ([ADR 0015](adr/0015-fleets.md)). These
 phases come before phase 5 and use phase 4.
@@ -88,6 +88,7 @@ phases come before phase 5 and use phase 4.
 | F4 | Random events | The same seed gives the same draws |
 | F5 | `vevse tui` for a fleet | Everything of F3 and F4 works from the TUI |
 | F6 | The relay of the recorder (phase 4) in each container: network cuts | A charger loses the CSMS and reconnects during a session |
+| F7 | A safe number of chargers, and a guard ([ADR 0016](adr/0016-protect-the-machine.md)) | An overloaded machine stops chargers, not programs of the user |
 
 Then 100 chargers run against the engine, with the results in this folder.
 After that, Octane stories can start a fleet and run test cases while it

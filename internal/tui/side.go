@@ -65,8 +65,8 @@ func (m *Model) selectEvent() {
 	entries := m.fleet.GetLog()
 
 	row := rowOf(&m.events, len(entries))
-	if row < none {
-		return
+	if row < none || entries[row].GetStationId() == "" {
+		return // an event of the fleet itself
 	}
 
 	m.selected = entries[row].GetStationId()
@@ -249,6 +249,22 @@ func (m *Model) progress(ended int32, width int) string {
 	return bar.ViewAs(float64(ended) / float64(planned))
 }
 
+// machineLine shows the load of the machine, in red while it is too busy
+// for more stations.
+func (m *Model) machineLine(labelWidth int) string {
+	now := m.fleet.GetMachine()
+	if now == nil {
+		return ""
+	}
+
+	text := m.colors.plain.Render(loadText(now))
+	if now.GetBusy() {
+		text = paint(m.colors.bad, loadText(now))
+	}
+
+	return m.colors.faint.Render(fit("Machine", labelWidth)) + text
+}
+
 // fleetPanel counts the charging sessions.
 func (m *Model) fleetPanel(width int) panel {
 	var completed, failed, ended int32
@@ -259,7 +275,10 @@ func (m *Model) fleetPanel(width int) panel {
 		ended += one.GetEnded()
 	}
 
-	const labelWidth = 18
+	const (
+		labelWidth = 18
+		loadWidth  = 10
+	)
 
 	line := func(label string, count int32) string {
 		return m.colors.faint.Render(fit(label, labelWidth)) +
@@ -277,6 +296,7 @@ func (m *Model) fleetPanel(width int) panel {
 			line("Completed", completed),
 			line("Failed", failed),
 			line("Ended by an event", ended),
+			m.machineLine(loadWidth),
 			m.progress(completed+failed+ended, width),
 		},
 	}

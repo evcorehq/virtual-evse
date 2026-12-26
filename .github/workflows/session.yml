@@ -29,6 +29,7 @@ on:
       - "fleet/**"
       - "script/**"
       - "pace/**"
+      - "machine/**"
       - ".github/workflows/session.yml"
   schedule:
     - cron: "0 6 * * 1"

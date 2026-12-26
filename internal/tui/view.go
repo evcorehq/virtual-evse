@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/vevseapi"
 )
 
 const (
@@ -125,14 +126,38 @@ func (m *Model) emptyPanel() panel {
 	case m.asked:
 		line = m.colors.plain.Render("No fleet runs. Press ") +
 			m.colors.key.Render(m.keys.start.Help().Key) +
-			m.colors.plain.Render(" to start one.")
+			m.colors.plain.Render(" to start one.") + m.safeText()
 	default:
 	}
 
 	return panel{
 		title: "Fleet", note: "", border: m.colors.line,
-		lines: []string{"", line},
+		lines: append([]string{""}, strings.Split(line, "\n")...),
 	}
+}
+
+// safeText tells how many stations the machine can take, when the server
+// knows.
+func (m *Model) safeText() string {
+	if m.machine.GetMachine() == nil {
+		return ""
+	}
+
+	now := m.machine.GetMachine()
+
+	return "\n\n" + m.colors.plain.Render(fmt.Sprintf(
+		"This machine can take %s now.",
+		plural(int(m.machine.GetSafeStations()), "station"))) + "\n" +
+		m.colors.faint.Render(fmt.Sprintf("%d CPUs, %s", now.GetCpus(),
+			loadText(now)))
+}
+
+// loadText returns how busy the machine is.
+func loadText(now *vevseapi.Machine) string {
+	const gigabyte = 1 << 30
+
+	return fmt.Sprintf("CPU %d%%, %.1f GB free", now.GetCpuPercent(),
+		float64(now.GetFreeBytes())/gigabyte)
 }
 
 // header returns the counts, the speed, the seed and the server.
@@ -177,7 +202,7 @@ func (m *Model) counts() string {
 
 	for _, state := range []fleet.State{
 		fleet.Waiting, fleet.Starting, fleet.Idle, fleet.Charging,
-		fleet.Done, fleet.Failed,
+		fleet.Done, fleet.Failed, fleet.Stopped,
 	} {
 		if inState[state] == none {
 			continue

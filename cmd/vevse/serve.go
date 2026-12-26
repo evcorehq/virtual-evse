@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/container"
+	"github.com/evcorehq/virtual-evse/machine"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
@@ -99,7 +101,9 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 		return err
 	}
 
-	srv, err := server.New(server.Config{NewStation: newStation})
+	srv, err := server.New(server.Config{
+		NewStation: newStation, Machine: flags.machine(),
+	})
 	if err != nil {
 		return fmt.Errorf(wrapServe, err)
 	}
@@ -129,7 +133,13 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 		stopWait)
 	defer cancel()
 
-	return srv.StopAll(stopCtx) //nolint:wrapcheck // a gRPC status
+	err = srv.StopAll(stopCtx)
+	if flags.backend == backendDocker { // the container of the meter
+		err = errors.Join(err,
+			container.Sweep(stopCtx, container.Exec, flags.dataDir))
+	}
+
+	return err
 }
 
 // listen opens the gRPC address. With the docker backend it then removes
@@ -162,6 +172,17 @@ func stopServer(ctx context.Context, grpcServer *grpc.Server) {
 	defer timer.Stop()
 
 	grpcServer.GracefulStop()
+}
+
+// machine returns the meter of the machine that runs the containers. The
+// process backend runs one station, so it needs none.
+func (f *serveFlags) machine() func(context.Context) (machine.Load, error) {
+	if f.backend != backendDocker {
+		return nil
+	}
+
+	return machine.NewMeter(container.ReadMachine(container.Exec, f.image,
+		f.dataDir)).Load
 }
 
 // newStation returns the station factory of the chosen backend.

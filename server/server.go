@@ -12,6 +12,7 @@ import (
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/machine"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
@@ -77,6 +78,10 @@ type NewStationFunc func(setup Setup) (Station, error)
 type Config struct {
 	// NewStation builds each station the server starts.
 	NewStation NewStationFunc
+	// Machine returns the load of the machine that runs the stations. It
+	// limits a fleet to a safe number of stations. Without it a fleet has
+	// no such limit, and one station when the plan has no number.
+	Machine func(ctx context.Context) (machine.Load, error)
 }
 
 // Server implements vevseapi.StationServiceServer and
@@ -86,6 +91,7 @@ type Server struct {
 	vevseapi.UnimplementedFleetServiceServer
 
 	newStation NewStationFunc
+	machine    func(ctx context.Context) (machine.Load, error)
 
 	mu       sync.Mutex
 	stations map[string]*entry
@@ -115,6 +121,7 @@ func New(cfg Config) (*Server, error) {
 		UnimplementedFleetServiceServer: vevseapi.
 			UnimplementedFleetServiceServer{},
 		newStation: cfg.NewStation,
+		machine:    cfg.Machine,
 		mu:         sync.Mutex{},
 		stations:   map[string]*entry{},
 		fleet:      nil,

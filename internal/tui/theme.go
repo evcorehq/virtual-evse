@@ -71,6 +71,8 @@ func (t *theme) state(state fleet.State) (string, color.Color) {
 		return "●", t.good
 	case fleet.Failed:
 		return "✕", t.bad
+	case fleet.Stopped:
+		return "■", t.bad
 	case fleet.Waiting:
 		fallthrough
 	default:

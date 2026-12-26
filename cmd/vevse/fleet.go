@@ -30,6 +30,7 @@ const (
 	oneSession  = 1
 	noEnd       = 0
 	noSeed      = 0
+	safeCount   = 0
 	speedArg    = 0
 	pollEvery   = time.Second
 	stopLimit   = 3 * time.Minute
@@ -45,6 +46,7 @@ type planFlags struct {
 	speed    int32
 	random   string
 	seed     uint64
+	force    bool
 	demand   demandFlags
 }
 
@@ -52,13 +54,15 @@ type planFlags struct {
 func (p *planFlags) who(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&p.profile, flagProfile, "",
 		"profile file; its stationId is the start of each identity")
-	cmd.Flags().Int32Var(&p.count, flagCount, fleet.MaxCount,
-		"number of stations, at most 100")
 }
 
 // all adds every flag.
 func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 	p.who(cmd)
+	cmd.Flags().Int32Var(&p.count, flagCount, safeCount,
+		"number of stations, at most 100; 0 takes the safe number")
+	cmd.Flags().BoolVar(&p.force, "force", false,
+		"allow more stations than the safe number")
 	cmd.Flags().StringVar(&p.script, "script", "",
 		"script that each station runs once per session")
 	cmd.Flags().Int32Var(&p.sessions, "sessions", sessions,
@@ -81,7 +85,7 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		Profile: new(vevseapi.Profile), Demand: p.demand.demand(),
 		Count: p.count, Script: "", Sessions: p.sessions,
 		Ramp: durationpb.New(p.ramp), Speed: p.speed,
-		Random: "", Seed: p.seed,
+		Random: "", Seed: p.seed, Force: p.force,
 	}
 
 	err := readProfile(p.profile, req.GetProfile())
@@ -139,7 +143,7 @@ func newFleetCmd(opts *options) *cobra.Command {
 
 	cmd.AddCommand(newFleetStart(opts), newFleetRun(opts),
 		newFleetStatus(opts), newFleetDo(opts), newFleetSpeed(opts),
-		newFleetStop(opts), newFleetList(opts))
+		newFleetStop(opts), newFleetList(opts), newFleetMachine(opts))
 
 	return cmd
 }
@@ -202,7 +206,8 @@ func newFleetRun(opts *options) *cobra.Command {
 		Short: "Run a fleet to its end and print the summary",
 		Long: "run starts a fleet, waits until every station has run its " +
 			"sessions, stops the fleet and prints the summary. It exits " +
-			"with 1 when a session or a station failed.",
+			"with 1 when a session or a station failed, or when the " +
+			"machine was too busy for a station.",
 		Args: cobra.NoArgs,
 	}
 	plan.all(cmd, oneSession)
@@ -250,7 +255,7 @@ func runFleet(
 		return errors.Join(waitErr, err)
 	}
 
-	err = opts.printFleet(last.GetFleet(), summaryText(last.GetFleet()))
+	err = opts.printProto(last.GetFleet(), summaryText(last.GetFleet()))
 	if err != nil {
 		return err
 	}
@@ -260,6 +265,11 @@ func runFleet(
 	}
 
 	total := totalsOf(last.GetFleet())
+	if total.stopped > noEnd {
+		return fmt.Errorf("%w: the machine was too busy for %d stations",
+			errFailed, total.stopped)
+	}
+
 	if total.failed > noEnd || total.down > noEnd {
 		return fmt.Errorf("%w: %d sessions and %d stations", errFailed,
 			total.failed, total.down)
@@ -308,7 +318,7 @@ func newFleetStatus(opts *options) *cobra.Command {
 			return err //nolint:wrapcheck // keeps the gRPC status
 		}
 
-		return opts.printFleet(now.GetFleet(), statusText(now.GetFleet()))
+		return opts.printProto(now.GetFleet(), statusText(now.GetFleet()))
 	})
 
 	return cmd
@@ -402,7 +412,29 @@ func newFleetStop(opts *options) *cobra.Command {
 			return err //nolint:wrapcheck // keeps the gRPC status
 		}
 
-		return opts.printFleet(last.GetFleet(), summaryText(last.GetFleet()))
+		return opts.printProto(last.GetFleet(), summaryText(last.GetFleet()))
+	})
+
+	return cmd
+}
+
+func newFleetMachine(opts *options) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "machine",
+		Short: "Print the load of the machine and its safe number of stations",
+		Args:  cobra.NoArgs,
+	}
+	cmd.RunE = fleetAction(opts, func(
+		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
+	) error {
+		now, err := client.GetMachine(ctx, &vevseapi.GetMachineRequest{})
+		if err != nil {
+			return err //nolint:wrapcheck // keeps the gRPC status
+		}
+
+		return opts.printProto(now, fmt.Sprintf(
+			"machine: %s\nsafe number of stations: %d",
+			machineText(now.GetMachine()), now.GetSafeStations()))
 	})
 
 	return cmd
@@ -429,6 +461,8 @@ func newFleetList(opts *options) *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	plan.who(cmd)
+	cmd.Flags().Int32Var(&plan.count, flagCount, fleet.MaxCount,
+		"number of stations, at most 100")
 	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
 	cmd.RunE = func(*cobra.Command, []string) error {
 		if plan.count <= noEnd || plan.count > fleet.MaxCount {

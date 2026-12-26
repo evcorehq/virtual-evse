@@ -29,6 +29,8 @@ with the section names of Conventional Changelog. The project follows
 - `server.NewStationFunc` returns the new interface `server.Station`.
 - `server.Station` and `vevseapi.StationServiceClient` have the new methods of
   the station API (see Features), so other implementations must add them.
+- `vevseapi.FleetServiceClient` and `FleetServiceServer` have the new method
+  `GetMachine`, so other implementations must add it.
 - `server.NewStationFunc` takes one `server.Setup`, which also names the
   folder of the station.
 
@@ -119,6 +121,14 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- A fleet protects the machine it runs on
+  ([ADR 0016](docs/adr/0016-protect-the-machine.md)). The server refuses more
+  stations than the machine can take, unless `--force` is given, and
+  `--count 0`, the new default of `vevse fleet run`, `fleet start` and
+  `vevse tui`, takes that safe number. While the machine is overloaded no
+  station starts, and when that lasts, stations stop one by one with the new
+  state `stopped`. `vevse fleet machine` and the Fleet panel of `vevse tui`
+  show the load. The new package `machine` measures it.
 - `vevse tui` works as lazygit: numbered panels, the keys of vim, the mouse,
   a filter for the stations (`/`), zoom (`z`), and a menu with every action
   (`?`).

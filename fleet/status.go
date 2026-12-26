@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/internal/ocpplog"
+	"github.com/evcorehq/virtual-evse/machine"
 )
 
 // State is what a station of a fleet does.
@@ -29,13 +30,16 @@ const (
 	Done State = "done"
 	// Failed stations did not start, or stopped.
 	Failed State = "failed"
+	// Stopped stations were stopped, or never started, since the machine
+	// was too busy.
+	Stopped State = "stopped"
 )
 
 // Status is a snapshot of a fleet.
 type Status struct {
 	// Started is when [Fleet.Run] began.
 	Started time.Time
-	// Finished is true once every station is done or failed.
+	// Finished is true once every station is done, failed or stopped.
 	Finished bool
 	// Speed is the speed of the scripts.
 	Speed int
@@ -44,6 +48,8 @@ type Status struct {
 	// Seed fixes the random events. The same plan with the same seed has
 	// the same events.
 	Seed uint64
+	// Machine is the last known load of the machine, zero without a guard.
+	Machine machine.Load
 	// Stations holds every station, in order.
 	Stations []StationStatus
 	// Answers says how the CSMS answered, sorted by action.

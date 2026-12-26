@@ -51,9 +51,11 @@ type Model struct {
 	fleet *vevseapi.Fleet
 	// asked is true once the server answered, and lost says why it does
 	// not answer now.
-	asked  bool
-	lost   string
-	notice notice
+	asked bool
+	lost  string
+	// machine tells what the machine can take, while no fleet runs.
+	machine *vevseapi.GetMachineResponse
+	notice  notice
 
 	// focus is the pane that takes the keys, and side the side pane that
 	// had it last. It tells what the main pane shows.
@@ -97,7 +99,7 @@ func NewModel(ctx context.Context, cfg Config) *Model {
 	return &Model{
 		ctx: ctx, cfg: cfg,
 		width: none, height: none, colors: colors,
-		keys: keys, fleet: nil, asked: false, lost: "",
+		keys: keys, fleet: nil, asked: false, lost: "", machine: nil,
 		notice: notice{text: "", failed: false},
 		focus:  stationsPane, side: stationsPane, isZoomed: false,
 		selected: "", marked: map[string]bool{},
@@ -280,6 +282,7 @@ func (m *Model) setFleet(msg fleetMsg) {
 	}
 
 	m.asked, m.lost, m.fleet = true, "", msg.fleet
+	m.machine = msg.machine
 
 	if m.fleet == nil {
 		clear(m.marked)

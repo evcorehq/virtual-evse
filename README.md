@@ -79,6 +79,7 @@ Module `github.com/evcorehq/virtual-evse`, Go 1.26 or later.
 | [`carsim`](carsim) | The commands of the simulated car: plug in, demand, pause, unplug |
 | [`station`](station) | One station in physical terms: start, plug in, present a token, session events |
 | [`fleet`](fleet) | Runs up to 100 stations with one script, and counts their sessions |
+| [`machine`](machine) | Reads how busy the machine is, and how many more stations it can take |
 | [`chance`](chance) | Draws the random events of a fleet from a seed |
 | [`script`](script) | Reads and runs scripts: one action of the driver or the car per line |
 | [`pace`](pace) | A clock for the waits of a script, at 1x to 10x |
@@ -210,19 +211,23 @@ vevse station start --profile cp002.json
 ### Fleets
 
 `vevse fleet` runs up to 100 stations with one profile and one script. It
-needs `vevse serve --backend docker`, and about 80 MB of memory per station.
+needs `vevse serve --backend docker`, and about 100 MB of memory per station.
 
 ```sh
 vevse fleet list --profile fleet.json --count 100   # what the CSMS must know
 vevse fleet run --profile fleet.json --count 100 --script session.txt --sessions 5 --speed 10
 ```
 
+Without `--count` the fleet has the safe number of stations for your machine
+([below](#safe-number-of-stations)).
+
 The `stationId` of the profile is the start of each identity: `cp` gives
 `cp001` to `cp100`. Their cards are `EC000001` to `EC000064`. A fleet needs
 OCPP 1.6, one EVSE, and security profile 0 or 1.
 
 `fleet run` waits for the end, prints a summary, and exits with 1 when a
-session or a station failed. To work with a fleet while it runs, start it
+session or a station failed, or when the machine was too busy for a station.
+To work with a fleet while it runs, start it
 with `fleet start` instead:
 
 | Command | Effect |
@@ -230,6 +235,7 @@ with `fleet start` instead:
 | `vevse fleet start` | Starts the fleet and returns. Without `--script` the stations stay idle; without `--sessions` the script repeats until `fleet stop` |
 | `vevse fleet status` | Prints every station and the summary |
 | `vevse fleet do ACTION --station cp001,cp002` | Does one action of a script by hand, or on every station with `--all` |
+| `vevse fleet machine` | Prints the load of the machine and its safe number of stations |
 | `vevse fleet speed 5` | Changes the speed of the scripts |
 | `vevse fleet stop` | Stops the stations and prints the summary |
 
@@ -271,6 +277,35 @@ event per charging session:
   Without it, `fleet status` and the summary show the seed that was chosen.
   The seed fixes the events and their moments. It does not fix the answers
   of the CSMS.
+
+### Safe number of stations
+
+The server reads the CPU load and the free memory of the machine that runs the
+containers:
+
+```console
+$ vevse fleet machine
+machine: 4 CPUs at 7%, 14.8 of 15.7 GB memory free
+safe number of stations: 74
+```
+
+- The safe number counts 20 stations per idle CPU and 100 MB of memory per
+  station. 1 GB, or 10 % of the memory when that is more, stays free. A CSMS
+  on the same machine needs a part of the CPUs too.
+- `--count 0`, the default, takes the safe number. The server refuses more,
+  unless you add `--force`.
+- While the fleet runs, the server looks every 5 s. When the CPUs are 90 %
+  busy, or less than 10 % of the memory is free, no station starts.
+- When that lasts 15 s with no station starting, the stations that still wait
+  never start. After that, one station stops every 15 s until the load drops:
+  first those that are done, then the newest one. With less than 5 % of the
+  memory free this goes on every 5 s, without the wait. The last station that
+  works stays.
+- A stopped station has the state `stopped` with the reason. The session it
+  ran counts neither as completed nor as failed.
+- With Docker Desktop the machine is its virtual machine: the limits are the
+  CPUs and the memory that you gave it. The load of macOS or Windows itself
+  does not show.
 
 ### Terminal interface
 
