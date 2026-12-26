@@ -33,7 +33,7 @@ func fleetPlan() *vevseapi.StartFleetRequest {
 	return &vevseapi.StartFleetRequest{
 		Profile: prof, Demand: testDemand(), Count: twoStations,
 		Script: fleetScript, Sessions: one, Ramp: durationpb.New(none),
-		Speed: none, Random: "", Seed: none,
+		Speed: none, Random: "", Seed: none, Force: true,
 	}
 }
 
@@ -263,7 +263,7 @@ func TestStartFleet_invalid(t *testing.T) {
 	client := vevseapi.NewFleetServiceClient(conn)
 
 	for name, change := range map[string]func(*vevseapi.StartFleetRequest){
-		"count":  func(r *vevseapi.StartFleetRequest) { r.Count = none },
+		"count":  func(r *vevseapi.StartFleetRequest) { r.Count = -one },
 		"script": func(r *vevseapi.StartFleetRequest) { r.Script = dance },
 		"random": func(r *vevseapi.StartFleetRequest) { r.Random = dance },
 		"demand": func(r *vevseapi.StartFleetRequest) { r.Demand = nil },

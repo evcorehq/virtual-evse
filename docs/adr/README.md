@@ -21,3 +21,4 @@ mark the old one "Superseded by ADR NNNN".
 | [0013](0013-user-surfaces.md) | One binary: CLI first, TUI, basic web page, gRPC; Docker image and GitHub Action |
 | [0014](0014-licence-mit.md) | Licence: MIT with a CLA |
 | [0015](0015-fleets.md) | Fleets of up to 100 chargers with full EVerest, one container each |
+| [0016](0016-protect-the-machine.md) | A fleet has a safe number of chargers, and stops chargers when the machine is overloaded |

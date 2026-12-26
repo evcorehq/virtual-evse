@@ -34,7 +34,8 @@ type StartFleetRequest struct {
 	Profile *Profile `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
 	// The power a newly plugged-in car draws.
 	Demand *Demand `protobuf:"bytes,2,opt,name=demand,proto3" json:"demand,omitempty"`
-	// The number of stations, 1 to 100.
+	// The number of stations, 1 to 100. 0 takes the safe number of the
+	// machine.
 	Count int32 `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
 	// The text of the script that each station runs once per session. Empty
 	// leaves the stations idle.
@@ -52,7 +53,10 @@ type StartFleetRequest struct {
 	Random string `protobuf:"bytes,8,opt,name=random,proto3" json:"random,omitempty"`
 	// The seed of the random events. The same plan with the same seed has the
 	// same events. 0 lets the server choose one, which Fleet shows.
-	Seed          uint64 `protobuf:"varint,9,opt,name=seed,proto3" json:"seed,omitempty"`
+	Seed uint64 `protobuf:"varint,9,opt,name=seed,proto3" json:"seed,omitempty"`
+	// Allows more stations than the safe number of the machine. Without it
+	// the server answers FAILED_PRECONDITION.
+	Force         bool `protobuf:"varint,10,opt,name=force,proto3" json:"force,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -150,6 +154,186 @@ func (x *StartFleetRequest) GetSeed() uint64 {
 	return 0
 }
 
+func (x *StartFleetRequest) GetForce() bool {
+	if x != nil {
+		return x.Force
+	}
+	return false
+}
+
+// GetMachineRequest has no fields.
+type GetMachineRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMachineRequest) Reset() {
+	*x = GetMachineRequest{}
+	mi := &file_vevse_v1_fleet_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMachineRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMachineRequest) ProtoMessage() {}
+
+func (x *GetMachineRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_fleet_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMachineRequest.ProtoReflect.Descriptor instead.
+func (*GetMachineRequest) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{1}
+}
+
+// GetMachineResponse holds the load now.
+type GetMachineResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Machine *Machine               `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	// The number of stations that the machine can take on top of what runs
+	// now, at most 100.
+	SafeStations  int32 `protobuf:"varint,2,opt,name=safe_stations,json=safeStations,proto3" json:"safe_stations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMachineResponse) Reset() {
+	*x = GetMachineResponse{}
+	mi := &file_vevse_v1_fleet_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMachineResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMachineResponse) ProtoMessage() {}
+
+func (x *GetMachineResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_fleet_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMachineResponse.ProtoReflect.Descriptor instead.
+func (*GetMachineResponse) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetMachineResponse) GetMachine() *Machine {
+	if x != nil {
+		return x.Machine
+	}
+	return nil
+}
+
+func (x *GetMachineResponse) GetSafeStations() int32 {
+	if x != nil {
+		return x.SafeStations
+	}
+	return 0
+}
+
+// Machine is how busy a machine is. With Docker Desktop it is the virtual
+// machine that runs the containers.
+type Machine struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Cpus  int32                  `protobuf:"varint,1,opt,name=cpus,proto3" json:"cpus,omitempty"`
+	// The part of the CPUs in use, 0 to 100.
+	CpuPercent int32 `protobuf:"varint,2,opt,name=cpu_percent,json=cpuPercent,proto3" json:"cpu_percent,omitempty"`
+	// The memory of the machine, and what programs can still take.
+	MemoryBytes int64 `protobuf:"varint,3,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	FreeBytes   int64 `protobuf:"varint,4,opt,name=free_bytes,json=freeBytes,proto3" json:"free_bytes,omitempty"`
+	// True when it is too busy for more stations.
+	Busy          bool `protobuf:"varint,5,opt,name=busy,proto3" json:"busy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Machine) Reset() {
+	*x = Machine{}
+	mi := &file_vevse_v1_fleet_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Machine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Machine) ProtoMessage() {}
+
+func (x *Machine) ProtoReflect() protoreflect.Message {
+	mi := &file_vevse_v1_fleet_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Machine.ProtoReflect.Descriptor instead.
+func (*Machine) Descriptor() ([]byte, []int) {
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Machine) GetCpus() int32 {
+	if x != nil {
+		return x.Cpus
+	}
+	return 0
+}
+
+func (x *Machine) GetCpuPercent() int32 {
+	if x != nil {
+		return x.CpuPercent
+	}
+	return 0
+}
+
+func (x *Machine) GetMemoryBytes() int64 {
+	if x != nil {
+		return x.MemoryBytes
+	}
+	return 0
+}
+
+func (x *Machine) GetFreeBytes() int64 {
+	if x != nil {
+		return x.FreeBytes
+	}
+	return 0
+}
+
+func (x *Machine) GetBusy() bool {
+	if x != nil {
+		return x.Busy
+	}
+	return false
+}
+
 // StartFleetResponse has no fields.
 type StartFleetResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -159,7 +343,7 @@ type StartFleetResponse struct {
 
 func (x *StartFleetResponse) Reset() {
 	*x = StartFleetResponse{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[1]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -171,7 +355,7 @@ func (x *StartFleetResponse) String() string {
 func (*StartFleetResponse) ProtoMessage() {}
 
 func (x *StartFleetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[1]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -184,7 +368,7 @@ func (x *StartFleetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartFleetResponse.ProtoReflect.Descriptor instead.
 func (*StartFleetResponse) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{1}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{4}
 }
 
 // GetFleetRequest has no fields.
@@ -196,7 +380,7 @@ type GetFleetRequest struct {
 
 func (x *GetFleetRequest) Reset() {
 	*x = GetFleetRequest{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[2]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -208,7 +392,7 @@ func (x *GetFleetRequest) String() string {
 func (*GetFleetRequest) ProtoMessage() {}
 
 func (x *GetFleetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[2]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -221,7 +405,7 @@ func (x *GetFleetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFleetRequest.ProtoReflect.Descriptor instead.
 func (*GetFleetRequest) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{2}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{5}
 }
 
 // GetFleetResponse holds the state of the fleet.
@@ -234,7 +418,7 @@ type GetFleetResponse struct {
 
 func (x *GetFleetResponse) Reset() {
 	*x = GetFleetResponse{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[3]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -246,7 +430,7 @@ func (x *GetFleetResponse) String() string {
 func (*GetFleetResponse) ProtoMessage() {}
 
 func (x *GetFleetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[3]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -259,7 +443,7 @@ func (x *GetFleetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFleetResponse.ProtoReflect.Descriptor instead.
 func (*GetFleetResponse) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{3}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetFleetResponse) GetFleet() *Fleet {
@@ -283,7 +467,7 @@ type DoActionRequest struct {
 
 func (x *DoActionRequest) Reset() {
 	*x = DoActionRequest{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[4]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -295,7 +479,7 @@ func (x *DoActionRequest) String() string {
 func (*DoActionRequest) ProtoMessage() {}
 
 func (x *DoActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[4]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -308,7 +492,7 @@ func (x *DoActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DoActionRequest.ProtoReflect.Descriptor instead.
 func (*DoActionRequest) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{4}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DoActionRequest) GetStationIds() []string {
@@ -334,7 +518,7 @@ type DoActionResponse struct {
 
 func (x *DoActionResponse) Reset() {
 	*x = DoActionResponse{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[5]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -346,7 +530,7 @@ func (x *DoActionResponse) String() string {
 func (*DoActionResponse) ProtoMessage() {}
 
 func (x *DoActionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[5]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -359,7 +543,7 @@ func (x *DoActionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DoActionResponse.ProtoReflect.Descriptor instead.
 func (*DoActionResponse) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{5}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{8}
 }
 
 // SetFleetSpeedRequest holds the new speed.
@@ -373,7 +557,7 @@ type SetFleetSpeedRequest struct {
 
 func (x *SetFleetSpeedRequest) Reset() {
 	*x = SetFleetSpeedRequest{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[6]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -385,7 +569,7 @@ func (x *SetFleetSpeedRequest) String() string {
 func (*SetFleetSpeedRequest) ProtoMessage() {}
 
 func (x *SetFleetSpeedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[6]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -398,7 +582,7 @@ func (x *SetFleetSpeedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetFleetSpeedRequest.ProtoReflect.Descriptor instead.
 func (*SetFleetSpeedRequest) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{6}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SetFleetSpeedRequest) GetSpeed() int32 {
@@ -417,7 +601,7 @@ type SetFleetSpeedResponse struct {
 
 func (x *SetFleetSpeedResponse) Reset() {
 	*x = SetFleetSpeedResponse{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[7]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -429,7 +613,7 @@ func (x *SetFleetSpeedResponse) String() string {
 func (*SetFleetSpeedResponse) ProtoMessage() {}
 
 func (x *SetFleetSpeedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[7]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -442,7 +626,7 @@ func (x *SetFleetSpeedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetFleetSpeedResponse.ProtoReflect.Descriptor instead.
 func (*SetFleetSpeedResponse) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{7}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{10}
 }
 
 // StopFleetRequest has no fields.
@@ -454,7 +638,7 @@ type StopFleetRequest struct {
 
 func (x *StopFleetRequest) Reset() {
 	*x = StopFleetRequest{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[8]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -466,7 +650,7 @@ func (x *StopFleetRequest) String() string {
 func (*StopFleetRequest) ProtoMessage() {}
 
 func (x *StopFleetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[8]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -479,7 +663,7 @@ func (x *StopFleetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopFleetRequest.ProtoReflect.Descriptor instead.
 func (*StopFleetRequest) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{8}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{11}
 }
 
 // StopFleetResponse holds the last state of the fleet.
@@ -492,7 +676,7 @@ type StopFleetResponse struct {
 
 func (x *StopFleetResponse) Reset() {
 	*x = StopFleetResponse{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[9]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -504,7 +688,7 @@ func (x *StopFleetResponse) String() string {
 func (*StopFleetResponse) ProtoMessage() {}
 
 func (x *StopFleetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[9]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -517,7 +701,7 @@ func (x *StopFleetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopFleetResponse.ProtoReflect.Descriptor instead.
 func (*StopFleetResponse) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{9}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *StopFleetResponse) GetFleet() *Fleet {
@@ -532,7 +716,7 @@ type Fleet struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When StartFleet was called.
 	Started *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=started,proto3" json:"started,omitempty"`
-	// True once every station has run its sessions or failed.
+	// True once every station has run its sessions, failed or was stopped.
 	Finished bool `protobuf:"varint,2,opt,name=finished,proto3" json:"finished,omitempty"`
 	// The speed of the scripts.
 	Speed int32 `protobuf:"varint,3,opt,name=speed,proto3" json:"speed,omitempty"`
@@ -545,14 +729,17 @@ type Fleet struct {
 	// The last things that happened, oldest first.
 	Log []*FleetEntry `protobuf:"bytes,7,rep,name=log,proto3" json:"log,omitempty"`
 	// The seed of the random events, 0 without random events.
-	Seed          uint64 `protobuf:"varint,8,opt,name=seed,proto3" json:"seed,omitempty"`
+	Seed uint64 `protobuf:"varint,8,opt,name=seed,proto3" json:"seed,omitempty"`
+	// The last known load of the machine. While it is busy no station starts,
+	// and when it stays busy the server stops the newest stations one by one.
+	Machine       *Machine `protobuf:"bytes,9,opt,name=machine,proto3" json:"machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Fleet) Reset() {
 	*x = Fleet{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[10]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -564,7 +751,7 @@ func (x *Fleet) String() string {
 func (*Fleet) ProtoMessage() {}
 
 func (x *Fleet) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[10]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -577,7 +764,7 @@ func (x *Fleet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Fleet.ProtoReflect.Descriptor instead.
 func (*Fleet) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{10}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Fleet) GetStarted() *timestamppb.Timestamp {
@@ -636,13 +823,22 @@ func (x *Fleet) GetSeed() uint64 {
 	return 0
 }
 
+func (x *Fleet) GetMachine() *Machine {
+	if x != nil {
+		return x.Machine
+	}
+	return nil
+}
+
 // FleetStation is the state of one station of a fleet.
 type FleetStation struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	StationId string                 `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// The card of the station, the token of a "token" action without an ID.
 	Card string `protobuf:"bytes,2,opt,name=card,proto3" json:"card,omitempty"`
-	// "waiting", "starting", "idle", "charging", "done" or "failed".
+	// "waiting", "starting", "idle", "charging", "done", "failed"
+	// or "stopped". The guard of the machine stops a station, or never starts
+	// it.
 	// "charging" means that a session runs, from the first line of the
 	// script on.
 	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
@@ -664,7 +860,7 @@ type FleetStation struct {
 
 func (x *FleetStation) Reset() {
 	*x = FleetStation{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[11]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +872,7 @@ func (x *FleetStation) String() string {
 func (*FleetStation) ProtoMessage() {}
 
 func (x *FleetStation) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[11]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,7 +885,7 @@ func (x *FleetStation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetStation.ProtoReflect.Descriptor instead.
 func (*FleetStation) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{11}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *FleetStation) GetStationId() string {
@@ -773,7 +969,7 @@ type FleetAnswers struct {
 
 func (x *FleetAnswers) Reset() {
 	*x = FleetAnswers{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[12]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -785,7 +981,7 @@ func (x *FleetAnswers) String() string {
 func (*FleetAnswers) ProtoMessage() {}
 
 func (x *FleetAnswers) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[12]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -798,7 +994,7 @@ func (x *FleetAnswers) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetAnswers.ProtoReflect.Descriptor instead.
 func (*FleetAnswers) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{12}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *FleetAnswers) GetAction() string {
@@ -848,7 +1044,7 @@ type FleetEntry struct {
 
 func (x *FleetEntry) Reset() {
 	*x = FleetEntry{}
-	mi := &file_vevse_v1_fleet_proto_msgTypes[13]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -860,7 +1056,7 @@ func (x *FleetEntry) String() string {
 func (*FleetEntry) ProtoMessage() {}
 
 func (x *FleetEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_vevse_v1_fleet_proto_msgTypes[13]
+	mi := &file_vevse_v1_fleet_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -873,7 +1069,7 @@ func (x *FleetEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetEntry.ProtoReflect.Descriptor instead.
 func (*FleetEntry) Descriptor() ([]byte, []int) {
-	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{13}
+	return file_vevse_v1_fleet_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *FleetEntry) GetTime() *timestamppb.Timestamp {
@@ -901,7 +1097,7 @@ var File_vevse_v1_fleet_proto protoreflect.FileDescriptor
 
 const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\n" +
-	"\x14vevse/v1/fleet.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16vevse/v1/station.proto\"\xa5\x02\n" +
+	"\x14vevse/v1/fleet.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16vevse/v1/station.proto\"\xbb\x02\n" +
 	"\x11StartFleetRequest\x12+\n" +
 	"\aprofile\x18\x01 \x01(\v2\x11.vevse.v1.ProfileR\aprofile\x12(\n" +
 	"\x06demand\x18\x02 \x01(\v2\x10.vevse.v1.DemandR\x06demand\x12\x14\n" +
@@ -911,7 +1107,21 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\x04ramp\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x04ramp\x12\x14\n" +
 	"\x05speed\x18\a \x01(\x05R\x05speed\x12\x16\n" +
 	"\x06random\x18\b \x01(\tR\x06random\x12\x12\n" +
-	"\x04seed\x18\t \x01(\x04R\x04seed\"\x14\n" +
+	"\x04seed\x18\t \x01(\x04R\x04seed\x12\x14\n" +
+	"\x05force\x18\n" +
+	" \x01(\bR\x05force\"\x13\n" +
+	"\x11GetMachineRequest\"f\n" +
+	"\x12GetMachineResponse\x12+\n" +
+	"\amachine\x18\x01 \x01(\v2\x11.vevse.v1.MachineR\amachine\x12#\n" +
+	"\rsafe_stations\x18\x02 \x01(\x05R\fsafeStations\"\x94\x01\n" +
+	"\aMachine\x12\x12\n" +
+	"\x04cpus\x18\x01 \x01(\x05R\x04cpus\x12\x1f\n" +
+	"\vcpu_percent\x18\x02 \x01(\x05R\n" +
+	"cpuPercent\x12!\n" +
+	"\fmemory_bytes\x18\x03 \x01(\x03R\vmemoryBytes\x12\x1d\n" +
+	"\n" +
+	"free_bytes\x18\x04 \x01(\x03R\tfreeBytes\x12\x12\n" +
+	"\x04busy\x18\x05 \x01(\bR\x04busy\"\x14\n" +
 	"\x12StartFleetResponse\"\x11\n" +
 	"\x0fGetFleetRequest\"9\n" +
 	"\x10GetFleetResponse\x12%\n" +
@@ -926,7 +1136,7 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\x15SetFleetSpeedResponse\"\x12\n" +
 	"\x10StopFleetRequest\":\n" +
 	"\x11StopFleetResponse\x12%\n" +
-	"\x05fleet\x18\x01 \x01(\v2\x0f.vevse.v1.FleetR\x05fleet\"\xad\x02\n" +
+	"\x05fleet\x18\x01 \x01(\v2\x0f.vevse.v1.FleetR\x05fleet\"\xda\x02\n" +
 	"\x05Fleet\x124\n" +
 	"\astarted\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\astarted\x12\x1a\n" +
 	"\bfinished\x18\x02 \x01(\bR\bfinished\x12\x14\n" +
@@ -935,7 +1145,8 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\bstations\x18\x05 \x03(\v2\x16.vevse.v1.FleetStationR\bstations\x120\n" +
 	"\aanswers\x18\x06 \x03(\v2\x16.vevse.v1.FleetAnswersR\aanswers\x12&\n" +
 	"\x03log\x18\a \x03(\v2\x14.vevse.v1.FleetEntryR\x03log\x12\x12\n" +
-	"\x04seed\x18\b \x01(\x04R\x04seed\"\xe7\x01\n" +
+	"\x04seed\x18\b \x01(\x04R\x04seed\x12+\n" +
+	"\amachine\x18\t \x01(\v2\x11.vevse.v1.MachineR\amachine\"\xe7\x01\n" +
 	"\fFleetStation\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x01 \x01(\tR\tstationId\x12\x12\n" +
@@ -958,10 +1169,12 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x02 \x01(\tR\tstationId\x12\x12\n" +
-	"\x04text\x18\x03 \x01(\tR\x04text2\xf5\x02\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text2\xbe\x03\n" +
 	"\fFleetService\x12G\n" +
 	"\n" +
-	"StartFleet\x12\x1b.vevse.v1.StartFleetRequest\x1a\x1c.vevse.v1.StartFleetResponse\x12A\n" +
+	"StartFleet\x12\x1b.vevse.v1.StartFleetRequest\x1a\x1c.vevse.v1.StartFleetResponse\x12G\n" +
+	"\n" +
+	"GetMachine\x12\x1b.vevse.v1.GetMachineRequest\x1a\x1c.vevse.v1.GetMachineResponse\x12A\n" +
 	"\bGetFleet\x12\x19.vevse.v1.GetFleetRequest\x1a\x1a.vevse.v1.GetFleetResponse\x12A\n" +
 	"\bDoAction\x12\x19.vevse.v1.DoActionRequest\x1a\x1a.vevse.v1.DoActionResponse\x12P\n" +
 	"\rSetFleetSpeed\x12\x1e.vevse.v1.SetFleetSpeedRequest\x1a\x1f.vevse.v1.SetFleetSpeedResponse\x12D\n" +
@@ -979,55 +1192,62 @@ func file_vevse_v1_fleet_proto_rawDescGZIP() []byte {
 	return file_vevse_v1_fleet_proto_rawDescData
 }
 
-var file_vevse_v1_fleet_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_vevse_v1_fleet_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_vevse_v1_fleet_proto_goTypes = []any{
 	(*StartFleetRequest)(nil),     // 0: vevse.v1.StartFleetRequest
-	(*StartFleetResponse)(nil),    // 1: vevse.v1.StartFleetResponse
-	(*GetFleetRequest)(nil),       // 2: vevse.v1.GetFleetRequest
-	(*GetFleetResponse)(nil),      // 3: vevse.v1.GetFleetResponse
-	(*DoActionRequest)(nil),       // 4: vevse.v1.DoActionRequest
-	(*DoActionResponse)(nil),      // 5: vevse.v1.DoActionResponse
-	(*SetFleetSpeedRequest)(nil),  // 6: vevse.v1.SetFleetSpeedRequest
-	(*SetFleetSpeedResponse)(nil), // 7: vevse.v1.SetFleetSpeedResponse
-	(*StopFleetRequest)(nil),      // 8: vevse.v1.StopFleetRequest
-	(*StopFleetResponse)(nil),     // 9: vevse.v1.StopFleetResponse
-	(*Fleet)(nil),                 // 10: vevse.v1.Fleet
-	(*FleetStation)(nil),          // 11: vevse.v1.FleetStation
-	(*FleetAnswers)(nil),          // 12: vevse.v1.FleetAnswers
-	(*FleetEntry)(nil),            // 13: vevse.v1.FleetEntry
-	(*Profile)(nil),               // 14: vevse.v1.Profile
-	(*Demand)(nil),                // 15: vevse.v1.Demand
-	(*durationpb.Duration)(nil),   // 16: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
+	(*GetMachineRequest)(nil),     // 1: vevse.v1.GetMachineRequest
+	(*GetMachineResponse)(nil),    // 2: vevse.v1.GetMachineResponse
+	(*Machine)(nil),               // 3: vevse.v1.Machine
+	(*StartFleetResponse)(nil),    // 4: vevse.v1.StartFleetResponse
+	(*GetFleetRequest)(nil),       // 5: vevse.v1.GetFleetRequest
+	(*GetFleetResponse)(nil),      // 6: vevse.v1.GetFleetResponse
+	(*DoActionRequest)(nil),       // 7: vevse.v1.DoActionRequest
+	(*DoActionResponse)(nil),      // 8: vevse.v1.DoActionResponse
+	(*SetFleetSpeedRequest)(nil),  // 9: vevse.v1.SetFleetSpeedRequest
+	(*SetFleetSpeedResponse)(nil), // 10: vevse.v1.SetFleetSpeedResponse
+	(*StopFleetRequest)(nil),      // 11: vevse.v1.StopFleetRequest
+	(*StopFleetResponse)(nil),     // 12: vevse.v1.StopFleetResponse
+	(*Fleet)(nil),                 // 13: vevse.v1.Fleet
+	(*FleetStation)(nil),          // 14: vevse.v1.FleetStation
+	(*FleetAnswers)(nil),          // 15: vevse.v1.FleetAnswers
+	(*FleetEntry)(nil),            // 16: vevse.v1.FleetEntry
+	(*Profile)(nil),               // 17: vevse.v1.Profile
+	(*Demand)(nil),                // 18: vevse.v1.Demand
+	(*durationpb.Duration)(nil),   // 19: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
 }
 var file_vevse_v1_fleet_proto_depIdxs = []int32{
-	14, // 0: vevse.v1.StartFleetRequest.profile:type_name -> vevse.v1.Profile
-	15, // 1: vevse.v1.StartFleetRequest.demand:type_name -> vevse.v1.Demand
-	16, // 2: vevse.v1.StartFleetRequest.ramp:type_name -> google.protobuf.Duration
-	10, // 3: vevse.v1.GetFleetResponse.fleet:type_name -> vevse.v1.Fleet
-	10, // 4: vevse.v1.StopFleetResponse.fleet:type_name -> vevse.v1.Fleet
-	17, // 5: vevse.v1.Fleet.started:type_name -> google.protobuf.Timestamp
-	11, // 6: vevse.v1.Fleet.stations:type_name -> vevse.v1.FleetStation
-	12, // 7: vevse.v1.Fleet.answers:type_name -> vevse.v1.FleetAnswers
-	13, // 8: vevse.v1.Fleet.log:type_name -> vevse.v1.FleetEntry
-	16, // 9: vevse.v1.FleetAnswers.average:type_name -> google.protobuf.Duration
-	16, // 10: vevse.v1.FleetAnswers.longest:type_name -> google.protobuf.Duration
-	17, // 11: vevse.v1.FleetEntry.time:type_name -> google.protobuf.Timestamp
-	0,  // 12: vevse.v1.FleetService.StartFleet:input_type -> vevse.v1.StartFleetRequest
-	2,  // 13: vevse.v1.FleetService.GetFleet:input_type -> vevse.v1.GetFleetRequest
-	4,  // 14: vevse.v1.FleetService.DoAction:input_type -> vevse.v1.DoActionRequest
-	6,  // 15: vevse.v1.FleetService.SetFleetSpeed:input_type -> vevse.v1.SetFleetSpeedRequest
-	8,  // 16: vevse.v1.FleetService.StopFleet:input_type -> vevse.v1.StopFleetRequest
-	1,  // 17: vevse.v1.FleetService.StartFleet:output_type -> vevse.v1.StartFleetResponse
-	3,  // 18: vevse.v1.FleetService.GetFleet:output_type -> vevse.v1.GetFleetResponse
-	5,  // 19: vevse.v1.FleetService.DoAction:output_type -> vevse.v1.DoActionResponse
-	7,  // 20: vevse.v1.FleetService.SetFleetSpeed:output_type -> vevse.v1.SetFleetSpeedResponse
-	9,  // 21: vevse.v1.FleetService.StopFleet:output_type -> vevse.v1.StopFleetResponse
-	17, // [17:22] is the sub-list for method output_type
-	12, // [12:17] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	17, // 0: vevse.v1.StartFleetRequest.profile:type_name -> vevse.v1.Profile
+	18, // 1: vevse.v1.StartFleetRequest.demand:type_name -> vevse.v1.Demand
+	19, // 2: vevse.v1.StartFleetRequest.ramp:type_name -> google.protobuf.Duration
+	3,  // 3: vevse.v1.GetMachineResponse.machine:type_name -> vevse.v1.Machine
+	13, // 4: vevse.v1.GetFleetResponse.fleet:type_name -> vevse.v1.Fleet
+	13, // 5: vevse.v1.StopFleetResponse.fleet:type_name -> vevse.v1.Fleet
+	20, // 6: vevse.v1.Fleet.started:type_name -> google.protobuf.Timestamp
+	14, // 7: vevse.v1.Fleet.stations:type_name -> vevse.v1.FleetStation
+	15, // 8: vevse.v1.Fleet.answers:type_name -> vevse.v1.FleetAnswers
+	16, // 9: vevse.v1.Fleet.log:type_name -> vevse.v1.FleetEntry
+	3,  // 10: vevse.v1.Fleet.machine:type_name -> vevse.v1.Machine
+	19, // 11: vevse.v1.FleetAnswers.average:type_name -> google.protobuf.Duration
+	19, // 12: vevse.v1.FleetAnswers.longest:type_name -> google.protobuf.Duration
+	20, // 13: vevse.v1.FleetEntry.time:type_name -> google.protobuf.Timestamp
+	0,  // 14: vevse.v1.FleetService.StartFleet:input_type -> vevse.v1.StartFleetRequest
+	1,  // 15: vevse.v1.FleetService.GetMachine:input_type -> vevse.v1.GetMachineRequest
+	5,  // 16: vevse.v1.FleetService.GetFleet:input_type -> vevse.v1.GetFleetRequest
+	7,  // 17: vevse.v1.FleetService.DoAction:input_type -> vevse.v1.DoActionRequest
+	9,  // 18: vevse.v1.FleetService.SetFleetSpeed:input_type -> vevse.v1.SetFleetSpeedRequest
+	11, // 19: vevse.v1.FleetService.StopFleet:input_type -> vevse.v1.StopFleetRequest
+	4,  // 20: vevse.v1.FleetService.StartFleet:output_type -> vevse.v1.StartFleetResponse
+	2,  // 21: vevse.v1.FleetService.GetMachine:output_type -> vevse.v1.GetMachineResponse
+	6,  // 22: vevse.v1.FleetService.GetFleet:output_type -> vevse.v1.GetFleetResponse
+	8,  // 23: vevse.v1.FleetService.DoAction:output_type -> vevse.v1.DoActionResponse
+	10, // 24: vevse.v1.FleetService.SetFleetSpeed:output_type -> vevse.v1.SetFleetSpeedResponse
+	12, // 25: vevse.v1.FleetService.StopFleet:output_type -> vevse.v1.StopFleetResponse
+	20, // [20:26] is the sub-list for method output_type
+	14, // [14:20] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_vevse_v1_fleet_proto_init() }
@@ -1042,7 +1262,7 @@ func file_vevse_v1_fleet_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vevse_v1_fleet_proto_rawDesc), len(file_vevse_v1_fleet_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

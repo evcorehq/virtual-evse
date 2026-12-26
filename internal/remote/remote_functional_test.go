@@ -48,7 +48,9 @@ func startRemote(t *testing.T) (*remote.Station, *testutil.Stations) {
 
 	stations := testutil.NewStations(t.TempDir())
 
-	srv, err := server.New(server.Config{NewStation: stations.New})
+	srv, err := server.New(server.Config{
+		NewStation: stations.New, Machine: nil,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

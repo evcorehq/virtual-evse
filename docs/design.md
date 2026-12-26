@@ -163,7 +163,7 @@ vevse tui --+            scripts, random events,       +-------> container cp002
   same draws.
 - The speed, 1x to 10x, shortens the waits only. EVerest keeps its normal
   clock.
-- The roadmap (phases F1 to F6) says what exists.
+- The roadmap (phases F1 to F7) says what exists.
 
 ## Flow of one test
 

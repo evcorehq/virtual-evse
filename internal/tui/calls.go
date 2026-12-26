@@ -26,7 +26,9 @@ type tickMsg struct{}
 // fleetMsg holds the state of the fleet, or the reason why there is none.
 type fleetMsg struct {
 	fleet *vevseapi.Fleet
-	err   error
+	// machine tells what the machine can take, while no fleet runs.
+	machine *vevseapi.GetMachineResponse
+	err     error
 }
 
 // doneMsg tells how a call of the user ended.
@@ -48,7 +50,14 @@ func (m *Model) look() tea.Cmd {
 
 		now, err := m.cfg.Fleets.GetFleet(ctx, &vevseapi.GetFleetRequest{})
 
-		return fleetMsg{fleet: now.GetFleet(), err: err}
+		msg := fleetMsg{fleet: now.GetFleet(), machine: nil, err: err}
+		if isNoFleet(err) {
+			// A server that does not measure has no such line.
+			msg.machine, _ = m.cfg.Fleets.GetMachine(ctx,
+				&vevseapi.GetMachineRequest{})
+		}
+
+		return msg
 	}
 }
 

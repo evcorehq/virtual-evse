@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/machine"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
@@ -42,9 +43,14 @@ type Station interface {
 // Config is what a fleet needs.
 type Config struct {
 	Plan Plan
-	// Launch builds a station and starts it. The fleet never stops one:
-	// the caller does, after [Fleet.Run] has returned.
+	// Launch builds a station and starts it. The caller stops
+	// it, after [Fleet.Run] has returned.
 	Launch func(ctx context.Context, prof profile.Profile) (Station, error)
+	// Machine returns the load of the machine that runs the stations, and
+	// Stop stops a station when that machine stays too busy. Without
+	// Machine the fleet has no guard.
+	Machine func(ctx context.Context) (machine.Load, error)
+	Stop    func(ctx context.Context, stationID string)
 }
 
 // Fleet is a group of stations. Its methods are safe for concurrent use.
@@ -53,6 +59,7 @@ type Fleet struct {
 	clock    *pace.Clock
 	chargers []*charger
 	records  *records
+	guard    *guard
 
 	mu       sync.Mutex
 	started  time.Time
@@ -77,8 +84,10 @@ func New(cfg Config) (*Fleet, error) {
 		records: &records{
 			mu: sync.Mutex{}, answers: map[string]Answers{}, log: nil,
 		},
-		mu: sync.Mutex{}, started: time.Time{}, finished: false,
+		guard: nil,
+		mu:    sync.Mutex{}, started: time.Time{}, finished: false,
 	}
+	fleet.guard = newGuard(fleet, cfg)
 
 	for index, identity := range Identities(
 		cfg.Plan.Profile.StationID, cfg.Plan.Count) {
@@ -90,14 +99,19 @@ func New(cfg Config) (*Fleet, error) {
 }
 
 // Run starts the stations and runs their sessions. It returns when every
-// station is done or has failed, or when ctx ends. The stations stay up.
-// Call it once.
+// station is done, has failed or was stopped by the guard, or when ctx ends.
+// The other stations stay up. Call it once.
 func (f *Fleet) Run(ctx context.Context) {
 	f.mu.Lock()
 	f.started = time.Now()
 	f.mu.Unlock()
 
 	turns := make(chan struct{}, startTogether)
+	guardCtx, stopGuard := context.WithCancel(ctx)
+
+	var guarding sync.WaitGroup
+
+	guarding.Go(func() { f.guard.watch(guardCtx) })
 
 	var running sync.WaitGroup
 
@@ -109,6 +123,8 @@ func (f *Fleet) Run(ctx context.Context) {
 	}
 
 	running.Wait()
+	stopGuard()
+	guarding.Wait()
 
 	f.mu.Lock()
 	f.finished = ctx.Err() == nil
@@ -134,6 +150,7 @@ func (f *Fleet) Status() Status {
 		Speed:    f.clock.Speed(),
 		Sessions: f.plan.Sessions,
 		Seed:     f.plan.Seed,
+		Machine:  f.guard.snapshot(),
 		Stations: make([]StationStatus, len(f.chargers)),
 		Answers:  answers,
 		Log:      log,

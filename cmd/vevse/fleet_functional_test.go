@@ -177,6 +177,19 @@ func TestFleetList(t *testing.T) {
 	}
 }
 
+func TestFleetMachine(t *testing.T) {
+	t.Parallel()
+
+	got := runCLI(t, argServer, serveFake(t), cmdFleet, "machine")
+
+	const want = "machine: 1 CPUs at 50%, 3.0 of 4.0 GB memory free\n" +
+		"safe number of stations: 10\n"
+
+	if got.code != exitOK || got.stdout != want {
+		t.Errorf("got %+v", got)
+	}
+}
+
 func TestFleet_exitCodes(t *testing.T) {
 	t.Parallel()
 
@@ -210,6 +223,10 @@ func TestFleet_exitCodes(t *testing.T) {
 				cmdStart, argProfile, prof, argScript, script, "--random",
 				script,
 			}, exitUsage,
+		},
+		"more than the safe number": {
+			[]string{cmdStart, argProfile, prof, argCount, "11"},
+			exitRefused,
 		},
 		"too fast": {
 			[]string{cmdStart, argProfile, prof, "--speed", "11"},

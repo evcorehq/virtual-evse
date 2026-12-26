@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/evcorehq/virtual-evse/internal/testutil"
+	"github.com/evcorehq/virtual-evse/machine"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"google.golang.org/grpc"
@@ -60,9 +61,23 @@ func serveFake(t *testing.T) string {
 func serveStations(t *testing.T) (string, *testutil.Stations) {
 	t.Helper()
 
+	const (
+		half     = 0.5
+		gigabyte = 1 << 30
+		memory   = 4 * gigabyte
+	)
+
 	stations := testutil.NewStations(t.TempDir())
 
-	srv, err := server.New(server.Config{NewStation: stations.New})
+	srv, err := server.New(server.Config{
+		NewStation: stations.New,
+		Machine: func(context.Context) (machine.Load, error) {
+			return machine.Load{
+				CPUs: countOneTime, CPU: half,
+				Memory: memory, Free: memory - gigabyte,
+			}, nil
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

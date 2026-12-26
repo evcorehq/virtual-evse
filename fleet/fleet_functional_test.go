@@ -16,6 +16,7 @@ import (
 
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/machine"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/station"
@@ -223,6 +224,21 @@ type bench struct {
 	mu     sync.Mutex
 	fakes  map[string]*fakeStation
 	launch error
+	load   machine.Load
+	noLoad error
+}
+
+// look is how the fleet reads the machine.
+func (b *bench) look(context.Context) (machine.Load, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.load, b.noLoad
+}
+
+// halt stops a station for the guard.
+func (b *bench) halt(_ context.Context, stationID string) {
+	b.fake(stationID).stop()
 }
 
 //nolint:ireturn // the fleet asks for the interface
@@ -315,12 +331,17 @@ func runFleet(
 		group := &bench{
 			Fleet: nil, csms: answers, mu: sync.Mutex{},
 			fakes: map[string]*fakeStation{}, launch: launch,
+			load: machine.Load{
+				CPUs: never, CPU: never, Memory: never, Free: never,
+			},
+			noLoad: nil,
 		}
 
 		var err error
 
 		group.Fleet, err = fleet.New(fleet.Config{
 			Plan: plan, Launch: group.start,
+			Machine: group.look, Stop: group.halt,
 		})
 		if err != nil {
 			t.Fatal(err)

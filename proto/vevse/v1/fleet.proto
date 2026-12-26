@@ -29,6 +29,11 @@ service FleetService {
   // after the other.
   rpc StartFleet(StartFleetRequest) returns (StartFleetResponse);
 
+  // GetMachine returns the load of the machine that runs the stations, and
+  // the number of stations that it can take. FAILED_PRECONDITION means that
+  // the server does not measure it.
+  rpc GetMachine(GetMachineRequest) returns (GetMachineResponse);
+
   // GetFleet returns the state of the fleet.
   rpc GetFleet(GetFleetRequest) returns (GetFleetResponse);
 
@@ -52,7 +57,8 @@ message StartFleetRequest {
   Profile profile = 1;
   // The power a newly plugged-in car draws.
   Demand demand = 2;
-  // The number of stations, 1 to 100.
+  // The number of stations, 1 to 100. 0 takes the safe number of the
+  // machine.
   int32 count = 3;
   // The text of the script that each station runs once per session. Empty
   // leaves the stations idle.
@@ -71,6 +77,33 @@ message StartFleetRequest {
   // The seed of the random events. The same plan with the same seed has the
   // same events. 0 lets the server choose one, which Fleet shows.
   uint64 seed = 9;
+  // Allows more stations than the safe number of the machine. Without it
+  // the server answers FAILED_PRECONDITION.
+  bool force = 10;
+}
+
+// GetMachineRequest has no fields.
+message GetMachineRequest {}
+
+// GetMachineResponse holds the load now.
+message GetMachineResponse {
+  Machine machine = 1;
+  // The number of stations that the machine can take on top of what runs
+  // now, at most 100.
+  int32 safe_stations = 2;
+}
+
+// Machine is how busy a machine is. With Docker Desktop it is the virtual
+// machine that runs the containers.
+message Machine {
+  int32 cpus = 1;
+  // The part of the CPUs in use, 0 to 100.
+  int32 cpu_percent = 2;
+  // The memory of the machine, and what programs can still take.
+  int64 memory_bytes = 3;
+  int64 free_bytes = 4;
+  // True when it is too busy for more stations.
+  bool busy = 5;
 }
 
 // StartFleetResponse has no fields.
@@ -117,7 +150,7 @@ message StopFleetResponse {
 message Fleet {
   // When StartFleet was called.
   google.protobuf.Timestamp started = 1;
-  // True once every station has run its sessions or failed.
+  // True once every station has run its sessions, failed or was stopped.
   bool finished = 2;
   // The speed of the scripts.
   int32 speed = 3;
@@ -131,6 +164,9 @@ message Fleet {
   repeated FleetEntry log = 7;
   // The seed of the random events, 0 without random events.
   uint64 seed = 8;
+  // The last known load of the machine. While it is busy no station starts,
+  // and when it stays busy the server stops the newest stations one by one.
+  Machine machine = 9;
 }
 
 // FleetStation is the state of one station of a fleet.
@@ -138,7 +174,9 @@ message FleetStation {
   string station_id = 1;
   // The card of the station, the token of a "token" action without an ID.
   string card = 2;
-  // "waiting", "starting", "idle", "charging", "done" or "failed".
+  // "waiting", "starting", "idle", "charging", "done", "failed"
+  // or "stopped". The guard of the machine stops a station, or never starts
+  // it.
   // "charging" means that a session runs, from the first line of the
   // script on.
   string state = 3;
