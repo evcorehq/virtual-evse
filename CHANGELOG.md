@@ -118,6 +118,9 @@ with the section names of Conventional Changelog. The project follows
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
   the race detector, API diff), Makefile, release script, docs layout,
   AGENTS.md and the license files.
+- `scripts/annotate-go-diagnostics.sh` also works with bash 3.2, the version of
+  macOS. Its tests failed there, so `scripts/release.sh` stopped before the tag.
+  ([#31](https://github.com/evcorehq/virtual-evse/pull/31))
 
 ### Features
 
