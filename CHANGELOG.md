@@ -119,6 +119,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `vevse tui` works as lazygit: numbered panels, the keys of vim, the mouse,
+  a filter for the stations (`/`), zoom (`z`), and a menu with every action
+  (`?`).
 - `vevse` uses more [Charm](https://charm.land) libraries: Fang styles the
   help and adds `vevse man`, and `vevse tui` has a Huh form, a progress bar
   of the sessions, a spinner while a station starts, and suggestions for any

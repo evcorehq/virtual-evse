@@ -81,22 +81,3 @@ func bar(line string, background color.Color) string {
 
 	return canvas.Render()
 }
-
-// drawOver draws a panel in the middle of a screen.
-func (p panel) drawOver(colors *theme, screen string, width int) string {
-	const sides = 2
-
-	screenWidth, screenHeight := lipgloss.Size(screen)
-	width = min(width, screenWidth)
-	height := min(len(p.lines)+frameHeight, screenHeight)
-	canvas := lipgloss.NewCanvas(screenWidth, screenHeight)
-	canvas.Compose(lipgloss.NewCompositor(
-		lipgloss.NewLayer(screen),
-		lipgloss.NewLayer(p.render(colors, width, height)).
-			X((screenWidth-width)/sides).
-			Y((screenHeight-height)/sides).
-			Z(1),
-	))
-
-	return canvas.Render()
-}

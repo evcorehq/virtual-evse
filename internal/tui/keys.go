@@ -3,15 +3,16 @@
 package tui
 
 import (
+	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/table"
+	"charm.land/bubbles/v2/viewport"
 	"github.com/evcorehq/virtual-evse/script"
 )
 
 const (
-	enter   = "enter"
-	escape  = "esc"
-	arrowUp = "up"
+	enter  = "enter"
+	escape = "esc"
 	// interrupt ends the program, also while a field has the focus.
 	interrupt = "ctrl+c"
 )
@@ -23,38 +24,21 @@ type act struct {
 	action script.Action
 }
 
-// keyMap holds the keys.
+// keyMap holds the keys. Those that move work as in vim and with the
+// arrows.
 type keyMap struct {
-	up, down, pageUp, pageDown, first, last key.Binding
-	// move stands for the arrows in the help.
-	move, scroll, open, back, mark, markAll key.Binding
-	// turn stands for left and right in the help.
-	turn, left, right            key.Binding
-	faster, slower, command      key.Binding
-	start, stop, help, quit, yes key.Binding
+	up, down, pageUp, pageDown, halfUp, halfDown key.Binding
+	first, last                                  key.Binding
+	// left, right and numbers go to another panel.
+	left, right, numbers key.Binding
+	open, back           key.Binding
+	// move and panel stand for those keys in the help.
+	move, panel                         key.Binding
+	mark, markAll, filter, zoom         key.Binding
+	faster, slower, command, start      key.Binding
+	stop, menu, quit, yes, no, complete key.Binding
 	// acts are the actions by hand.
 	acts []act
-}
-
-// table returns the keys that move the cursor of a table.
-func (k *keyMap) table() table.KeyMap {
-	return table.KeyMap{
-		LineUp: k.up, LineDown: k.down,
-		PageUp: k.pageUp, PageDown: k.pageDown,
-		HalfPageUp: key.NewBinding(), HalfPageDown: key.NewBinding(),
-		GotoTop: k.first, GotoBottom: k.last,
-	}
-}
-
-// commands returns the actions that the field for any action suggests.
-func (k *keyMap) commands() []string {
-	commands := make([]string, none, len(k.acts))
-	for _, one := range k.acts {
-		commands = append(commands, string(one.action))
-	}
-
-	return append(commands, string(script.Demand)+space,
-		string(script.Pause), string(script.Resume))
 }
 
 func newKeyMap() keyMap {
@@ -64,29 +48,35 @@ func newKeyMap() keyMap {
 	}
 
 	return keyMap{
-		up:       bind("↑", "one up", arrowUp, "k"),
-		down:     bind("↓", "down", "down", "j"),
-		pageUp:   bind("pgup", "page up", "pgup"),
-		pageDown: bind("pgdn", "page down", "pgdown"),
-		first:    bind("home", "first", "home"),
-		last:     bind("end", "last", "end"),
-		move:     bind("↑↓", "move", arrowUp),
-		scroll:   bind("↑↓", "scroll", arrowUp),
+		up:       bind("k", "up", "up", "k"),
+		down:     bind("j", "down", "down", "j"),
+		pageUp:   bind("pgup", "page up", "pgup", "ctrl+b"),
+		pageDown: bind("pgdn", "page down", "pgdown", "ctrl+f"),
+		halfUp:   bind("ctrl+u", "half a page up", "ctrl+u"),
+		halfDown: bind("ctrl+d", "half a page down", "ctrl+d"),
+		first:    bind("g", "first", "home", "g"),
+		last:     bind("G", "last", "end", "G"),
+		left:     bind("h", "panel before", "left", "h", "shift+tab"),
+		right:    bind("l", "next panel", "right", "l", "tab"),
+		numbers:  bind("1", "panel", "0", "1", "2", "3"),
+		move:     bind("↑↓ jk", "move", "up"),
+		panel:    bind("←→ hl", "panel", "left"),
 		open:     bind(enter, "open", enter),
 		back:     bind(escape, "back", escape),
-		mark:     bind("space", "mark", "space"),
+		mark:     bind("space", "mark the station", "space"),
 		markAll:  bind("a", "mark all or none", "a"),
-		turn:     bind("←→", "station", "left"),
-		left:     bind("←", "station before", "left", "h"),
-		right:    bind("→", "station after", "right", "l"),
+		filter:   bind("/", "filter the stations", "/"),
+		zoom:     bind("z", "zoom the panel", "z"),
 		faster:   bind("+", "faster", "+", "="),
 		slower:   bind("-", "slower", "-"),
-		command:  bind(":", "any action", ":"),
+		command:  bind(":", "any action of a script", ":"),
 		start:    bind("n", "new fleet", "n"),
 		stop:     bind("S", "stop the fleet", "S"),
-		help:     bind("?", "help", "?"),
-		quit:     bind("q", "quit", "q", interrupt),
-		yes:      bind("y", "yes", "y", enter),
+		menu:     bind("?", "all keys", "?", "x"),
+		quit:     bind("q", "quit, the fleet goes on", "q", interrupt),
+		yes:      bind("y", "yes", "y"),
+		no:       bind("n", "no", "n"),
+		complete: bind("tab", "complete", "tab"),
 		acts: []act{
 			{bind("p", "plug in", "p"), script.PlugIn},
 			{bind("t", "show the card", "t"), script.Token},
@@ -97,4 +87,50 @@ func newKeyMap() keyMap {
 			{bind("r", "reboot", "r"), script.Reboot},
 		},
 	}
+}
+
+// table returns the keys that move the cursor of a table.
+func (k *keyMap) table() table.KeyMap {
+	return table.KeyMap{
+		LineUp: k.up, LineDown: k.down,
+		PageUp: k.pageUp, PageDown: k.pageDown,
+		HalfPageUp: k.halfUp, HalfPageDown: k.halfDown,
+		GotoTop: k.first, GotoBottom: k.last,
+	}
+}
+
+// view returns the keys that scroll a text.
+func (k *keyMap) view() viewport.KeyMap {
+	return viewport.KeyMap{
+		Up: k.up, Down: k.down,
+		PageUp: k.pageUp, PageDown: k.pageDown,
+		HalfPageUp: k.halfUp, HalfPageDown: k.halfDown,
+		Left: key.NewBinding(), Right: key.NewBinding(),
+	}
+}
+
+// words returns the actions that the field for any action suggests.
+func (k *keyMap) words() []string {
+	words := make([]string, none, len(k.acts))
+	for _, one := range k.acts {
+		words = append(words, string(one.action))
+	}
+
+	return append(words, string(script.Demand)+space,
+		string(script.Pause), string(script.Resume))
+}
+
+// newHelp returns the drawer of the keys in the footer.
+func newHelp(colors *theme) help.Model {
+	made := help.New()
+	made.ShortSeparator = "   "
+	made.Styles = help.Styles{
+		Ellipsis: colors.faint,
+		ShortKey: colors.key, ShortDesc: colors.faint,
+		ShortSeparator: colors.faint,
+		FullKey:        colors.key, FullDesc: colors.plain,
+		FullSeparator: colors.faint,
+	}
+
+	return made
 }

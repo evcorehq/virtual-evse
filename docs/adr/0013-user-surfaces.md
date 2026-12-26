@@ -57,6 +57,9 @@ Distribution:
 
 - The station API must cover everything the surfaces need. A surface never
   talks to EVerest or Docker directly.
+- The TUI follows lazygit and lazydocker: numbered panels, a main panel that
+  follows the selection, and a menu with every action. Every movement works
+  with the arrows, with the keys of vim and with the mouse.
 - `vevse` uses a Charm library wherever one fits, before own code: Fang for
   the CLI help, Huh for forms, and the table, viewport, help, spinner,
   progress bar and text input of Bubbles.

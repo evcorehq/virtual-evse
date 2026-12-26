@@ -282,22 +282,35 @@ vevse serve --backend docker &
 vevse tui --profile fleet.json --count 20 --script session.txt --speed 10
 ```
 
-The flags fill the form that starts a fleet, which `n` opens. The first
-screen shows the sessions, the answers of the CSMS, every station and the
-events. `enter` opens a station with its live OCPP messages.
+The flags fill the form that starts a fleet, which `n` opens. The screen
+works as in lazygit: the panels on the left choose what the main panel on the
+right shows.
+
+| Panel | Shows | The main panel shows |
+| --- | --- | --- |
+| `1` Fleet | The sessions and their progress | How the CSMS answers |
+| `2` Stations | Every station with its state | The selected station and its live OCPP messages |
+| `3` Events | The random events | The station of the selected event |
+
+The arrows, the keys of vim and the mouse all work:
 
 | Key | Effect |
 | --- | --- |
-| `n`, `S` | Starts a fleet when none runs, or stops it |
-| `space`, `a` | Marks the station with the cursor, or all of them |
+| `j` `k`, `g` `G`, `ctrl+d` `ctrl+u` | Moves one row, to the ends, or half a page |
+| `h` `l`, `tab`, `0` to `3` | Goes to another panel |
+| `enter`, `esc` | Goes to the main panel, or back |
+| `/`, `z` | Filters the stations by identity or state, or zooms the panel |
+| `space`, `a` | Marks a station, or all that pass the filter |
 | `p`, `t`, `u`, `f`, `r` | Plug in, show the card, unplug, car fault, reboot |
-| `n`, `N` | While a fleet runs: cuts the network, or brings it back |
+| `n`, `N` | Cuts the network, or brings it back |
 | `:` | Any other action of a script, such as `demand 10 1`. `tab` completes it |
-| `+`, `-` | Changes the speed of the scripts |
-| `enter`, `esc`, `←`, `→` | Opens a station, goes back, or goes to the next one |
-| `?`, `q` | Shows every key, or quits |
+| `+`, `-`, `S` | Changes the speed of the scripts, or stops the fleet |
+| `?` or `x`, `q` | Opens the menu with every key, or quits |
 
-- An action is for the marked stations, or for the one with the cursor. A
+- A click selects a panel, a row or a line of the menu. A second click on a
+  row opens it, and the wheel scrolls. To select text, hold `shift` (`option`
+  in iTerm2).
+- An action is for the marked stations, or for the selected one. A
   reboot, and any action on all stations, asks first.
 - The fleet belongs to the server. It goes on after you quit, and another
   `vevse tui` or `vevse fleet status` shows it again.

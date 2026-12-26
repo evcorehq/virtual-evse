@@ -13,6 +13,7 @@ import (
 // state also has a symbol and a name, so color is never the only signal.
 type theme struct {
 	text, dim, line, accent, bar     color.Color
+	chosen                           color.Color
 	good, busy, waiting, bad, off    color.Color
 	strong, plain, faint, title, key lipgloss.Style
 }
@@ -30,6 +31,7 @@ func newTheme(isDark bool) theme {
 		line:    hex("#b9c2d3", "#33405a"),
 		accent:  hex("#00707c", "#5fd7e0"),
 		bar:     hex("#e8ecf4", "#141c2b"),
+		chosen:  hex("#cfe6ea", "#1c3a48"),
 		good:    hex("#0f7a55", "#2fa57c"),
 		busy:    hex("#1f63d6", "#4c9dff"),
 		waiting: hex("#8f5d00", "#c98f2b"),
