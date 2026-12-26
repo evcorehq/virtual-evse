@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"charm.land/fang/v2"
 	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"github.com/spf13/cobra"
@@ -69,14 +70,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 		syscall.SIGTERM)
 	defer stop()
 
-	err := root.ExecuteContext(ctx)
+	err := fang.Execute(ctx, root, fang.WithoutVersion(),
+		fang.WithErrorHandler(printError))
 	if err == nil {
 		return exitOK
 	}
 
-	_, _ = fmt.Fprintln(stderr, "vevse:", err) // stderr is all we have
-
 	return exitCode(err)
+}
+
+// printError writes an error on one line, so that a program can read it.
+func printError(out io.Writer, styles fang.Styles, err error) {
+	_, _ = fmt.Fprintln(out, // stderr is all we have
+		styles.Program.Name.UnsetPadding().Render("vevse:"), err)
 }
 
 func exitCode(err error) int {

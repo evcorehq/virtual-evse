@@ -6,7 +6,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"github.com/evcorehq/virtual-evse/internal/ocpplog"
 	"github.com/evcorehq/virtual-evse/station"
@@ -29,11 +32,12 @@ type traffic struct {
 	// names is used only by the goroutine that reads the stream.
 	names    *ocpplog.Names
 	messages []message
+	// lines are the messages as the view shows them.
+	lines []string
+	view  viewport.Model
 	// ended tells that the stream ended, for example because the station
 	// is not up yet.
 	ended bool
-	// above is the number of newer messages below the screen.
-	above int
 }
 
 // message is an OCPP message with its action.
@@ -57,7 +61,13 @@ func (m *Model) follow(stationID string) tea.Cmd {
 	opened := &traffic{
 		stationID: stationID, stop: cancel,
 		arrived: make(chan message, maxBatch), names: ocpplog.NewNames(),
-		messages: nil, ended: false, above: none,
+		messages: nil, lines: nil, view: viewport.New(), ended: false,
+	}
+	opened.view.KeyMap = viewport.KeyMap{
+		PageDown: m.keys.pageDown, PageUp: m.keys.pageUp,
+		HalfPageUp: key.NewBinding(), HalfPageDown: key.NewBinding(),
+		Down: m.keys.down, Up: m.keys.up,
+		Left: key.NewBinding(), Right: key.NewBinding(),
 	}
 	m.traffic = opened
 
@@ -88,7 +98,7 @@ func (m *Model) receive(msg trafficMsg) tea.Cmd {
 		return nil
 	}
 
-	msg.from.add(msg.messages)
+	msg.from.add(&m.colors, msg.messages)
 
 	return msg.from.next
 }
@@ -146,37 +156,68 @@ func (t *traffic) next() tea.Msg {
 }
 
 // add appends messages. A user who reads older ones keeps their place.
-func (t *traffic) add(batch []message) {
+func (t *traffic) add(colors *theme, batch []message) {
+	isLive := t.view.AtBottom()
+
 	t.messages = append(t.messages, batch...)
-	if surplus := len(t.messages) - maxMessages; surplus > none {
-		t.messages = slices.Delete(t.messages, none, surplus)
+	for _, each := range batch {
+		t.lines = append(t.lines, each.line(colors))
 	}
 
-	if t.above > none {
-		t.scroll(len(batch))
+	surplus := max(none, len(t.messages)-maxMessages)
+	t.messages = slices.Delete(t.messages, none, surplus)
+	t.lines = slices.Delete(t.lines, none, surplus)
+	place := t.view.YOffset() - surplus
+	t.view.SetContentLines(t.lines)
+
+	if isLive {
+		t.view.GotoBottom()
+	} else {
+		t.view.SetYOffset(place)
 	}
 }
 
-// scroll moves the view by lines, up when lines is above 0.
-func (t *traffic) scroll(lines int) {
-	t.above = min(max(none, t.above+lines), max(none, len(t.messages)-1))
-}
-
-// draw returns the panel with the messages.
-func (t *traffic) draw(colors *theme, width, height int) string {
-	last := len(t.messages) - t.above
-	first := max(none, last-(height-frameHeight))
-	lines := make([]string, none, height)
-
-	for _, each := range t.messages[first:last] {
-		lines = append(lines, each.line(colors))
+// paint draws the messages again, in other colors.
+func (t *traffic) paint(colors *theme) {
+	for index, each := range t.messages {
+		t.lines[index] = each.line(colors)
 	}
 
+	t.view.SetContentLines(t.lines)
+}
+
+// resize gives the view the room inside a panel of width by height cells.
+func (t *traffic) resize(width, height int) {
+	isLive := t.view.AtBottom()
+
+	t.view.SetWidth(width - frameWidth)
+	t.view.SetHeight(height - frameHeight)
+
+	if isLive {
+		t.view.GotoBottom()
+	}
+}
+
+// scroll takes a key that moves the view.
+func (t *traffic) scroll(msg tea.KeyPressMsg, keys *keyMap) {
+	switch {
+	case key.Matches(msg, keys.first):
+		t.view.GotoTop()
+	case key.Matches(msg, keys.last):
+		t.view.GotoBottom()
+	default:
+		t.view, _ = t.view.Update(msg) // it has no commands
+	}
+}
+
+// panel returns the panel with the messages.
+func (t *traffic) panel(colors *theme) panel {
 	note := "live"
 
 	switch {
-	case t.above > none:
-		note = fmt.Sprintf("%d newer below", t.above)
+	case !t.view.AtBottom():
+		note = fmt.Sprintf("%d newer below",
+			len(t.lines)-t.view.YOffset()-t.view.Height())
 	case t.ended:
 		note = "no connection to the station"
 	default:
@@ -184,8 +225,8 @@ func (t *traffic) draw(colors *theme, width, height int) string {
 
 	return panel{
 		title: "OCPP messages", note: note, border: colors.line,
-		lines: lines,
-	}.render(colors, width, height)
+		lines: strings.Split(t.view.View(), "\n"),
+	}
 }
 
 // line returns a message as "time > Action content".

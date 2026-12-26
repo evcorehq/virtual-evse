@@ -6,9 +6,13 @@ import (
 	"context"
 	"slices"
 
+	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/table"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 )
@@ -54,6 +58,12 @@ type Model struct {
 	// selected is the identity of the station with the cursor.
 	selected string
 	marked   map[string]bool
+	// stations is the table of the fleet screen.
+	stations table.Model
+	help     help.Model
+	// spinner turns while a station starts.
+	spinner   spinner.Model
+	isTurning bool
 
 	// traffic is not nil on the screen of one station.
 	traffic *traffic
@@ -75,13 +85,19 @@ func NewModel(ctx context.Context, cfg Config) *Model {
 	command := textinput.New()
 	command.Prompt = ": "
 	command.Placeholder = "demand 10 1"
+	command.ShowSuggestions = true
+	keys, colors := newKeyMap(), newTheme(true)
+	command.SetSuggestions(keys.commands())
 
 	return &Model{
 		ctx: ctx, cfg: cfg,
-		width: none, height: none, colors: newTheme(true),
-		keys: newKeyMap(), fleet: nil, asked: false, lost: "",
+		width: none, height: none, colors: colors,
+		keys: keys, fleet: nil, asked: false, lost: "",
 		notice: notice{text: "", failed: false}, selected: "",
-		marked: map[string]bool{}, traffic: nil, form: nil, question: nil,
+		marked:   map[string]bool{},
+		stations: newGrid(&colors, &keys), help: newHelp(&colors),
+		spinner:   spinner.New(spinner.WithSpinner(spinner.MiniDot)),
+		isTurning: false, traffic: nil, form: nil, question: nil,
 		command: command, helping: false,
 	}
 }
@@ -95,7 +111,23 @@ func (m *Model) Init() tea.Cmd {
 //
 //nolint:ireturn // tea.Model asks for this signature
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	return m, m.take(msg)
+	cmd := m.take(msg)
+	m.layOut()
+
+	return m, cmd
+}
+
+// layOut gives the tables and the views their size and content.
+func (m *Model) layOut() {
+	if m.width < minWidth || m.height < minHeight || m.fleet == nil {
+		return
+	}
+
+	m.fillStations()
+
+	if m.traffic != nil {
+		m.traffic.resize(m.width, m.height-barsHeight-stationHeight)
+	}
 }
 
 func (m *Model) take(msg tea.Msg) tea.Cmd {
@@ -104,6 +136,10 @@ func (m *Model) take(msg tea.Msg) tea.Cmd {
 		return tea.Batch(tick(), m.look(), m.retry())
 	case fleetMsg:
 		m.setFleet(msg)
+
+		return m.turnSpinner()
+	case spinner.TickMsg:
+		return m.moveSpinner(msg)
 	case doneMsg:
 		m.setNotice(msg)
 
@@ -113,7 +149,7 @@ func (m *Model) take(msg tea.Msg) tea.Cmd {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.BackgroundColorMsg:
-		m.colors = newTheme(msg.IsDark())
+		m.setTheme(newTheme(msg.IsDark()))
 	case tea.KeyPressMsg:
 		return m.press(msg)
 	default:
@@ -121,6 +157,49 @@ func (m *Model) take(msg tea.Msg) tea.Cmd {
 	}
 
 	return nil
+}
+
+// setTheme changes the colors.
+func (m *Model) setTheme(colors theme) {
+	m.colors = colors
+	m.stations = newGrid(&m.colors, &m.keys)
+	m.help = newHelp(&m.colors)
+
+	if m.traffic != nil {
+		m.traffic.paint(&m.colors)
+	}
+}
+
+// turnSpinner starts the spinner when a station starts.
+func (m *Model) turnSpinner() tea.Cmd {
+	if m.isTurning || !m.isStarting() {
+		return nil
+	}
+
+	m.isTurning = true
+
+	return m.spinner.Tick
+}
+
+// moveSpinner shows the next frame, until no station starts any more.
+func (m *Model) moveSpinner(msg spinner.TickMsg) tea.Cmd {
+	m.isTurning = m.isStarting()
+	if !m.isTurning {
+		return nil
+	}
+
+	var cmd tea.Cmd
+
+	m.spinner, cmd = m.spinner.Update(msg)
+
+	return cmd
+}
+
+func (m *Model) isStarting() bool {
+	return slices.ContainsFunc(m.fleet.GetStations(),
+		func(one *vevseapi.FleetStation) bool {
+			return one.GetState() == string(fleet.Starting)
+		})
 }
 
 // passOn gives a message, such as the blink of a cursor or a pasted text,
@@ -251,9 +330,9 @@ func (m *Model) pressEmpty(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
-	m.form = newForm(m.cfg.Fields)
+	m.form = newForm(m.cfg.Fields, &m.colors)
 
-	return m.form.focus(none)
+	return m.form.Init()
 }
 
 // pressSpeed changes the speed by one.

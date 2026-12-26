@@ -292,7 +292,7 @@ events. `enter` opens a station with its live OCPP messages.
 | `space`, `a` | Marks the station with the cursor, or all of them |
 | `p`, `t`, `u`, `f`, `r` | Plug in, show the card, unplug, car fault, reboot |
 | `n`, `N` | While a fleet runs: cuts the network, or brings it back |
-| `:` | Any other action of a script, such as `demand 10 1` |
+| `:` | Any other action of a script, such as `demand 10 1`. `tab` completes it |
 | `+`, `-` | Changes the speed of the scripts |
 | `enter`, `esc`, `←`, `→` | Opens a station, goes back, or goes to the next one |
 | `?`, `q` | Shows every key, or quits |
@@ -315,7 +315,8 @@ Every package uses only the standard library, except these:
 | `google.golang.org/protobuf` | `vevseapi`, `server`, `container`, `cmd/vevse` | The runtime of the generated code |
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 | `github.com/spf13/pflag` | `cmd/vevse` | The flags of cobra, which `vevse tui` shows as a form |
-| `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/lipgloss/v2` | `internal/tui`, `cmd/vevse` | The terminal interface, as in reference-csms ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
+| `charm.land/fang/v2` | `cmd/vevse` | Styles the help and the errors of the CLI, and adds `vevse man` ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
+| `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/huh/v2`, `charm.land/lipgloss/v2` | `internal/tui`, `cmd/vevse` | The terminal interface, as in reference-csms ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 | `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J messages of a station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
 | `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |

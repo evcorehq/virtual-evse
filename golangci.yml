@@ -96,6 +96,9 @@ linters:
             - charm.land/bubbletea/v2
             - charm.land/bubbles/v2
             - charm.land/lipgloss/v2
+            - charm.land/huh/v2
+            # The help and the errors of the CLI (ADR 0013): cmd/vevse.
+            - charm.land/fang/v2
             # OCPP-J framing and payloads (ADR 0003): internal/ocpplog.
             - github.com/evcorehq/ocpp16j
             - github.com/evcorehq/ocpp16messages

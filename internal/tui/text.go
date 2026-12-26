@@ -65,18 +65,3 @@ func clock(at *timestamppb.Timestamp) string {
 func millis(took time.Duration) string {
 	return strconv.FormatInt(took.Milliseconds(), decimal) + " ms"
 }
-
-// columns returns cells beside each other, each as wide as its column.
-func columns(widths []int, cells ...string) string {
-	var line strings.Builder
-
-	for index, cell := range cells {
-		if index < len(widths) {
-			cell = fit(cell, widths[index])
-		}
-
-		line.WriteString(cell)
-	}
-
-	return line.String()
-}

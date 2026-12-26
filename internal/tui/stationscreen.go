@@ -26,7 +26,7 @@ func (m *Model) pressStation(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, m.keys.right):
 		return m.turn(1)
 	default:
-		m.traffic.scroll(-m.steps(msg))
+		m.traffic.scroll(msg, &m.keys)
 	}
 
 	return nil
@@ -35,7 +35,8 @@ func (m *Model) pressStation(msg tea.KeyPressMsg) tea.Cmd {
 // turn opens another station.
 func (m *Model) turn(steps int) tea.Cmd {
 	before := m.selected
-	m.moveBy(steps)
+	m.stations.SetCursor(m.place() + steps)
+	m.selectRow()
 
 	if m.selected == before {
 		return nil
@@ -50,7 +51,8 @@ func (m *Model) drawStation(height int) string {
 		m.stationPanel().render(&m.colors, stationWidth, stationHeight),
 		m.eventsPanel(m.selected, stationHeight).
 			render(&m.colors, m.width-stationWidth, stationHeight),
-	) + "\n" + m.traffic.draw(&m.colors, m.width, height-stationHeight)
+	) + "\n" + m.traffic.panel(&m.colors).
+		render(&m.colors, m.width, height-stationHeight)
 }
 
 // stationPanel tells what the station does.

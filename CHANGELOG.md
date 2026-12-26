@@ -119,6 +119,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `vevse` uses more [Charm](https://charm.land) libraries: Fang styles the
+  help and adds `vevse man`, and `vevse tui` has a Huh form, a progress bar
+  of the sessions, a spinner while a station starts, and suggestions for any
+  action (`tab`)
+  ([ADR 0013](docs/adr/0013-user-surfaces.md)).
 - The network of a station can be cut: `vevse network down` and `up`, the
   actions `network-down` and `network-up` of a script, and the random event
   `network-loss`, which lasts 30 s. The stations of a fleet can do it always,

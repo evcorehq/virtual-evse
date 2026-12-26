@@ -4,7 +4,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -170,44 +169,15 @@ func (m *Model) footer() string {
 	}
 
 	// The keys give way to the news. Help shows them all.
-	keys := space + m.shortHelp()
+	keys := space + m.help.ShortHelpView(m.shortHelp())
 	if m.notice.failed || lipgloss.Width(keys+news) >= m.width {
-		keys = space + m.told(m.keys.help) + "   "
+		keys = space + m.help.ShortHelpView(
+			[]key.Binding{m.keys.help}) + "   "
 
 		return fit(keys+news, m.width)
 	}
 
 	return spread(keys, news+space, m.width)
-}
-
-// told returns a key with what it does.
-func (m *Model) told(binding key.Binding) string {
-	return m.colors.key.Render(binding.Help().Key) + space +
-		m.colors.faint.Render(binding.Help().Desc)
-}
-
-// shortHelp returns the most used keys of the screen.
-func (m *Model) shortHelp() string {
-	keys := []key.Binding{m.keys.help, m.keys.quit}
-
-	switch {
-	case m.fleet == nil:
-		keys = slices.Insert(keys, none, m.keys.start)
-	case m.traffic != nil:
-		keys = slices.Insert(keys, none,
-			m.keys.back, m.keys.turn, m.keys.scroll)
-	default:
-		keys = slices.Insert(keys, none,
-			m.keys.move, m.keys.open, m.keys.mark)
-	}
-
-	parts := make([]string, len(keys))
-
-	for index := range keys {
-		parts[index] = m.told(keys[index])
-	}
-
-	return strings.Join(parts, "   ")
 }
 
 // count returns a number as text.
