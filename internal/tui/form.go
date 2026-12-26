@@ -3,9 +3,12 @@
 package tui
 
 import (
-	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/textinput"
+	"slices"
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // Field is a field of the form that starts a fleet.
@@ -19,23 +22,64 @@ type Field struct {
 
 // form asks for the plan of a fleet.
 type form struct {
+	*huh.Form
+
 	fields []Field
-	inputs []textinput.Model
-	at     int
+	// values belong to the inputs, in the order of the fields.
+	values []string
 	// problem says what is wrong with the values.
 	problem string
 }
 
-func newForm(fields []Field) *form {
-	inputs := make([]textinput.Model, len(fields))
+func newForm(fields []Field, colors *theme) *form {
+	made := &form{
+		Form: nil, fields: fields,
+		values: make([]string, len(fields)), problem: "",
+	}
+	inputs := make([]huh.Field, len(fields))
 
 	for index, field := range fields {
-		inputs[index] = textinput.New()
-		inputs[index].Prompt = ""
-		inputs[index].SetValue(field.Value)
+		made.values[index] = field.Value
+		inputs[index] = huh.NewInput().Key(field.Label).Title(field.Label).
+			Prompt("").Inline(true).Value(&made.values[index])
 	}
 
-	return &form{fields: fields, inputs: inputs, at: none, problem: ""}
+	made.Form = huh.NewForm(huh.NewGroup(inputs...)).
+		WithShowHelp(false).WithShowErrors(false).
+		WithWidth(windowWidth - frameWidth).WithHeight(len(fields)).
+		WithTheme(huh.ThemeFunc(func(bool) *huh.Styles {
+			return formStyles(colors)
+		}))
+
+	return made
+}
+
+// formStyles puts the fields below each other, with a mark before the one
+// that has the focus.
+func formStyles(colors *theme) *huh.Styles {
+	const labelWidth = 12
+
+	styles := huh.ThemeBase(true)
+	styles.FieldSeparator = lipgloss.NewStyle().SetString("\n")
+
+	base := lipgloss.NewStyle().PaddingLeft(1).
+		BorderForeground(colors.accent)
+
+	for fields, mark := range map[*huh.FieldStyles]string{
+		&styles.Focused: "▸", &styles.Blurred: space,
+	} {
+		side := lipgloss.NormalBorder()
+		side.Left = mark
+		fields.Base = base.
+			Border(side, false, false, false, true)
+		fields.Title = colors.plain.Width(labelWidth)
+		fields.TextInput.Text = colors.plain
+		fields.TextInput.Cursor = colors.plain
+	}
+
+	styles.Focused.Title = colors.strong.Width(labelWidth)
+
+	return styles
 }
 
 // pressForm takes a key of the form: enter starts the fleet.
@@ -48,9 +92,9 @@ func (m *Model) pressForm(msg tea.KeyPressMsg) tea.Cmd {
 	case msg.String() == enter:
 		return m.submit()
 	case msg.String() == "tab", msg.Code == tea.KeyDown:
-		return m.form.focus(m.form.at + 1)
+		return m.form.next()
 	case msg.String() == "shift+tab", msg.Code == tea.KeyUp:
-		return m.form.focus(m.form.at - 1)
+		return m.form.before()
 	default:
 		return m.form.pass(msg)
 	}
@@ -58,7 +102,7 @@ func (m *Model) pressForm(msg tea.KeyPressMsg) tea.Cmd {
 
 // submit starts the fleet, or shows what is wrong.
 func (m *Model) submit() tea.Cmd {
-	plan, err := m.cfg.Plan(m.form.values())
+	plan, err := m.cfg.Plan(m.form.values)
 	if err != nil {
 		m.form.problem = reason(err)
 
@@ -66,7 +110,7 @@ func (m *Model) submit() tea.Cmd {
 	}
 
 	// The next form starts with these values.
-	for index, value := range m.form.values() {
+	for index, value := range m.form.values {
 		m.cfg.Fields[index].Value = value
 	}
 
@@ -75,91 +119,53 @@ func (m *Model) submit() tea.Cmd {
 	return m.start(plan)
 }
 
-func (f *form) values() []string {
-	values := make([]string, len(f.inputs))
-	for index := range f.inputs {
-		values[index] = f.inputs[index].Value()
+// at returns the place of the field that has the focus.
+func (f *form) at() int {
+	focused := f.GetFocusedField().GetKey()
+
+	return slices.IndexFunc(f.fields, func(one Field) bool {
+		return one.Label == focused
+	})
+}
+
+// next moves the focus down. The last field keeps it.
+func (f *form) next() tea.Cmd {
+	if f.at() == len(f.fields)-1 {
+		return nil
 	}
 
-	return values
+	return f.NextField()
 }
 
-// focus moves the cursor to a field. The last one goes on to the first.
-func (f *form) focus(index int) tea.Cmd {
-	f.inputs[f.at].Blur()
-	f.at = (index + len(f.inputs)) % len(f.inputs)
+// before moves the focus up. The first field keeps it.
+func (f *form) before() tea.Cmd {
+	if f.at() == none {
+		return nil
+	}
 
-	return f.inputs[f.at].Focus()
+	return f.PrevField()
 }
 
-// pass gives a message to the field with the cursor.
+// pass gives a message to the form.
 func (f *form) pass(msg tea.Msg) tea.Cmd {
-	var cmd tea.Cmd
-
-	f.inputs[f.at], cmd = f.inputs[f.at].Update(msg)
+	_, cmd := f.Update(msg) // the form changes in place
 
 	return cmd
 }
 
 // panel draws the form, with the hint of the field below the fields.
 func (f *form) panel(colors *theme) panel {
-	const labelWidth = 12
-
-	lines := make([]string, none, len(f.inputs))
-
-	for index, field := range f.fields {
-		marker, label := "  ", colors.plain
-		if index == f.at {
-			marker, label = colors.key.Render("▸ "), colors.strong
-		}
-
-		lines = append(lines, marker+
-			label.Render(fit(field.Label, labelWidth))+f.inputs[index].View())
-	}
-
 	problem := ""
 	if f.problem != "" {
 		problem = paint(colors.bad, "✕ "+f.problem)
 	}
 
-	lines = append(lines, "", colors.faint.Render(f.fields[f.at].Hint),
-		problem)
+	lines := strings.Split(strings.TrimRight(f.View(), "\n"), "\n")
 
 	return panel{
 		title: "New fleet", note: "enter starts, esc closes",
-		border: colors.accent, lines: lines,
-	}
-}
-
-// helpPanel draws the window with the keys.
-func (m *Model) helpPanel() panel {
-	const keyWidth = 8
-
-	line := func(binding key.Binding) string {
-		told := binding.Help()
-
-		return "  " + m.colors.key.Render(fit(told.Key, keyWidth)) +
-			m.colors.plain.Render(told.Desc)
-	}
-
-	lines := []string{m.colors.strong.Render("On the station with the " +
-		"cursor, or on the marked ones")}
-	for _, one := range m.keys.acts {
-		lines = append(lines, line(one.Binding))
-	}
-
-	lines = append(lines, line(m.keys.command)+", such as demand 10 1", "",
-		m.colors.strong.Render("Fleet"))
-	for _, one := range []key.Binding{
-		m.keys.start, m.keys.stop, m.keys.faster, m.keys.slower,
-		m.keys.mark, m.keys.markAll, m.keys.open, m.keys.quit,
-	} {
-		lines = append(lines, line(one))
-	}
-
-	return panel{
-		title: "Keys", note: "any key closes", border: m.colors.accent,
+		border: colors.accent,
 		lines: append(lines, "",
-			m.colors.faint.Render("The fleet goes on after you quit.")),
+			colors.faint.Render(f.fields[f.at()].Hint), problem),
 	}
 }

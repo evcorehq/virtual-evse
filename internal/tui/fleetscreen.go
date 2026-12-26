@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/progress"
+	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/evcorehq/virtual-evse/fleet"
@@ -26,34 +28,46 @@ const (
 	eventsShare     = 3
 	// columnsLine is the line with the names of the columns.
 	columnsLine = 1
-	// center puts the cursor in the middle of a long list.
-	center = 2
 )
 
 // The widths of the columns, in cells.
 const (
-	markWidth    = 4
-	idWidth      = 14
-	stateWidth   = 12
-	numberWidth  = 8
-	requestWidth = 19
-	countWidth   = 6
+	markWidth    = 3
+	idWidth      = 13
+	stateWidth   = 11
+	numberWidth  = 7
+	countWidth   = 5
+	averageWidth = 7
+	// requestWidth fits the longest action, SecurityEventNotification.
+	requestWidth = 25
+	// timesWidth is the room for the numbers of the answers.
+	timesWidth = 32
 )
 
-// stationColumns are the columns of the Stations panel: marks, identity,
-// state, session, completed, failed and ended. The step or the error has
-// the rest.
-func stationColumns() []int {
-	return []int{
-		markWidth, idWidth, stateWidth,
-		numberWidth, numberWidth, numberWidth, numberWidth,
+// stationColumns are the columns of the Stations panel. The step or the
+// error has the rest.
+func stationColumns() []table.Column {
+	return []table.Column{
+		{Title: "", Width: markWidth},
+		{Title: "Station", Width: idWidth},
+		{Title: "State", Width: stateWidth},
+		{Title: "Session", Width: numberWidth},
+		{Title: "Done", Width: numberWidth},
+		{Title: "Failed", Width: numberWidth},
+		{Title: "Ended", Width: numberWidth},
+		{Title: "Step", Width: none},
 	}
 }
 
-// answerColumns are the columns of the answers: action, count, refused and
-// average. The longest time has the rest.
-func answerColumns() []int {
-	return []int{requestWidth, countWidth, numberWidth, numberWidth}
+// answerColumns are the columns of the answers in a panel of width cells.
+func answerColumns(width int) []table.Column {
+	return []table.Column{
+		{Title: "Request", Width: min(requestWidth, width-timesWidth)},
+		{Title: "Count", Width: countWidth},
+		{Title: "Refused", Width: numberWidth},
+		{Title: "Average", Width: averageWidth},
+		{Title: "Longest", Width: none},
+	}
 }
 
 // pressFleet takes a key of the fleet screen.
@@ -66,45 +80,18 @@ func (m *Model) pressFleet(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, m.keys.markAll):
 		m.toggleAll()
 	default:
-		m.moveBy(m.steps(msg))
+		m.stations, _ = m.stations.Update(msg) // it has no commands
+		m.selectRow()
 	}
 
 	return nil
 }
 
-// steps returns how far a key moves, down when above 0.
-func (m *Model) steps(msg tea.KeyPressMsg) int {
-	const (
-		page = 10
-		far  = maxMessages
-	)
-
-	switch {
-	case key.Matches(msg, m.keys.up):
-		return -1
-	case key.Matches(msg, m.keys.down):
-		return 1
-	case key.Matches(msg, m.keys.pageUp):
-		return -page
-	case key.Matches(msg, m.keys.pageDown):
-		return page
-	case key.Matches(msg, m.keys.first):
-		return -far
-	case key.Matches(msg, m.keys.last):
-		return far
-	default:
-		return none
-	}
-}
-
-// moveBy moves the cursor, and stops at both ends of the list.
-func (m *Model) moveBy(steps int) {
+// selectRow selects the station under the cursor of the table.
+func (m *Model) selectRow() {
 	stations := m.fleet.GetStations()
-	last := len(stations) - 1
-
-	if last >= none {
-		m.selected = stations[min(max(none, m.place()+steps),
-			last)].GetStationId()
+	if len(stations) > none {
+		m.selected = stations[m.stations.Cursor()].GetStationId()
 	}
 }
 
@@ -115,7 +102,8 @@ func (m *Model) toggleMark() {
 		m.marked[m.selected] = true
 	}
 
-	m.moveBy(1)
+	m.stations.MoveDown(1)
+	m.selectRow()
 }
 
 // toggleAll marks every station, or none when all are marked.
@@ -145,22 +133,42 @@ func (m *Model) setSpeed(speed int32) tea.Cmd {
 		})
 }
 
+// eventsHeight returns the height of the Events panel on a screen of height
+// cells. The Stations panel takes the rest.
+func eventsHeight(height int) int {
+	return max(eventsMinHeight, (height-overviewHeight)/eventsShare)
+}
+
 // drawFleet draws the sessions, the answers, the stations and the events.
 func (m *Model) drawFleet(height int) string {
-	rest := height - overviewHeight
-	eventsHeight := max(eventsMinHeight, rest/eventsShare)
+	events := eventsHeight(height)
+	stations := height - overviewHeight - events
 
 	return strings.Join([]string{
 		lipgloss.JoinHorizontal(lipgloss.Top,
 			m.sessionsPanel().
 				render(&m.colors, sessionsWidth, overviewHeight),
-			m.answersPanel().
+			m.answersPanel(m.width-sessionsWidth).
 				render(&m.colors, m.width-sessionsWidth, overviewHeight)),
-		m.stationsPanel(rest-eventsHeight).
-			render(&m.colors, m.width, rest-eventsHeight),
-		m.eventsPanel("", eventsHeight).
-			render(&m.colors, m.width, eventsHeight),
+		m.stationsPanel().render(&m.colors, m.width, stations),
+		m.eventsPanel("", events).render(&m.colors, m.width, events),
 	}, "\n")
+}
+
+// progress returns a bar with the part of the sessions that ended. A fleet
+// that runs until it is stopped has none.
+func (m *Model) progress(ended int32) string {
+	planned := int(m.fleet.GetSessions()) * len(m.fleet.GetStations())
+	if planned == none {
+		return ""
+	}
+
+	bar := progress.New(progress.WithWidth(sessionsWidth-frameWidth),
+		progress.WithColors(m.colors.accent))
+	bar.EmptyColor = m.colors.line
+	bar.PercentageStyle = m.colors.plain
+
+	return bar.ViewAs(float64(ended) / float64(planned))
 }
 
 // sessionsPanel counts the charging sessions.
@@ -191,66 +199,75 @@ func (m *Model) sessionsPanel() panel {
 			line("Completed", completed),
 			line("Failed", failed),
 			line("Ended by an event", ended),
+			"",
+			m.progress(completed + failed + ended),
 		},
 	}
 }
 
 // answersPanel says how the CSMS answers. When there is no room for every
 // action, it shows the slowest ones.
-func (m *Model) answersPanel() panel {
-	answers := slowest(m.fleet.GetAnswers(),
-		overviewHeight-frameHeight-columnsLine)
-	widths := answerColumns()
-	lines := make([]string, none, columnsLine+len(answers))
-	lines = append(lines, m.colors.faint.Render(columns(widths,
-		"Request", "Count", "Refused", "Average", "Longest")))
+func (m *Model) answersPanel(width int) panel {
+	const height = overviewHeight - frameHeight
 
-	for _, one := range answers {
+	width -= frameWidth
+	answers := slowest(m.fleet.GetAnswers(), height-columnsLine)
+	rows := make([]table.Row, len(answers))
+
+	for index, one := range answers {
 		refused := m.colors.plain
 		if one.GetRefused() > none {
 			refused = refused.Foreground(m.colors.bad)
 		}
 
-		lines = append(lines, columns(widths,
+		rows[index] = table.Row{
 			m.colors.plain.Render(clean(one.GetAction())),
 			strconv.FormatInt(one.GetCount(), decimal),
 			refused.Render(strconv.FormatInt(one.GetRefused(), decimal)),
 			millis(one.GetAverage().AsDuration()),
-			millis(one.GetLongest().AsDuration())))
+			millis(one.GetLongest().AsDuration()),
+		}
 	}
+
+	grid := newGrid(&m.colors, &m.keys)
+	setGrid(&grid, width, height, answerColumns(width), rows)
 
 	return panel{
 		title: "Answers of the CSMS", note: "", border: m.colors.line,
-		lines: lines,
+		lines: gridLines(&grid),
 	}
 }
 
-// stationsPanel lists the stations around the cursor.
-func (m *Model) stationsPanel(height int) panel {
+// fillStations brings the table of the stations up to date.
+func (m *Model) fillStations() {
 	stations := m.fleet.GetStations()
-	room := height - frameHeight - columnsLine
-	first := max(none, min(m.place()-room/center, len(stations)-room))
-	last := min(len(stations), first+room)
-	lines := make([]string, none, height)
-	lines = append(lines, m.colors.faint.Render(columns(stationColumns(),
-		"", "Station", "State", "Session", "Done", "Failed", "Ended",
-		"Step")))
+	rows := make([]table.Row, len(stations))
 
-	for _, one := range stations[first:last] {
-		lines = append(lines, m.stationLine(one))
+	for index, one := range stations {
+		rows[index] = m.stationRow(one)
 	}
 
-	note := fmt.Sprintf("%d to %d of %d", first+1, last, len(stations))
+	height := m.height - barsHeight
+	height -= overviewHeight + eventsHeight(height) + frameHeight
+	setGrid(&m.stations, m.width-frameWidth, height,
+		stationColumns(), rows)
+	m.stations.SetCursor(m.place())
+}
+
+// stationsPanel lists the stations around the cursor.
+func (m *Model) stationsPanel() panel {
+	note := fmt.Sprintf("%d of %d", m.place()+1, len(m.fleet.GetStations()))
 	if len(m.marked) > none {
 		note = strconv.Itoa(len(m.marked)) + " marked, " + note
 	}
 
 	return panel{
-		title: "Stations", note: note, border: m.colors.accent, lines: lines,
+		title: "Stations", note: note, border: m.colors.accent,
+		lines: gridLines(&m.stations),
 	}
 }
 
-func (m *Model) stationLine(one *vevseapi.FleetStation) string {
+func (m *Model) stationRow(one *vevseapi.FleetStation) table.Row {
 	cursor, mark, name := space, space, m.colors.plain
 	if one.GetStationId() == m.selected {
 		cursor, name = m.colors.key.Render("▸"), m.colors.strong
@@ -265,15 +282,20 @@ func (m *Model) stationLine(one *vevseapi.FleetStation) string {
 		step = paint(m.colors.bad, clean(one.GetError()))
 	}
 
-	return columns(stationColumns(), cursor+space+mark,
+	return table.Row{
+		cursor + space + mark,
 		name.Render(clean(one.GetStationId())), m.stateText(one),
 		count(one.GetSession()), count(one.GetCompleted()),
-		count(one.GetFailed()), count(one.GetEnded()), step)
+		count(one.GetFailed()), count(one.GetEnded()), step,
+	}
 }
 
 // stateText returns the state with its symbol.
 func (m *Model) stateText(one *vevseapi.FleetStation) string {
 	symbol, ink := m.colors.state(fleet.State(one.GetState()))
+	if one.GetState() == string(fleet.Starting) {
+		symbol = m.spinner.View()
+	}
 
 	return paint(ink, symbol+space+clean(one.GetState()))
 }
@@ -290,7 +312,7 @@ func (m *Model) eventsPanel(stationID string, height int) panel {
 		line := m.colors.faint.Render(clock(one.GetTime())) + space
 		if stationID == "" {
 			line += m.colors.plain.Render(
-				fit(clean(one.GetStationId()), idWidth))
+				fit(clean(one.GetStationId()), idWidth+1))
 		}
 
 		lines = append(lines, line+m.colors.plain.Render(

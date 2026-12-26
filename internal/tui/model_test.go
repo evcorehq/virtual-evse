@@ -7,6 +7,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"regexp"
 	"strings"
 	"testing"
@@ -195,8 +196,9 @@ func TestView_fleet(t *testing.T) {
 
 	wantTexts(t, withFleet(t, 6),
 		"▶ 6 charging", "5x  seed 42", "3 each", "Completed         6",
-		"Authorize          9     1       90 ms   250 ms",
-		cursor+cp1, "1 to 6 of 6", "cp002         event: wrong-card")
+		"Authorize                 9     1       90 ms   250 ms",
+		"33%",
+		cursor+cp1, "1 of 6", "cp002         event: wrong-card")
 }
 
 func TestView_smallTerminal(t *testing.T) {
@@ -240,7 +242,7 @@ func TestCursor(t *testing.T) {
 	for _, test := range []struct{ key, stationID string }{
 		{arrowUp, cp1},
 		{down, cp2},
-		{"pgdown", "cp012"},
+		{"pgdown", "cp013"},
 		{"pgup", cp2},
 		{"end", "cp100"},
 		{down, "cp100"},
@@ -301,6 +303,7 @@ func TestActions(t *testing.T) {
 		{"stop, yes", []string{"S", "y"}, "stop the fleet…"},
 		{"command", []string{":", pause, enter}, "pause on cp001…"},
 		{"command field", []string{":", pause}, ": pause"},
+		{"suggestion", []string{":", "c", "tab", enter}, "car-fault on cp001…"},
 		{
 			"wrong command",
 			[]string{":", "fly", enter},
@@ -347,6 +350,56 @@ func TestNotice(t *testing.T) {
 	wantTexts(t, model, "✕ unplug on cp001: not up")
 }
 
+// TestSpinner checks that the spinner turns only while a station starts.
+func TestSpinner(t *testing.T) {
+	t.Parallel()
+
+	starting := testFleet(1)
+	starting.Stations[0].State = "starting"
+
+	model := newTestModel(t)
+
+	_, turn := model.Update(fleetMsg{fleet: starting, err: nil})
+	if turn == nil {
+		t.Fatal("the spinner does not start")
+	}
+
+	_, second := model.Update(fleetMsg{fleet: starting, err: nil})
+	if second != nil {
+		t.Error("a second spinner starts")
+	}
+
+	before := screen(t, model)
+
+	_, next := model.Update(turn())
+	if next == nil || screen(t, model) == before {
+		t.Error("the spinner does not turn")
+	}
+
+	model.Update(fleetMsg{fleet: testFleet(1), err: nil})
+
+	if _, cmd := model.Update(turn()); cmd != nil {
+		t.Error("the spinner goes on")
+	}
+}
+
+func TestTheme(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 1)
+	press(model, enter)
+	arrive(model, 1)
+
+	dark := model.View().Content
+	model.Update(tea.BackgroundColorMsg{Color: color.White})
+
+	if model.View().Content == dark {
+		t.Error("a light terminal has the colors of a dark one")
+	}
+
+	wantTexts(t, model, "Heartbeat {1}")
+}
+
 func TestQuit(t *testing.T) {
 	t.Parallel()
 
@@ -384,9 +437,15 @@ func TestForm(t *testing.T) {
 	wantTexts(t, model, "▸ script      a.t", "script to run")
 
 	press(model, down)
+	wantTexts(t, model, "▸ script") // the last field
+
+	press(model, arrowUp)
 	wantTexts(t, model, "▸ count")
 
-	press(model, arrowUp, enter)
+	press(model, arrowUp)
+	wantTexts(t, model, "▸ count") // the first field
+
+	press(model, enter)
 	wantNone(t, model, "New fleet")
 	wantTexts(t, model, "start the fleet…")
 

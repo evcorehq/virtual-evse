@@ -16,8 +16,8 @@ feature added once works everywhere.
 
 | Surface | Command | Libraries | Use |
 | --- | --- | --- | --- |
-| CLI (first and most important) | `vevse <noun> <verb>`, for example `vevse evse plug-in --evse 1` | [cobra](https://github.com/spf13/cobra), the same as Octane | Scripts, CI, one command at a time |
-| TUI | `vevse tui` | [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles), [Lip Gloss](https://github.com/charmbracelet/lipgloss) | Interactive use in a terminal |
+| CLI (first and most important) | `vevse <noun> <verb>`, for example `vevse evse plug-in --evse 1` | [cobra](https://github.com/spf13/cobra), the same as Octane, with [Fang](https://github.com/charmbracelet/fang) for the help | Scripts, CI, one command at a time |
+| TUI | `vevse tui` | [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles), [Huh](https://github.com/charmbracelet/huh), [Lip Gloss](https://github.com/charmbracelet/lipgloss) | Interactive use in a terminal |
 | Web page | `vevse serve --http :8080` | [templ](https://templ.guide), [htmx](https://htmx.org), [Alpine.js](https://alpinejs.dev) | A very basic page: station state, buttons for physical events, recent OCPP frames |
 | gRPC API | `vevse serve --grpc :50051` | gRPC | Octane and other programs ([ADR 0008](0008-octane-integration.md)) |
 
@@ -57,6 +57,9 @@ Distribution:
 
 - The station API must cover everything the surfaces need. A surface never
   talks to EVerest or Docker directly.
+- `vevse` uses a Charm library wherever one fits, before own code: Fang for
+  the CLI help, Huh for forms, and the table, viewport, help, spinner,
+  progress bar and text input of Bubbles.
 - The TUI and the web page add dependencies (Charm libraries, templ) only to the
   binary, not to the station API package.
 - A long-running process, `vevse serve`, owns the stations. Every other

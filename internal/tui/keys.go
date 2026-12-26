@@ -4,6 +4,7 @@ package tui
 
 import (
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/table"
 	"github.com/evcorehq/virtual-evse/script"
 )
 
@@ -33,6 +34,27 @@ type keyMap struct {
 	start, stop, help, quit, yes key.Binding
 	// acts are the actions by hand.
 	acts []act
+}
+
+// table returns the keys that move the cursor of a table.
+func (k *keyMap) table() table.KeyMap {
+	return table.KeyMap{
+		LineUp: k.up, LineDown: k.down,
+		PageUp: k.pageUp, PageDown: k.pageDown,
+		HalfPageUp: key.NewBinding(), HalfPageDown: key.NewBinding(),
+		GotoTop: k.first, GotoBottom: k.last,
+	}
+}
+
+// commands returns the actions that the field for any action suggests.
+func (k *keyMap) commands() []string {
+	commands := make([]string, none, len(k.acts))
+	for _, one := range k.acts {
+		commands = append(commands, string(one.action))
+	}
+
+	return append(commands, string(script.Demand)+space,
+		string(script.Pause), string(script.Resume))
 }
 
 func newKeyMap() keyMap {
