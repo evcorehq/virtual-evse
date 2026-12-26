@@ -121,6 +121,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The weekly `Session` run charges with a fleet of 100 stations against the
+  engine. [docs/load-run.md](docs/load-run.md) has the first results.
 - A fleet protects the machine it runs on
   ([ADR 0016](docs/adr/0016-protect-the-machine.md)). The server refuses more
   stations than the machine can take, unless `--force` is given, and

@@ -225,6 +225,14 @@ The `stationId` of the profile is the start of each identity: `cp` gives
 `cp001` to `cp100`. Their cards are `EC000001` to `EC000064`. A fleet needs
 OCPP 1.6, one EVSE, and security profile 0 or 1.
 
+The evcore engine refuses a station that it does not know. With
+[`reference-csms`](https://github.com/evcorehq/reference-csms), its program
+`reference-csms-load` creates all of them from the output of `fleet list`:
+
+```sh
+vevse fleet list --profile fleet.json --count 100 --output json | reference-csms-load
+```
+
 `fleet run` waits for the end, prints a summary, and exits with 1 when a
 session or a station failed, or when the machine was too busy for a station.
 To work with a fleet while it runs, start it

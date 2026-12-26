@@ -103,6 +103,7 @@ target.
 The workflow [session.yml](../.github/workflows/session.yml) runs both
 targets with both versions on pull requests that change the station or the
 image, every Monday at 06:00 UTC, and by hand. Against the engine, with
-OCPP 1.6, it also runs `fleet.sh`. It builds the image with the Image
-workflow's cache, pins the ocpp-conformance commit, and uploads
+OCPP 1.6, it also runs `fleet.sh`: with 3 stations on a pull request, else
+with 100 ([docs/load-run.md](../docs/load-run.md)). It builds the image with
+the Image workflow's cache, pins the ocpp-conformance commit, and uploads
 `out/<target>` as the artifact `session-<version>-<target>`.

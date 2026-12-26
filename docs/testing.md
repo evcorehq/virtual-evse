@@ -232,7 +232,8 @@ CI runs the same commands. Run `make check` before pushing.
 - Fuzz targets: `script.FuzzParse`, the script parser, and
   `chance.FuzzParse`, the parser of the random events.
 - Fleets: `fleet` runs on hand-written stations that write the messages of
-  EVerest and of a CSMS. `rig/fleet.sh` runs 3 real stations in CI.
+  EVerest and of a CSMS. `rig/fleet.sh` runs 3 real stations on a pull request,
+  and 100 every week ([load-run.md](load-run.md)).
 - Guard of the machine: the tests of `fleet` change the load of a machine that
   does not exist, on a fake clock. `machine` reads hand-written `/proc` text.
 - Network cut: `internal/relay` runs between a client and an echo server,
