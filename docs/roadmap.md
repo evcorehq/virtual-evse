@@ -90,9 +90,9 @@ phases come before phase 5 and use phase 4.
 | F6 | The relay of the recorder (phase 4) in each container: network cuts | A charger loses the CSMS and reconnects during a session |
 | F7 | A safe number of chargers, and a guard ([ADR 0016](adr/0016-protect-the-machine.md)) | An overloaded machine stops chargers, not programs of the user |
 
-Then 100 chargers run against the engine, with the results in this folder.
-After that, Octane stories can start a fleet and run test cases while it
-charges (Octane, with phase 6).
+100 chargers run against the engine ([load-run.md](load-run.md)). After that,
+Octane stories can start a fleet and run test cases while it charges (Octane,
+with phase 6).
 
 ## Phase 5: TUI, web page and GitHub Action
 

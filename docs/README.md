@@ -5,6 +5,7 @@ This folder holds the documents that do not fit in godoc.
 | Path | What it holds |
 | --- | --- |
 | [adr/](adr/README.md) | Architecture decision records: one file per decision |
+| [load-run.md](load-run.md) | A run of 100 stations against the engine, with its results |
 | [testing.md](testing.md) | The testing policy: the test levels, what a change owes, and the tests of this repository |
 
 The API reference is on

@@ -5,7 +5,8 @@
 # conformance
 # rig (evcorehq/ocpp-conformance, rig/<target>/compose.yaml), and checks
 # it in the station's OCPP message log. Against the engine, a fleet of 3
-# stations then runs, each in a container of its own. See rig/README.md.
+# stations then runs, each in a container of its own. The weekly run and a
+# run by hand use 100 stations. See rig/README.md.
 name: Session
 
 on:
@@ -102,10 +103,15 @@ jobs:
           KEEP_UP: ${{ matrix.target == 'engine' && '1' || '0' }}
         run: rig/session.sh "$TARGET" rig-checkout "out/$TARGET"
 
-      - name: Run a fleet of 3 stations, one container each
+      # A pull request runs 3 stations, which takes about 2 minutes. 100 take
+      # about 6, and need all of the runner (docs/load-run.md).
+      - name: Run a fleet, one container per station
         if: matrix.target == 'engine' && matrix.version == '1.6'
         env:
           VEVSE_IMAGE: virtual-evse:session
+          STATIONS: ${{ github.event_name == 'pull_request' && '3' || '100' }}
+          SESSIONS: ${{ github.event_name == 'pull_request' && '2' || '3' }}
+          RAMP: ${{ github.event_name == 'pull_request' && '5s' || '90s' }}
         run: rig/fleet.sh out/engine/fleet
 
       - name: Write the job summary
