@@ -165,6 +165,10 @@ func finish(model *Model, cmd tea.Cmd) {
 
 	msg := cmd()
 
+	if _, isWatch := msg.(watchMsg); isWatch {
+		return // the messages of a station have no end
+	}
+
 	batch, isBatch := msg.(tea.BatchMsg)
 	if !isBatch {
 		_, next := model.Update(msg)

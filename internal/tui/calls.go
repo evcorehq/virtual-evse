@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -102,4 +103,15 @@ func reason(err error) string {
 	}
 
 	return clean(err.Error())
+}
+
+// setSpeed asks the server for a speed. The server knows the limits.
+func (m *Model) setSpeed(speed int32) tea.Cmd {
+	return m.call(fmt.Sprintf("speed %dx", speed),
+		func(ctx context.Context) error {
+			_, err := m.cfg.Fleets.SetFleetSpeed(ctx,
+				&vevseapi.SetFleetSpeedRequest{Speed: speed})
+
+			return err //nolint:wrapcheck // reason reads the gRPC status
+		})
 }

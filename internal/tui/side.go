@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: MIT
+
+package tui
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"charm.land/bubbles/v2/progress"
+	"charm.land/bubbles/v2/table"
+	tea "charm.land/bubbletea/v2"
+	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/vevseapi"
+)
+
+// stationTitle names the column and the panel of a station.
+const stationTitle = "Station"
+
+// The widths of the columns, in cells.
+const (
+	markWidth   = 3
+	idWidth     = 13
+	stateWidth  = 11
+	numberWidth = 7
+	clockWidth  = 8
+	// shortWidth is the identity in the Events pane.
+	shortWidth = 8
+)
+
+// visible returns the stations that pass the filter: those with its text in
+// their identity or their state.
+func (m *Model) visible() []*vevseapi.FleetStation {
+	text := strings.ToLower(m.filter.Value())
+
+	return slices.DeleteFunc(slices.Clone(m.fleet.GetStations()),
+		func(one *vevseapi.FleetStation) bool {
+			return !strings.Contains(strings.ToLower(one.GetStationId()),
+				text) && !strings.Contains(one.GetState(), text)
+		})
+}
+
+// place returns the row of the selected station, or -1.
+func (m *Model) place() int {
+	return slices.IndexFunc(m.visible(),
+		func(one *vevseapi.FleetStation) bool {
+			return one.GetStationId() == m.selected
+		})
+}
+
+// selectStation selects the station under the cursor of the table.
+func (m *Model) selectStation() {
+	stations := m.visible()
+	m.selected = ""
+
+	row := rowOf(&m.stations, len(stations))
+	if row >= none {
+		m.selected = stations[row].GetStationId()
+	}
+}
+
+// selectEvent selects the station of the event under the cursor.
+func (m *Model) selectEvent() {
+	entries := m.fleet.GetLog()
+
+	row := rowOf(&m.events, len(entries))
+	if row < none {
+		return
+	}
+
+	m.selected = entries[row].GetStationId()
+	if m.place() < none {
+		m.filter.Reset()
+	}
+}
+
+func (m *Model) toggleMark() tea.Cmd {
+	if m.marked[m.selected] {
+		delete(m.marked, m.selected)
+	} else if m.selected != "" {
+		m.marked[m.selected] = true
+	}
+
+	m.stations.MoveDown(1)
+	m.selectStation()
+
+	return nil
+}
+
+// toggleAll marks every station that passes the filter, or none when all of
+// them are marked.
+func (m *Model) toggleAll() tea.Cmd {
+	stations := m.visible()
+	hasAll := !slices.ContainsFunc(stations,
+		func(one *vevseapi.FleetStation) bool {
+			return !m.marked[one.GetStationId()]
+		})
+
+	clear(m.marked)
+
+	if hasAll {
+		return nil
+	}
+
+	for _, one := range stations {
+		m.marked[one.GetStationId()] = true
+	}
+
+	return nil
+}
+
+// fillStations brings the table of the stations up to date.
+func (m *Model) fillStations(width, height int) {
+	columns := []table.Column{
+		{Title: "", Width: markWidth},
+		{Title: "State", Width: stateWidth},
+		{Title: stationTitle, Width: none},
+	}
+	if m.isZoomed {
+		columns = []table.Column{
+			{Title: "", Width: markWidth},
+			{Title: "State", Width: stateWidth},
+			{Title: stationTitle, Width: idWidth},
+			{Title: "Session", Width: numberWidth},
+			{Title: "Done", Width: numberWidth},
+			{Title: "Failed", Width: numberWidth},
+			{Title: "Ended", Width: numberWidth},
+			{Title: "Step", Width: none},
+		}
+	}
+
+	stations := m.visible()
+	rows := make([]table.Row, len(stations))
+
+	for index, one := range stations {
+		rows[index] = m.stationRow(one)
+	}
+
+	setGrid(&m.stations, width, height, columns, rows)
+	m.stations.SetCursor(m.place())
+}
+
+func (m *Model) stationRow(one *vevseapi.FleetStation) table.Row {
+	mark, name := space, m.colors.plain
+	if one.GetStationId() == m.selected {
+		name = m.colors.strong
+	}
+
+	if m.marked[one.GetStationId()] {
+		mark = m.colors.key.Render("✓")
+	}
+
+	return table.Row{
+		space + space + mark, m.stateText(one),
+		name.Render(clean(one.GetStationId())),
+		count(one.GetSession()), count(one.GetCompleted()),
+		count(one.GetFailed()), count(one.GetEnded()), m.stepText(one),
+	}
+}
+
+// stateText returns the state with its symbol.
+func (m *Model) stateText(one *vevseapi.FleetStation) string {
+	symbol, ink := m.colors.state(fleet.State(one.GetState()))
+	if one.GetState() == string(fleet.Starting) {
+		symbol = m.spinner.View()
+	}
+
+	return paint(ink, symbol+space+clean(one.GetState()))
+}
+
+// stepText returns the step of the script, or the error of the station.
+func (m *Model) stepText(one *vevseapi.FleetStation) string {
+	if one.GetError() != "" {
+		return paint(m.colors.bad, clean(one.GetError()))
+	}
+
+	return m.colors.faint.Render(clean(one.GetStep()))
+}
+
+// stationsPanel lists the stations.
+func (m *Model) stationsPanel() panel {
+	note := fmt.Sprintf("%d/%d", m.place()+1, len(m.visible()))
+	if len(m.marked) > none {
+		note = strconv.Itoa(len(m.marked)) + " ✓  " + note
+	}
+
+	title := "[2] Stations"
+	if m.filter.Value() != "" {
+		title += " /" + clean(m.filter.Value())
+	}
+
+	return panel{
+		title: title, note: note, border: m.colors.line,
+		lines: gridLines(&m.stations),
+	}
+}
+
+// fillEvents brings the table of the events up to date. The cursor stays on
+// the newest event until the user moves it up.
+func (m *Model) fillEvents(width, height int) {
+	entries := m.fleet.GetLog()
+	rows := make([]table.Row, len(entries))
+
+	for index, one := range entries {
+		rows[index] = table.Row{
+			space, m.colors.faint.Render(clock(one.GetTime())),
+			m.colors.plain.Render(clean(one.GetStationId())),
+			m.colors.plain.Render(clean(
+				strings.TrimPrefix(one.GetText(), "event: "))),
+		}
+	}
+
+	isLast := m.events.Cursor() >= len(m.events.Rows())-1
+	setGrid(&m.events, width, height, []table.Column{
+		{Title: "", Width: 1},
+		{Title: "Time", Width: clockWidth},
+		{Title: stationTitle, Width: shortWidth},
+		{Title: "Event", Width: none},
+	}, rows)
+
+	if isLast {
+		m.events.SetCursor(len(rows) - 1)
+	}
+}
+
+// eventsPanel lists the events of the fleet.
+func (m *Model) eventsPanel() panel {
+	return panel{
+		title: "[3] Events", note: strconv.Itoa(len(m.fleet.GetLog())),
+		border: m.colors.line,
+		lines:  gridLines(&m.events),
+	}
+}
+
+// progress returns a bar with the part of the sessions that ended. A fleet
+// that runs until it is stopped has none.
+func (m *Model) progress(ended int32, width int) string {
+	planned := int(m.fleet.GetSessions()) * len(m.fleet.GetStations())
+	if planned == none {
+		return ""
+	}
+
+	bar := progress.New(progress.WithWidth(width-frameWidth),
+		progress.WithColors(m.colors.accent))
+	bar.EmptyColor = m.colors.line
+	bar.PercentageStyle = m.colors.plain
+
+	return bar.ViewAs(float64(ended) / float64(planned))
+}
+
+// fleetPanel counts the charging sessions.
+func (m *Model) fleetPanel(width int) panel {
+	var completed, failed, ended int32
+
+	for _, one := range m.fleet.GetStations() {
+		completed += one.GetCompleted()
+		failed += one.GetFailed()
+		ended += one.GetEnded()
+	}
+
+	const labelWidth = 18
+
+	line := func(label string, count int32) string {
+		return m.colors.faint.Render(fit(label, labelWidth)) +
+			m.colors.strong.Render(strconv.Itoa(int(count)))
+	}
+
+	each := "sessions without end"
+	if m.fleet.GetSessions() > none {
+		each = strconv.Itoa(int(m.fleet.GetSessions())) + " sessions each"
+	}
+
+	return panel{
+		title: "[1] Fleet", note: each, border: m.colors.line,
+		lines: []string{
+			line("Completed", completed),
+			line("Failed", failed),
+			line("Ended by an event", ended),
+			m.progress(completed+failed+ended, width),
+		},
+	}
+}

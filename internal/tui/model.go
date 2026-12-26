@@ -55,50 +55,57 @@ type Model struct {
 	lost   string
 	notice notice
 
-	// selected is the identity of the station with the cursor.
+	// focus is the pane that takes the keys, and side the side pane that
+	// had it last. It tells what the main pane shows.
+	focus, side pane
+	isZoomed    bool
+
+	// selected is the identity of the selected station.
 	selected string
 	marked   map[string]bool
-	// stations is the table of the fleet screen.
-	stations table.Model
-	help     help.Model
+
+	stations, events, answers table.Model
+
+	help help.Model
 	// spinner turns while a station starts.
 	spinner   spinner.Model
 	isTurning bool
 
-	// traffic is not nil on the screen of one station.
+	// watched is the station whose messages the main pane shows, and
+	// traffic their stream once it is open.
+	watched string
 	traffic *traffic
-	// form, question and command take the keys while they are open.
-	form     *form
-	question *question
-	command  textinput.Model
-	helping  bool
-}
 
-// question asks the user before a call that is hard to undo.
-type question struct {
-	text string
-	yes  func() tea.Cmd
+	// form, menu, command and filter take the keys while they are open.
+	form            *form
+	menu            *menu
+	command, filter textinput.Model
 }
 
 // NewModel returns a model that calls the server until ctx ends.
 func NewModel(ctx context.Context, cfg Config) *Model {
+	keys, colors := newKeyMap(), newTheme(true)
 	command := textinput.New()
 	command.Prompt = ": "
 	command.Placeholder = "demand 10 1"
 	command.ShowSuggestions = true
-	keys, colors := newKeyMap(), newTheme(true)
-	command.SetSuggestions(keys.commands())
+	command.SetSuggestions(keys.words())
+
+	filter := textinput.New()
+	filter.Prompt = "/ "
 
 	return &Model{
 		ctx: ctx, cfg: cfg,
 		width: none, height: none, colors: colors,
 		keys: keys, fleet: nil, asked: false, lost: "",
-		notice: notice{text: "", failed: false}, selected: "",
-		marked:   map[string]bool{},
-		stations: newGrid(&colors, &keys), help: newHelp(&colors),
+		notice: notice{text: "", failed: false},
+		focus:  stationsPane, side: stationsPane, isZoomed: false,
+		selected: "", marked: map[string]bool{},
+		stations: newGrid(&colors, &keys), events: newGrid(&colors, &keys),
+		answers: newGrid(&colors, &keys), help: newHelp(&colors),
 		spinner:   spinner.New(spinner.WithSpinner(spinner.MiniDot)),
-		isTurning: false, traffic: nil, form: nil, question: nil,
-		command: command, helping: false,
+		isTurning: false, watched: "", traffic: nil, form: nil, menu: nil,
+		command: command, filter: filter,
 	}
 }
 
@@ -114,19 +121,39 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.take(msg)
 	m.layOut()
 
-	return m, cmd
+	return m, tea.Batch(cmd, m.watch())
 }
 
-// layOut gives the tables and the views their size and content.
+// layOut gives the tables and the messages their size and content.
 func (m *Model) layOut() {
 	if m.width < minWidth || m.height < minHeight || m.fleet == nil {
 		return
 	}
 
-	m.fillStations()
+	if m.place() < none {
+		m.stations.SetCursor(none)
+		m.selectStation()
+	}
 
-	if m.traffic != nil {
-		m.traffic.resize(m.width, m.height-barsHeight-stationHeight)
+	for _, one := range m.boxes() {
+		m.fill(one)
+	}
+}
+
+// fill gives a pane its size and content.
+func (m *Model) fill(one box) {
+	width, height := one.width-frameWidth, one.height-frameHeight
+
+	switch {
+	case one.pane == stationsPane:
+		m.fillStations(width, height)
+	case one.pane == eventsPane:
+		m.fillEvents(width, height)
+	case one.pane == mainPane && m.side == fleetPane:
+		m.fillAnswers(width, height)
+	case one.pane == mainPane && m.traffic != nil:
+		m.traffic.resize(width, height)
+	default:
 	}
 }
 
@@ -138,8 +165,6 @@ func (m *Model) take(msg tea.Msg) tea.Cmd {
 		m.setFleet(msg)
 
 		return m.turnSpinner()
-	case spinner.TickMsg:
-		return m.moveSpinner(msg)
 	case doneMsg:
 		m.setNotice(msg)
 
@@ -150,19 +175,37 @@ func (m *Model) take(msg tea.Msg) tea.Cmd {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.BackgroundColorMsg:
 		m.setTheme(newTheme(msg.IsDark()))
-	case tea.KeyPressMsg:
-		return m.press(msg)
 	default:
-		return m.passOn(msg)
+		return m.takeInput(msg)
 	}
 
 	return nil
+}
+
+// takeInput takes the keys, the mouse, and what the open fields ask for.
+func (m *Model) takeInput(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		return m.press(msg)
+	case tea.MouseClickMsg:
+		return m.point(msg)
+	case tea.MouseWheelMsg:
+		return m.point(msg)
+	case spinner.TickMsg:
+		return m.moveSpinner(msg)
+	case watchMsg:
+		return m.openWatched(msg)
+	default:
+		return m.passOn(msg)
+	}
 }
 
 // setTheme changes the colors.
 func (m *Model) setTheme(colors theme) {
 	m.colors = colors
 	m.stations = newGrid(&m.colors, &m.keys)
+	m.events = newGrid(&m.colors, &m.keys)
+	m.answers = newGrid(&m.colors, &m.keys)
 	m.help = newHelp(&m.colors)
 
 	if m.traffic != nil {
@@ -209,11 +252,13 @@ func (m *Model) passOn(msg tea.Msg) tea.Cmd {
 		return m.form.pass(msg)
 	}
 
-	var cmd tea.Cmd
+	var command, filter tea.Cmd
 
-	m.command, cmd = m.command.Update(msg)
+	// A field without the focus takes nothing.
+	m.command, command = m.command.Update(msg)
+	m.filter, filter = m.filter.Update(msg)
 
-	return cmd
+	return tea.Batch(command, filter)
 }
 
 // retry opens the messages of a station again when it was not up yet.
@@ -236,17 +281,8 @@ func (m *Model) setFleet(msg fleetMsg) {
 
 	m.asked, m.lost, m.fleet = true, "", msg.fleet
 
-	if m.place() >= none {
-		return
-	}
-
-	// The fleet stopped, or it is another one.
-	m.unfollow()
-	clear(m.marked)
-
-	m.selected = ""
-	if len(m.fleet.GetStations()) > none {
-		m.selected = m.fleet.GetStations()[none].GetStationId()
+	if m.fleet == nil {
+		clear(m.marked)
 	}
 }
 
@@ -260,130 +296,131 @@ func (m *Model) setNotice(msg doneMsg) {
 	}
 }
 
-// place returns the place of the selected station, or -1.
-func (m *Model) place() int {
-	return slices.IndexFunc(m.fleet.GetStations(),
-		func(one *vevseapi.FleetStation) bool {
-			return one.GetStationId() == m.selected
-		})
-}
-
-// press takes a key. An open window takes it first.
+// press takes a key. An open window or field takes it first.
 func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case msg.String() == interrupt:
 		return tea.Quit
-	case m.helping:
-		m.helping = false
-
-		return nil
-	case m.question != nil:
-		return m.answer(msg)
+	case m.menu != nil:
+		return m.pressMenu(msg)
 	case m.form != nil:
 		return m.pressForm(msg)
 	case m.command.Focused():
 		return m.pressCommand(msg)
+	case m.filter.Focused():
+		return m.pressFilter(msg)
 	default:
-		return m.pressAny(msg)
+		return m.pressCommands(msg)
 	}
 }
 
-// answer takes the answer to the question: any key but yes means no.
-func (m *Model) answer(msg tea.KeyPressMsg) tea.Cmd {
-	asked := m.question
-	m.question = nil
+// pressCommands takes a key while no window and no field is open.
+func (m *Model) pressCommands(msg tea.KeyPressMsg) tea.Cmd {
+	if key.Matches(msg, m.keys.menu) {
+		m.openKeys()
 
-	if !key.Matches(msg, m.keys.yes) {
 		return nil
 	}
 
-	return asked.yes()
-}
-
-// pressAny takes a key that works on both screens.
-func (m *Model) pressAny(msg tea.KeyPressMsg) tea.Cmd {
-	switch {
-	case key.Matches(msg, m.keys.quit):
-		return tea.Quit
-	case key.Matches(msg, m.keys.help):
-		m.helping = true
-
-		return nil
-	case m.fleet == nil:
-		return m.pressEmpty(msg)
-	case key.Matches(msg, m.keys.stop):
-		m.question = &question{
-			text: "Stop the fleet and all its stations?", yes: m.stop,
+	for _, one := range m.commands() {
+		if key.Matches(msg, one.Binding) {
+			return one.run()
 		}
-
-		return nil
-	case key.Matches(msg, m.keys.command):
-		return m.command.Focus()
 	}
 
-	return tea.Batch(m.pressSpeed(msg), m.pressAct(msg), m.pressScreen(msg))
+	if m.fleet != nil && !m.pressPane(msg) {
+		m.pressMove(msg)
+	}
+
+	return nil
 }
 
-// pressEmpty takes a key while no fleet runs.
-func (m *Model) pressEmpty(msg tea.KeyPressMsg) tea.Cmd {
-	if !m.asked || !key.Matches(msg, m.keys.start) {
-		return nil
+// commands returns what the user can do now.
+func (m *Model) commands() []choice {
+	quit := choice{m.keys.quit, func() tea.Cmd { return tea.Quit }}
+
+	switch {
+	case !m.asked:
+		return []choice{quit}
+	case m.fleet == nil:
+		return []choice{{m.keys.start, m.openForm}, quit}
 	}
 
+	choices := make([]choice, none, len(m.keys.acts))
+
+	for _, one := range m.keys.acts {
+		choices = append(choices, choice{one.Binding, func() tea.Cmd {
+			return m.act(string(one.action))
+		}})
+	}
+
+	speed := m.fleet.GetSpeed()
+
+	return append(choices,
+		choice{m.keys.command, m.command.Focus},
+		choice{m.keys.mark, m.toggleMark},
+		choice{m.keys.markAll, m.toggleAll},
+		choice{m.keys.filter, m.openFilter},
+		choice{m.keys.zoom, m.toggleZoom},
+		choice{m.keys.faster, func() tea.Cmd {
+			return m.setSpeed(speed + 1)
+		}},
+		choice{m.keys.slower, func() tea.Cmd {
+			return m.setSpeed(speed - 1)
+		}},
+		choice{m.keys.stop, func() tea.Cmd {
+			m.ask("Stop the fleet and all its stations?", m.stop)
+
+			return nil
+		}},
+		quit)
+}
+
+func (m *Model) openForm() tea.Cmd {
 	m.form = newForm(m.cfg.Fields, &m.colors)
 
 	return m.form.Init()
 }
 
-// pressSpeed changes the speed by one.
-func (m *Model) pressSpeed(msg tea.KeyPressMsg) tea.Cmd {
-	speed := m.fleet.GetSpeed()
+func (m *Model) openFilter() tea.Cmd {
+	m.goTo(stationsPane)
 
-	switch {
-	case key.Matches(msg, m.keys.faster):
-		speed++
-	case key.Matches(msg, m.keys.slower):
-		speed--
-	default:
-		return nil
-	}
-
-	return m.setSpeed(speed)
+	return m.filter.Focus()
 }
 
-// pressAct does the action of a key.
-func (m *Model) pressAct(msg tea.KeyPressMsg) tea.Cmd {
-	for _, one := range m.keys.acts {
-		if key.Matches(msg, one.Binding) {
-			return m.ask(string(one.action))
-		}
-	}
+func (m *Model) toggleZoom() tea.Cmd {
+	m.isZoomed = !m.isZoomed
 
 	return nil
 }
 
-// ask does an action on the target. It asks first before a reboot, and
+// act does an action on the target. It asks first before a reboot, and
 // before any action on the whole fleet.
-func (m *Model) ask(action string) tea.Cmd {
+func (m *Model) act(action string) tea.Cmd {
 	whom, stationIDs := m.target()
 	run := func() tea.Cmd { return m.do(action, whom, stationIDs) }
 
-	if len(stationIDs) > none && action != string(script.Reboot) {
+	switch {
+	case whom == "":
+		m.notice = notice{text: "no station is selected", failed: true}
+
+		return nil
+	case len(stationIDs) > none && action != string(script.Reboot):
 		return run()
+	default:
+		m.ask(action+" on "+whom+"?", run)
+
+		return nil
 	}
-
-	m.question = &question{text: action + " on " + whom + "?", yes: run}
-
-	return nil
 }
 
-// target returns the stations that an action is for: the open one, the
-// marked ones, or the one with the cursor. No identity means all of them.
+// target returns the stations that an action is for: the marked ones, or
+// the selected one. No identity means all of them.
 func (m *Model) target() (string, []string) {
 	count := len(m.marked)
 
 	switch {
-	case m.traffic != nil, count == none:
+	case count == none:
 		return m.selected, []string{m.selected}
 	case count == len(m.fleet.GetStations()):
 		return "all stations", nil
@@ -424,14 +461,20 @@ func (m *Model) pressCommand(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
-	return m.ask(step.String())
+	return m.act(step.String())
 }
 
-// pressScreen takes a key of the screen.
-func (m *Model) pressScreen(msg tea.KeyPressMsg) tea.Cmd {
-	if m.traffic != nil {
-		return m.pressStation(msg)
+// pressFilter takes a key of the field that filters the stations.
+func (m *Model) pressFilter(msg tea.KeyPressMsg) tea.Cmd {
+	switch msg.String() {
+	case escape:
+		m.filter.Reset()
+		m.filter.Blur()
+	case enter:
+		m.filter.Blur()
+	default:
+		return m.passOn(msg)
 	}
 
-	return m.pressFleet(msg)
+	return nil
 }

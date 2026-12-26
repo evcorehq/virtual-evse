@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
@@ -52,6 +53,44 @@ type trafficMsg struct {
 	messages []message
 }
 
+// watchMsg asks for the messages of a station.
+type watchMsg string
+
+// watch opens the messages of the selected station. It waits a moment, so a
+// cursor that runs over many stations does not open them all.
+func (m *Model) watch() tea.Cmd {
+	const moment = 150 * time.Millisecond
+
+	wanted := m.selected
+	if m.fleet == nil || m.side == fleetPane {
+		wanted = ""
+	}
+
+	if wanted == m.watched {
+		return nil
+	}
+
+	m.unfollow()
+
+	m.watched = wanted
+	if wanted == "" {
+		return nil
+	}
+
+	return tea.Tick(moment, func(time.Time) tea.Msg {
+		return watchMsg(wanted)
+	})
+}
+
+// openWatched opens the messages, unless the cursor moved on.
+func (m *Model) openWatched(msg watchMsg) tea.Cmd {
+	if string(msg) != m.watched || m.traffic != nil {
+		return nil
+	}
+
+	return m.follow(m.watched)
+}
+
 // follow opens the messages of a station, and closes those of the station
 // before it.
 func (m *Model) follow(stationID string) tea.Cmd {
@@ -63,12 +102,7 @@ func (m *Model) follow(stationID string) tea.Cmd {
 		arrived: make(chan message, maxBatch), names: ocpplog.NewNames(),
 		messages: nil, lines: nil, view: viewport.New(), ended: false,
 	}
-	opened.view.KeyMap = viewport.KeyMap{
-		PageDown: m.keys.pageDown, PageUp: m.keys.pageUp,
-		HalfPageUp: key.NewBinding(), HalfPageDown: key.NewBinding(),
-		Down: m.keys.down, Up: m.keys.up,
-		Left: key.NewBinding(), Right: key.NewBinding(),
-	}
+	opened.view.KeyMap = m.keys.view()
 	m.traffic = opened
 
 	return func() tea.Msg {
@@ -186,12 +220,12 @@ func (t *traffic) paint(colors *theme) {
 	t.view.SetContentLines(t.lines)
 }
 
-// resize gives the view the room inside a panel of width by height cells.
+// resize gives the view its size.
 func (t *traffic) resize(width, height int) {
 	isLive := t.view.AtBottom()
 
-	t.view.SetWidth(width - frameWidth)
-	t.view.SetHeight(height - frameHeight)
+	t.view.SetWidth(width)
+	t.view.SetHeight(height)
 
 	if isLive {
 		t.view.GotoBottom()
@@ -224,7 +258,7 @@ func (t *traffic) panel(colors *theme) panel {
 	}
 
 	return panel{
-		title: "OCPP messages", note: note, border: colors.line,
+		title: "[0] OCPP messages", note: note, border: colors.line,
 		lines: strings.Split(t.view.View(), "\n"),
 	}
 }

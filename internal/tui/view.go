@@ -19,7 +19,7 @@ const (
 	minHeight = 24
 	// barsHeight is the height of the header and the footer.
 	barsHeight = 2
-	// windowWidth is the width of the form, the help and the question.
+	// windowWidth is the width of the form and the menu.
 	windowWidth = 74
 )
 
@@ -27,6 +27,7 @@ const (
 func (m *Model) View() tea.View {
 	view := tea.NewView(m.render())
 	view.AltScreen = true
+	view.MouseMode = tea.MouseModeCellMotion
 	view.WindowTitle = "virtual-evse"
 
 	return view
@@ -38,35 +39,80 @@ func (m *Model) render() string {
 		return fit("Make the terminal 80 by 24 or larger.", m.width)
 	}
 
-	screen := strings.Join([]string{
-		bar(m.header(), m.colors.bar),
-		m.body(m.height - barsHeight),
-		bar(m.footer(), m.colors.bar),
-	}, "\n")
-
-	switch {
-	case m.helping:
-		return m.helpPanel().drawOver(&m.colors, screen, windowWidth)
-	case m.question != nil:
-		return m.questionPanel().drawOver(&m.colors, screen, windowWidth)
-	case m.form != nil:
-		return m.form.panel(&m.colors).
-			drawOver(&m.colors, screen, windowWidth)
-	default:
-		return screen
-	}
+	return m.layers().Render()
 }
 
-// body draws the screen between the header and the footer.
-func (m *Model) body(height int) string {
-	switch {
-	case len(m.fleet.GetStations()) == none:
-		return m.emptyPanel().render(&m.colors, m.width, height)
-	case m.traffic != nil:
-		return m.drawStation(height)
-	default:
-		return m.drawFleet(height)
+// layers returns the bars, the panes and the open window. The mouse finds
+// its target with them.
+func (m *Model) layers() *lipgloss.Compositor {
+	bottom := m.height - 1
+	screen := lipgloss.NewCompositor(
+		lipgloss.NewLayer(bar(m.header(), m.colors.bar)),
+		lipgloss.NewLayer(bar(m.footer(), m.colors.bar)).
+			ID(footerLayer).Y(bottom),
+	)
+
+	if len(m.fleet.GetStations()) == none {
+		screen.AddLayers(lipgloss.NewLayer(m.emptyPanel().
+			render(&m.colors, m.width, m.height-barsHeight)).Y(1))
+	} else {
+		for _, one := range m.boxes() {
+			screen.AddLayers(m.draw(one))
+		}
 	}
+
+	switch {
+	case m.menu != nil:
+		screen.AddLayers(m.window(m.menu.panel(&m.colors)))
+	case m.form != nil:
+		screen.AddLayers(m.window(m.form.panel(&m.colors)))
+	default:
+	}
+
+	return screen
+}
+
+// draw returns a pane as a layer.
+func (m *Model) draw(one box) *lipgloss.Layer {
+	var drawn panel
+
+	switch one.pane {
+	case fleetPane:
+		drawn = m.fleetPanel(one.width)
+	case stationsPane:
+		drawn = m.stationsPanel()
+	case eventsPane:
+		drawn = m.eventsPanel()
+	case detailPane:
+		drawn = m.detailPanel()
+	case mainPane:
+		drawn = m.messagesPanel()
+		if m.side == fleetPane {
+			drawn = m.answersPanel()
+		}
+	default:
+	}
+
+	if one.pane == m.focus {
+		drawn.border = m.colors.accent
+		drawn.lines = highlight(drawn.lines, &m.colors)
+	}
+
+	return lipgloss.NewLayer(
+		drawn.render(&m.colors, one.width, one.height)).
+		ID(one.pane.name()).X(one.x).Y(one.y)
+}
+
+// window returns a panel as a layer in the middle of the screen.
+func (m *Model) window(drawn panel) *lipgloss.Layer {
+	const sides = 2
+
+	height := min(len(drawn.lines)+frameHeight, m.height)
+
+	return lipgloss.NewLayer(
+		drawn.render(&m.colors, windowWidth, height)).
+		ID(windowLayer).X((m.width - windowWidth) / sides).
+		Y((m.height - height) / sides).Z(1)
 }
 
 // emptyPanel tells why there is no fleet to show.
@@ -86,14 +132,6 @@ func (m *Model) emptyPanel() panel {
 	return panel{
 		title: "Fleet", note: "", border: m.colors.line,
 		lines: []string{"", line},
-	}
-}
-
-func (m *Model) questionPanel() panel {
-	return panel{
-		title: "Sure?", note: "y yes, any other key no",
-		border: m.colors.waiting,
-		lines:  []string{"", m.colors.strong.Render(m.question.text), ""},
 	}
 }
 
@@ -156,11 +194,16 @@ func (m *Model) counts() string {
 
 // footer returns the keys that work now, and the last news at its right.
 func (m *Model) footer() string {
-	if m.command.Focused() {
+	switch {
+	case m.command.Focused():
 		whom, _ := m.target()
 
-		return fit(space+m.command.View()+m.colors.faint.Render("  on "+whom),
-			m.width)
+		return fit(space+m.command.View()+gap+
+			m.colors.faint.Render("on "+whom)+gap+
+			m.help.ShortHelpView([]key.Binding{m.keys.complete}), m.width)
+	case m.filter.Focused():
+		return fit(space+m.filter.View()+gap+m.colors.faint.Render(
+			"enter keeps the filter, esc removes it"), m.width)
 	}
 
 	news := m.colors.plain.Render(m.notice.text)
@@ -168,16 +211,30 @@ func (m *Model) footer() string {
 		news = paint(m.colors.bad, "✕ "+m.notice.text)
 	}
 
-	// The keys give way to the news. Help shows them all.
+	// The keys give way to the news. The menu shows them all.
 	keys := space + m.help.ShortHelpView(m.shortHelp())
 	if m.notice.failed || lipgloss.Width(keys+news) >= m.width {
 		keys = space + m.help.ShortHelpView(
-			[]key.Binding{m.keys.help}) + "   "
+			[]key.Binding{m.keys.menu}) + "   "
 
 		return fit(keys+news, m.width)
 	}
 
 	return spread(keys, news+space, m.width)
+}
+
+// shortHelp returns the most used keys.
+func (m *Model) shortHelp() []key.Binding {
+	switch {
+	case m.fleet == nil:
+		return []key.Binding{m.keys.start, m.keys.menu}
+	case m.focus == mainPane:
+		return []key.Binding{m.keys.move, m.keys.back, m.keys.menu}
+	default:
+		return []key.Binding{
+			m.keys.move, m.keys.panel, m.keys.open, m.keys.menu,
+		}
+	}
 }
 
 // count returns a number as text.

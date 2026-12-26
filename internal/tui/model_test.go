@@ -24,15 +24,18 @@ import (
 )
 
 const (
-	width  = 100
-	height = 30
+	width  = 120
+	height = 40
 	// cursor stands before the selected station.
-	cursor = "▸   "
-	marked = "✓ cp"
+	cursor = "▸   ▶ charging  "
+	marked = "✓ ▶"
 
 	cp1      = "cp001"
+	last     = "cp100"
+	keyTab   = "tab"
 	cp2      = "cp002"
 	down     = "down"
+	keyUp    = "up"
 	keySpace = "space"
 	pause    = "pause"
 )
@@ -153,9 +156,9 @@ func wantNone(t *testing.T, model *Model, text string) {
 // command of the last one.
 func press(model *Model, keys ...string) tea.Cmd {
 	special := map[string]rune{
-		arrowUp: tea.KeyUp, down: tea.KeyDown, "left": tea.KeyLeft,
+		keyUp: tea.KeyUp, down: tea.KeyDown, "left": tea.KeyLeft,
 		"right": tea.KeyRight, enter: tea.KeyEnter,
-		escape: tea.KeyEscape, "tab": tea.KeyTab, "end": tea.KeyEnd,
+		escape: tea.KeyEscape, keyTab: tea.KeyTab, "end": tea.KeyEnd,
 		"home": tea.KeyHome, keySpace: tea.KeySpace, "pgup": tea.KeyPgUp,
 		"pgdown": tea.KeyPgDown,
 	}
@@ -194,11 +197,16 @@ func TestView_noFleet(t *testing.T) {
 func TestView_fleet(t *testing.T) {
 	t.Parallel()
 
-	wantTexts(t, withFleet(t, 6),
-		"▶ 6 charging", "5x  seed 42", "3 each", "Completed         6",
-		"Authorize                 9     1       90 ms   250 ms",
-		"33%",
-		cursor+cp1, "1 of 6", "cp002         event: wrong-card")
+	model := withFleet(t, 6)
+	wantTexts(t, model,
+		"▶ 6 charging", "5x  seed 42", "3 sessions each",
+		"Completed         6", "33%", cursor+cp1, "1/6",
+		"cp002    wrong-card", "2 of 3 (1 done, 0 failed, 0 ended)",
+		"card EC000001", "[0] OCPP messages")
+
+	press(model, "1")
+	wantTexts(t, model, "[0] Answers of the CSMS",
+		"Authorize                 9      1       90 ms     250 ms")
 }
 
 func TestView_smallTerminal(t *testing.T) {
@@ -206,10 +214,13 @@ func TestView_smallTerminal(t *testing.T) {
 
 	model := withFleet(t, 100)
 	model.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
-	wantTexts(t, model, cursor+cp1, "Longest")
+	wantTexts(t, model, cursor+cp1, "OCPP messages", "wrong-card")
 
-	press(model, enter)
-	wantTexts(t, model, "OCPP messages")
+	press(model, "1")
+	wantTexts(t, model, "Longest")
+
+	press(model, "?")
+	wantTexts(t, model, "plug in")
 
 	model.Update(tea.WindowSizeMsg{Width: minWidth - 1, Height: minHeight})
 
@@ -234,23 +245,225 @@ func TestView_hostileText(t *testing.T) {
 	}
 }
 
+// TestCursor moves with the arrows and with the keys of vim.
 func TestCursor(t *testing.T) {
 	t.Parallel()
 
 	model := withFleet(t, 100)
 
 	for _, test := range []struct{ key, stationID string }{
-		{arrowUp, cp1},
+		{keyUp, cp1},
 		{down, cp2},
-		{"pgdown", "cp013"},
+		{"j", "cp003"},
+		{"k", cp2},
+		{"pgdown", "cp022"},
 		{"pgup", cp2},
-		{"end", "cp100"},
-		{down, "cp100"},
+		{"end", last},
+		{down, last},
+		{"g", cp1},
+		{"G", last},
 		{"home", cp1},
 	} {
 		press(model, test.key)
 		wantTexts(t, model, cursor+test.stationID)
 	}
+}
+
+func TestPanes(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name  string
+		keys  []string
+		focus pane
+		side  pane
+	}{
+		{"at the start", nil, stationsPane, stationsPane},
+		{"next", []string{"l"}, eventsPane, eventsPane},
+		{"around", []string{keyTab, "right"}, fleetPane, fleetPane},
+		{"before", []string{"h", "left"}, eventsPane, eventsPane},
+		{"number", []string{"3"}, eventsPane, eventsPane},
+		{"open", []string{"3", enter}, mainPane, eventsPane},
+		{"main", []string{"1", "0"}, mainPane, fleetPane},
+		{"back", []string{enter, escape}, stationsPane, stationsPane},
+		{"left of main", []string{enter, "h"}, stationsPane, stationsPane},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			model := withFleet(t, 6)
+			press(model, test.keys...)
+
+			if model.focus != test.focus || model.side != test.side {
+				t.Errorf("focus %d, side %d, want %d, %d",
+					model.focus, model.side, test.focus, test.side)
+			}
+
+			screen(t, model)
+		})
+	}
+}
+
+func TestZoom(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+
+	press(model, "z")
+	wantTexts(t, model, "Session Done    Failed  Ended   Step",
+		"cp001         2       1       0       0       wait 5m0s")
+	wantNone(t, model, "Events")
+
+	press(model, "l")
+	wantTexts(t, model, "[3] Events")
+
+	press(model, escape)
+	wantTexts(t, model, "[2] Stations")
+}
+
+func TestFilter(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 100)
+
+	press(model, "/", "0", "4", "2")
+	wantTexts(t, model, "/ 042", cursor+"cp042", "1/1")
+
+	press(model, enter, "p")
+	wantTexts(t, model, "plug-in on cp042…", "[2] Stations /042")
+
+	press(model, escape)
+	wantTexts(t, model, "42/100")
+
+	press(model, "/", "x", enter, "p")
+	wantTexts(t, model, "0/0", "no station is selected")
+
+	press(model, escape, "/", "9", escape)
+	wantTexts(t, model, "9/100")
+
+	press(model, "/", "0", "0", enter, "a", "u")
+	wantTexts(t, model, "10 ✓", "unplug on 10 stations…")
+}
+
+func TestEvents(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+
+	press(model, "3")
+
+	if model.events.Cursor() != 1 {
+		t.Error("the cursor is not on the newest event")
+	}
+
+	press(model, "/", "6", enter, "3", down)
+	wantTexts(t, model, "2/6") // the filter hid the station
+
+	press(model, keyUp)
+	wantTexts(t, model, "1/6", "card EC000001")
+
+	state := testFleet(6)
+	state.Log = append(state.Log, state.GetLog()[1])
+	model.Update(fleetMsg{fleet: state, err: nil})
+
+	if model.events.Cursor() != 0 {
+		t.Error("a new event moves the cursor of the user")
+	}
+}
+
+// click clicks on the first place of the screen that shows text.
+func click(t *testing.T, model *Model, text string) tea.Cmd {
+	t.Helper()
+
+	for y, line := range strings.Split(screen(t, model), "\n") {
+		before, _, found := strings.Cut(line, text)
+		if found {
+			_, cmd := model.Update(tea.MouseClickMsg{
+				X: lipgloss.Width(before), Y: y, Button: tea.MouseLeft,
+			})
+
+			return cmd
+		}
+	}
+
+	t.Fatalf("screen does not show %q", text)
+
+	return nil
+}
+
+func TestMouse(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 100)
+
+	click(t, model, "cp004")
+	wantTexts(t, model, cursor+"cp004")
+
+	click(t, model, "cp004") // a second click opens it
+
+	if model.focus != mainPane {
+		t.Error("a second click does not open the station")
+	}
+
+	click(t, model, "reboot")
+
+	if model.focus != eventsPane || model.selected != cp1 {
+		t.Errorf("focus %d on %s", model.focus, model.selected)
+	}
+
+	click(t, model, "Completed")
+	wantTexts(t, model, "Answers of the CSMS")
+
+	click(t, model, "all keys")
+	click(t, model, "unplug")
+	wantTexts(t, model, "unplug on cp001…")
+
+	click(t, model, "all keys")
+	click(t, model, "virtual-evse") // beside the menu
+	wantNone(t, model, "enter takes")
+}
+
+func TestWheel(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 100)
+	open(model, cp1)
+	arrive(model, 100)
+
+	for _, test := range []struct {
+		x, y   int
+		button tea.MouseButton
+		want   string
+	}{
+		{width - 2, height / 2, tea.MouseWheelUp, "3 newer below"},
+		{width - 2, height / 2, tea.MouseWheelDown, "live"},
+		{1, height / 2, tea.MouseWheelDown, cursor + "cp004"},
+		{1, height / 2, tea.MouseWheelUp, cursor + cp1},
+		{1, height - 3, tea.MouseWheelUp, "card EC000001"},
+		{1, 1, tea.MouseWheelUp, "live"},
+	} {
+		model.Update(tea.MouseWheelMsg{
+			X: test.x, Y: test.y, Button: test.button,
+		})
+
+		if model.traffic == nil {
+			open(model, model.selected)
+		}
+
+		wantTexts(t, model, test.want)
+	}
+
+	press(model, "?")
+	model.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+
+	if model.menu.grid.Cursor() == none {
+		t.Error("the wheel does not move in the menu")
+	}
+}
+
+// open shows the messages of a station, without a server.
+func open(model *Model, stationID string) {
+	model.Update(watchMsg(stationID))
 }
 
 func TestMark(t *testing.T) {
@@ -259,13 +472,20 @@ func TestMark(t *testing.T) {
 	model := withFleet(t, 6)
 
 	press(model, keySpace, keySpace)
-	wantTexts(t, model, "2 marked", "✓ cp001", "✓ cp002", cursor+"cp003")
+	wantTexts(
+		t,
+		model,
+		"2 ✓",
+		marked+" charging  cp001",
+		marked+" charging  cp002",
+		cursor+"cp003",
+	)
 
-	press(model, arrowUp, keySpace)
-	wantTexts(t, model, "1 marked")
+	press(model, keyUp, keySpace)
+	wantTexts(t, model, "1 ✓")
 
 	press(model, "a")
-	wantTexts(t, model, "6 marked")
+	wantTexts(t, model, "6 ✓")
 
 	press(model, "a")
 	wantNone(t, model, marked)
@@ -292,24 +512,22 @@ func TestActions(t *testing.T) {
 		{"all, yes", []string{"a", "f", "y"}, "car-fault on all stations…"},
 		{"reboot asks", []string{"r"}, "reboot on cp001?"},
 		{"reboot, yes", []string{"r", enter}, "reboot on cp001…"},
-		{
-			"open station",
-			[]string{keySpace, enter, "f"},
-			"car-fault on cp002…",
-		},
+		{"open station", []string{enter, "f"}, "car-fault on cp001…"},
 		{"faster", []string{"+"}, "speed 6x…"},
 		{"slower", []string{"-"}, "speed 4x…"},
 		{"stop asks", []string{"S"}, "Stop the fleet"},
 		{"stop, yes", []string{"S", "y"}, "stop the fleet…"},
 		{"command", []string{":", pause, enter}, "pause on cp001…"},
 		{"command field", []string{":", pause}, ": pause"},
-		{"suggestion", []string{":", "c", "tab", enter}, "car-fault on cp001…"},
+		{"suggestion", []string{":", "u", keyTab, enter}, "unplug on cp001…"},
 		{
 			"wrong command",
 			[]string{":", "fly", enter},
 			`unknown action "fly"`,
 		},
-		{"help", []string{"?"}, "mark all or none"},
+		{"keys", []string{"?"}, "mark all or none"},
+		{"from the keys", []string{"?", "j", enter}, "token on cp001…"},
+		{"key of the keys", []string{"?", "u"}, "unplug on cp001…"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -326,7 +544,11 @@ func TestActions_no(t *testing.T) {
 
 	model := withFleet(t, 6)
 	for _, keys := range [][]string{
-		{"r", "x"}, {"S", escape}, {":", pause, escape}, {"?", "p"},
+		{"r", "n"},
+		{"S", escape},
+		{":", pause, escape},
+		{"?", "?"},
+		{"r", down, enter},
 	} {
 		if cmd := press(model, keys...); cmd != nil {
 			t.Errorf("%v: got a command, want none", keys)
@@ -371,14 +593,14 @@ func TestSpinner(t *testing.T) {
 
 	before := screen(t, model)
 
-	_, next := model.Update(turn())
+	_, next := model.Update(model.spinner.Tick())
 	if next == nil || screen(t, model) == before {
 		t.Error("the spinner does not turn")
 	}
 
 	model.Update(fleetMsg{fleet: testFleet(1), err: nil})
 
-	if _, cmd := model.Update(turn()); cmd != nil {
+	if _, cmd := model.Update(model.spinner.Tick()); cmd != nil {
 		t.Error("the spinner goes on")
 	}
 }
@@ -387,7 +609,7 @@ func TestTheme(t *testing.T) {
 	t.Parallel()
 
 	model := withFleet(t, 1)
-	press(model, enter)
+	open(model, cp1)
 	arrive(model, 1)
 
 	dark := model.View().Content
@@ -433,16 +655,16 @@ func TestForm(t *testing.T) {
 	press(model, enter)
 	wantTexts(t, model, "✕ no such file")
 
-	press(model, "tab", "a", ".", "t")
+	press(model, keyTab, "a", ".", "t")
 	wantTexts(t, model, "▸ script      a.t", "script to run")
 
 	press(model, down)
 	wantTexts(t, model, "▸ script") // the last field
 
-	press(model, arrowUp)
+	press(model, keyUp)
 	wantTexts(t, model, "▸ count")
 
-	press(model, arrowUp)
+	press(model, keyUp)
 	wantTexts(t, model, "▸ count") // the first field
 
 	press(model, enter)
@@ -478,49 +700,56 @@ func TestStation(t *testing.T) {
 	t.Parallel()
 
 	model := withFleet(t, 6)
-	press(model, enter)
+	open(model, cp1)
 	arrive(model, 1)
-	wantTexts(t, model, "EC000001", "2 of 3", "1 done, 0 failed, 0 ended",
-		"event: reboot", "> Heartbeat {1}", "live")
-	wantNone(t, model, "event: wrong-card") // of another station
+	wantTexts(t, model, "card EC000001", "> Heartbeat {1}", "live")
 
 	closed := model.traffic
 
-	press(model, "right")
-	wantTexts(t, model, "EC000002", "event: wrong-card")
+	if press(model, down) == nil {
+		t.Error("another station does not open its messages")
+	}
+
+	wantTexts(t, model, "card EC000002")
+	wantNone(t, model, "Heartbeat")
+
+	open(model, cp1) // the cursor went on before the messages opened
+
+	if model.traffic != nil {
+		t.Error("opens the messages of the station before")
+	}
+
+	open(model, cp2)
 	model.Update(trafficMsg{from: closed, messages: closed.messages})
 	wantNone(t, model, "Heartbeat")
 
-	press(model, "left")
-	wantTexts(t, model, "EC000001")
+	press(model, "1")
 
-	if cmd := press(model, "left"); cmd != nil {
-		t.Error("left of the first station opens a station")
+	if model.traffic != nil {
+		t.Error("the messages stay open behind the answers")
 	}
-
-	press(model, escape)
-	wantTexts(t, model, "Answers of the CSMS")
 }
 
 func TestStation_scroll(t *testing.T) {
 	t.Parallel()
 
 	model := withFleet(t, 1)
+	open(model, cp1)
 	press(model, enter)
 	arrive(model, 60)
 	wantTexts(t, model, "{60}")
 
-	press(model, arrowUp)
+	press(model, keyUp)
 	wantTexts(t, model, "{59}", "1 newer below")
 	wantNone(t, model, "{60}")
 
 	arrive(model, 5)
 	wantTexts(t, model, "{59}", "6 newer below")
 
-	press(model, "home")
+	press(model, "g")
 	wantTexts(t, model, "{1}")
 
-	press(model, "end")
+	press(model, "G")
 	arrive(model, maxMessages)
 	wantTexts(t, model, fmt.Sprintf("{%d}", maxMessages+65), "live")
 
@@ -533,7 +762,7 @@ func TestStation_ended(t *testing.T) {
 	t.Parallel()
 
 	model := withFleet(t, 1)
-	press(model, enter)
+	open(model, cp1)
 	model.Update(trafficMsg{from: model.traffic, messages: nil})
 	wantTexts(t, model, "no connection to the station")
 
