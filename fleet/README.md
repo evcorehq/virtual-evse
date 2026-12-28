@@ -63,6 +63,13 @@ cp100 EC000064
 | [`Identities`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Identities) | Identities returns the identities of a fleet of count stations, whose station identities start with prefix. |
 | [`Plan`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan) | Plan says what a fleet is and does. |
 | [`State`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#State) | State is what a station of a fleet does. |
+| [`Waiting`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Waiting) | Waiting stations have not started yet. |
+| [`Starting`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Starting) | Starting stations boot. |
+| [`Idle`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Idle) | Idle stations are up and have no script. |
+| [`Charging`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Charging) | Charging stations run a session, from the first line of the script on. |
+| [`Done`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Done) | Done stations have run all their sessions. |
+| [`Failed`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Failed) | Failed stations did not start, or stopped. |
+| [`Stopped`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Stopped) | Stopped stations were stopped, or never started, since the machine was too busy. |
 | [`Station`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Station) | Station is what a fleet drives. |
 | [`StationStatus`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#StationStatus) | StationStatus is the state of one station. |
 | [`Status`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Status) | Status is a snapshot of a fleet. |
@@ -77,7 +84,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Fleet.Do]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet.Do
 [Fleet.Run]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet.Run

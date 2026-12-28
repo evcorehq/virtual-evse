@@ -71,6 +71,12 @@ session 3: wrong-card at 0% car-pause at 24% unplug-early at 64%
 | [`Event`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Event) | Event is an event of one session. |
 | [`Kind`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Kind) | Kind is a random event. |
 | [`Kinds`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Kinds) | Kinds returns every event, in the order of the draws. |
+| [`WrongCard`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#WrongCard) | WrongCard shows an unknown card first, and the right one after it. |
+| [`UnplugEarly`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#UnplugEarly) | UnplugEarly takes the car away before the end of the script. |
+| [`CarPause`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#CarPause) | CarPause stops the charge for a while. |
+| [`NetworkLoss`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#NetworkLoss) | NetworkLoss cuts the connection to the CSMS for a while. |
+| [`CarFault`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#CarFault) | CarFault makes the car leak current to earth, and leave. |
+| [`Reboot`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Reboot) | Reboot cuts the power of the station. |
 | [`Table`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Table) | Table holds the chance of each event per charging session, in percent. |
 | [`Parse`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Parse) | Parse reads a table. |
 | [`ErrInvalid`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#ErrInvalid) | ErrInvalid is the error that every wrong table wraps. |
@@ -79,7 +85,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Table.Draw]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Table.Draw
 [Table]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Table

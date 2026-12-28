@@ -90,6 +90,18 @@ line 2: invalid script: unknown action "fly"
 | Name | What it is |
 | --- | --- |
 | [`Action`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Action) | Action is what one line of a script does. |
+| [`PlugIn`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#PlugIn) | The actions, as a script writes them. |
+| [`Unplug`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Unplug) | The actions, as a script writes them. |
+| [`Token`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Token) | The actions, as a script writes them. |
+| [`Demand`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Demand) | The actions, as a script writes them. |
+| [`Pause`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Pause) | The actions, as a script writes them. |
+| [`Resume`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Resume) | The actions, as a script writes them. |
+| [`CarFault`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#CarFault) | The actions, as a script writes them. |
+| [`Reboot`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Reboot) | The actions, as a script writes them. |
+| [`Wait`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Wait) | The actions, as a script writes them. |
+| [`WaitFor`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#WaitFor) | The actions, as a script writes them. |
+| [`NetworkDown`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#NetworkDown) | NetworkDown and NetworkUp need a station with a relay. |
+| [`NetworkUp`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#NetworkUp) | The actions, as a script writes them. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Config) | Config says where and how a script runs. |
 | [`Script`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Script) | Script is a list of steps that run in order. |
 | [`Parse`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Parse) | Parse reads a script. |
@@ -104,6 +116,6 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [script.Script.Run]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Script.Run
