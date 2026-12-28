@@ -7,6 +7,7 @@ package container
 import (
 	"context"
 	"errors"
+	"runtime"
 	"testing"
 
 	"github.com/evcorehq/virtual-evse/carsim"
@@ -28,6 +29,18 @@ func noRunner(context.Context, string, ...string) (string, error) {
 	return "", nil
 }
 
+// absoluteDir returns a folder that is absolute on the system of the test. A
+// path without a drive is not absolute on Windows.
+func absoluteDir() string {
+	const dir = "/var/lib/vevse"
+
+	if runtime.GOOS == "windows" {
+		return "C:" + dir
+	}
+
+	return dir
+}
+
 func validConfig() Config {
 	return Config{
 		Relay: false,
@@ -46,7 +59,7 @@ func validConfig() Config {
 			MeterInterval:     noInterval,
 		},
 		Demand:  carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases},
-		DataDir: "/var/lib/vevse",
+		DataDir: absoluteDir(),
 		Folder:  "",
 		Image:   "virtual-evse:test",
 		User:    "",

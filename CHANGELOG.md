@@ -101,6 +101,7 @@ The first release. The API can change in any version before v1.0.0.
 
 ### Build System
 
+- The tests of `container` pass on Windows.
 - Add bats tests of the release scripts (`scripts/*.bats`, from the shared
   template), the `make test-scripts` target and the CI job "Script tests",
   which the required checks now include.
