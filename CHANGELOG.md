@@ -8,6 +8,10 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.1.0] - 2026-12-28
+
+The first release. The API can change in any version before v1.0.0.
+
 ### BREAKING CHANGES
 
 - `render`: `device-model.json` has a new format: `variables`, by component
