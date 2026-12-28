@@ -256,6 +256,15 @@ release() {
   [ -f "${BATS_TEST_DIRNAME}/../.github/workflows/${workflow}" ]
 }
 
+@test "the script asks only for the trees of successful Full tests runs" {
+  release v1.2.0
+  [ "${status}" -eq 0 ]
+  run grep '^gh api' "${LOG}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"/workflows/full-tests.yml/runs?status=success&"* ]]
+  [[ "${output}" == *"--jq .workflow_runs[].head_commit.tree_id" ]]
+}
+
 @test "failing quality gates stop the release before the tag" {
   : > "${STATE}/make-fails"
   release v1.2.0
