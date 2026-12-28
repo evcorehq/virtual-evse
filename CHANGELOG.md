@@ -121,6 +121,9 @@ with the section names of Conventional Changelog. The project follows
 - `scripts/annotate-go-diagnostics.sh` also works with bash 3.2, the version of
   macOS. Its tests failed there, so `scripts/release.sh` stopped before the tag.
   ([#31](https://github.com/evcorehq/virtual-evse/pull/31))
+- Dependabot looks for new versions on the first day of every other month, at
+  00:00 UTC, and no longer every Monday.
+  ([#33](https://github.com/evcorehq/virtual-evse/pull/33))
 
 ### Features
 
