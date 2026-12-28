@@ -91,6 +91,8 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
 | `make lint` | golangci-lint, go vet (also with `GOARCH=386`) and the test-levels check. It fails on any finding |
 | `make lint-levels` | The test-levels check alone (docs/testing.md section 4) |
 | `make lint-md` | markdownlint on every Markdown file. It fails on any finding |
+| `make readmes` | Write the README of each package inside the module from its Go comments and examples |
+| `make lint-readmes` | Check that those READMEs are up to date |
 | `make format` | Format the code |
 | `make api-diff` | Exported API changes compared with `origin/main` |
 | `make release-check` | Exported API changes since the latest release, and the suggested next version |
@@ -118,6 +120,9 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
   exit.
 - **Definition of done.** A change updates tests, examples, godoc, README and
   docs in the same pull request.
+- **Package READMEs.** `make readmes` writes the README of every package
+  below the module root. Change the package comment or the example, not the
+  README.
 - **Branches** follow [Conventional Branch](https://conventionalbranch.org/):
   `feature/`, `bugfix/`, `hotfix/`, `release/` or `chore/`, then a short
   description in lower case with hyphens.

@@ -2,6 +2,10 @@
 
 // Package remote drives one station of a vevse server over the gRPC API
 // (vevse.v1.StationService), with the methods of station.Station.
+//
+// So a script or the terminal interface drives a station of a server the same
+// way as one in its own process. Each call has a deadline, and its error keeps
+// the gRPC status of the server.
 package remote
 
 import (

@@ -222,6 +222,10 @@ jobs:
       - name: Lint Markdown
         run: make lint-md
 
+      # The README of each package comes from its Go comments and examples.
+      - name: Check package READMEs
+        run: make lint-readmes
+
   # The protos must pass buf lint, the committed Go code must
   # be what buf generate writes, and a pull request must not break the
   # protos of its base commit (buf breaking). make proto-check installs buf
