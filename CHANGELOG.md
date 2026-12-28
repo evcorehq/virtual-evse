@@ -67,6 +67,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Documentation
 
+- Each package has a README with its overview, an example and an index.
+  `make readmes` writes them from the Go doc comments, and CI checks them.
+- New examples for `script`, `container` and the gRPC client `vevseapi`. The
+  module page lists the packages.
 - ADR 0015 decides fleets of up to 100 chargers with full EVerest, one
   container each. It supersedes ADR 0010 (load testing out of scope).
 

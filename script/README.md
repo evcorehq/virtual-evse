@@ -1,0 +1,109 @@
+# script
+
+```go
+import "github.com/evcorehq/virtual-evse/script"
+```
+
+Package script reads and runs the scripts of vevse run (ADR 0013, ADR 0015):
+what a driver and a car do at one charging station, one action per line.
+
+```text
+# A comment. Empty lines are fine.
+plug-in
+wait 30s
+token
+wait-for ChargingStarted 60s
+wait 9m
+unplug
+```
+
+The actions:
+
+```text
+plug-in            the car connects
+unplug             the car leaves
+token [ID]         the driver shows the card ID, or the station's own
+demand AMPERE PHASES  the car draws this current on 1 or 3 phases
+pause, resume      the car stops or goes on charging, still plugged in
+car-fault          the car leaks current to earth, until it leaves
+network-down       the station loses its connection to the CSMS
+network-up         the station can reach the CSMS again
+reboot             the station loses power and boots again
+wait DURATION      waits; the speed shortens it
+wait-for EVENT DURATION  waits for a session event, at most this long
+                   in real time
+```
+
+A script speaks of physical events only and holds no verdict on OCPP rules. Test
+cases belong in Octane (ADR 0008).
+
+## Example
+
+Read the script of one charging session. An error names the line.
+[script.Script.Run] then runs it on a station.
+
+```go
+session, err := script.Parse(strings.NewReader(`# a short visit
+plug-in
+token AABBCCDD
+wait-for ChargingStarted 60s
+wait 9m
+unplug
+`))
+if err != nil {
+    fmt.Println(err)
+
+    return
+}
+
+for _, step := range session {
+    fmt.Println(step.Line, step)
+}
+
+_, err = script.Parse(strings.NewReader("plug-in\nfly away\n"))
+fmt.Println(err)
+```
+
+Output:
+
+```text
+2 plug-in
+3 token AABBCCDD
+4 wait-for ChargingStarted 1m0s
+5 wait 9m0s
+6 unplug
+line 2: invalid script: unknown action "fly"
+```
+
+## Config
+
+| Field | Type | What it holds |
+| --- | --- | --- |
+| `Station` | `Station` | Station is the running station. |
+| `EVSE` | `int` | EVSE is the EVSE of every action, from 1. |
+| `Card` | `string` | Card is the station's own card, for "token" without an ID. |
+| `Clock` | `*pace.Clock` | Clock runs the "wait" steps. |
+| `Before` | `func(Step)` | Before is called before each step. |
+
+## Reference
+
+| Name | What it is |
+| --- | --- |
+| [`Action`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Action) | Action is what one line of a script does. |
+| [`Config`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Config) | Config says where and how a script runs. |
+| [`Script`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Script) | Script is a list of steps that run in order. |
+| [`Parse`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Parse) | Parse reads a script. |
+| [`Station`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Station) | Station is what a script drives. |
+| [`Step`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Step) | Step is one action with its arguments. |
+| [`ParseStep`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ParseStep) | ParseStep reads one action with its arguments, such as "token AABBCCDD". |
+| [`ErrNoCard`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ErrNoCard) | ErrNoCard is the error of \[Run\] for a "token" step without an ID when the station has no card of its own. |
+| [`ErrNoEvent`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ErrNoEvent) | ErrNoEvent is the error that \[Run\] wraps when a "wait-for" event did not come in time. |
+| [`ErrInvalid`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ErrInvalid) | ErrInvalid is the error that Parse and ParseStep wrap. |
+
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script).
+This package is part of [`virtual-evse`](../README.md).
+
+_This file comes from the Go source: change the package comment or the example,
+then run `pkgreadme`._
+
+[script.Script.Run]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Script.Run

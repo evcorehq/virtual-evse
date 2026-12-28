@@ -3,6 +3,9 @@
 // Package pace is a clock for waits that a speed shortens, from 1x to 10x
 // (ADR 0015). It scales the waits of a script only: EVerest and the CSMS
 // keep real time.
+//
+// At speed 10, a wait of 9 minutes takes 54 seconds. The speed can change while
+// a script runs, and a [Clock] can serve many stations at once.
 package pace
 
 import (
