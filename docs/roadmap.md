@@ -32,8 +32,8 @@ and 2.1, from our own image, and the steps are written in `docs/spike.md`.
 ## Phase 2: Go module skeleton
 
 - `go.mod` (`github.com/evcorehq/virtual-evse`), Makefile, golangci config,
-  markdownlint, CI, Weekly and Security workflows, the same as the sibling
-  repositories.
+  markdownlint, CI, Full tests and Security workflows, the same as the
+  sibling repositories.
 - Packages: `profile` (station profile), `render` (EVerest config),
   `backend` (runtime interface, Docker), `mqtt`.
 
