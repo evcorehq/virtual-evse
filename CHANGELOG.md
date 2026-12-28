@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- CI and the Weekly workflow run the tests on the latest stable Go only. The
+  other CI jobs still compile the module with the minimum version in `go.mod`.
+
 ## [v0.1.0] - 2026-12-28
 
 The first release. The API can change in any version before v1.0.0.
