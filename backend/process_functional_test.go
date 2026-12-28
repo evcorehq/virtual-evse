@@ -145,7 +145,7 @@ func awaitFile(t *testing.T, path string) string {
 	deadline := time.Now().Add(waitLimit)
 	for time.Now().Before(deadline) {
 		data, err := os.ReadFile(path) //nolint:gosec // a test temp file
-		if err == nil {
+		if err == nil && len(data) > 0 { // empty until the fake wrote it
 			return string(data)
 		}
 
