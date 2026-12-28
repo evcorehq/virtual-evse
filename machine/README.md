@@ -16,10 +16,16 @@ virtual machine, not the laptop around it. [Meter] therefore reads the text of
 A laptop with 4 CPUs, a fourth of them busy, and 8 GB of free memory.
 
 ```go
-const aFourth = 0.25
+const (
+    cpus     = 4
+    aFourth  = 0.25
+    gigabyte = 1 << 30
+    memory   = 16 * gigabyte
+    free     = 8 * gigabyte
+)
 
 load := machine.Load{
-    CPUs: cpus, CPU: aFourth, Memory: memory, Free: memory / two,
+    CPUs: cpus, CPU: aFourth, Memory: memory, Free: free,
 }
 
 fmt.Println(load.Safe(), "stations")
@@ -49,6 +55,6 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Meter]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/machine#Meter

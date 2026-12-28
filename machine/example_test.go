@@ -12,10 +12,16 @@ import (
 
 // A laptop with 4 CPUs, a fourth of them busy, and 8 GB of free memory.
 func ExampleLoad_Safe() {
-	const aFourth = 0.25
+	const (
+		cpus     = 4
+		aFourth  = 0.25
+		gigabyte = 1 << 30
+		memory   = 16 * gigabyte
+		free     = 8 * gigabyte
+	)
 
 	load := machine.Load{
-		CPUs: cpus, CPU: aFourth, Memory: memory, Free: memory / two,
+		CPUs: cpus, CPU: aFourth, Memory: memory, Free: free,
 	}
 
 	fmt.Println(load.Safe(), "stations")

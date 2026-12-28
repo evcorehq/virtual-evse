@@ -59,6 +59,9 @@ invalid station profile: CSMSURL: security profile 1 needs ws, not "wss"
 | --- | --- |
 | [`Profile`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#Profile) | Profile is one virtual charging station. |
 | [`Version`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#Version) | Version is the OCPP version a station speaks. |
+| [`OCPP16`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#OCPP16) | The OCPP versions virtual-evse supports (ADR 0011). |
+| [`OCPP201`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#OCPP201) | The OCPP versions virtual-evse supports (ADR 0011). |
+| [`OCPP21`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#OCPP21) | The OCPP versions virtual-evse supports (ADR 0011). |
 | [`SecurityProfileNone`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#SecurityProfileNone) | Security profiles. |
 | [`SecurityProfileBasic`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#SecurityProfileBasic) | Security profiles. |
 | [`SecurityProfileTLS`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#SecurityProfileTLS) | Security profiles. |
@@ -69,7 +72,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Profile.Validate]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#Profile.Validate
 [Profile]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#Profile

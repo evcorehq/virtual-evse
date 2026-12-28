@@ -103,7 +103,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [ComponentConfigDir]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#ComponentConfigDir
 [ComponentConfig]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#ComponentConfig

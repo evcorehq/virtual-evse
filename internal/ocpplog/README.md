@@ -25,6 +25,10 @@ roadmap replaces it with the OCPP recorder.
 | [`Frame`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#Frame) | Frame is one OCPP-J message in the log. |
 | [`Parse`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#Parse) | Parse reads the log of a station that speaks version, and returns its frames in order. |
 | [`Kind`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#Kind) | Kind is what a Message is. |
+| [`KindOther`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#KindOther) | KindOther is a message that no check needs, such as a SEND. |
+| [`KindCall`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#KindCall) | KindCall is a request. |
+| [`KindResult`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#KindResult) | KindResult is the answer to a request. |
+| [`KindError`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#KindError) | KindError is the refusal of a request. |
 | [`Message`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#Message) | Message is an OCPP-J message of one of the versions. |
 | [`Named`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#Named) | Named is a message in the words of a person who reads it. |
 | [`Names`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#Names) | Names finds the action of every message of a station: an answer does not carry it. |
@@ -46,4 +50,4 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._

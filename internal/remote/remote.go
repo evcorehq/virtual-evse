@@ -4,8 +4,9 @@
 // (vevse.v1.StationService), with the methods of station.Station.
 //
 // So a script or the terminal interface drives a station of a server the same
-// way as one in its own process. Each call has a deadline, and its error keeps
-// the gRPC status of the server.
+// way as one in its own process. Each call has a deadline of its own,
+// except Reboot, Events and Messages, which end with the context of the caller.
+// An error keeps the gRPC status of the server.
 package remote
 
 import (

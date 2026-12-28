@@ -48,10 +48,15 @@ everest_api/1/auth_token_provider/token_api/m2e/provided_token
 | [`CarTopic`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarTopic) | CarTopic returns the command topic of the simulated car on a connector, for example everest_external/nodered/1/carsim/cmd/enable. |
 | [`Match`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#Match) | Match reports whether topic matches the topic filter, with the wildcards + (one level) and # (this level and every level below) of MQTT 3.1.1 section 4.7. |
 | [`CarCommand`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarCommand) | CarCommand is a command topic of the simulated car. |
+| [`CarEnable`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarEnable) | The command topics of the simulated car (EvManager, car_simulatorImpl.cpp, everest-core 2026.10.0). |
+| [`CarExecuteChargingSession`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarExecuteChargingSession) | The command topics of the simulated car (EvManager, car_simulatorImpl.cpp, everest-core 2026.10.0). |
+| [`CarModifyChargingSession`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarModifyChargingSession) | The command topics of the simulated car (EvManager, car_simulatorImpl.cpp, everest-core 2026.10.0). |
 | [`Client`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#Client) | Client is an MQTT 3.1.1 client with QoS 0 only: it publishes at most once and subscribes at QoS 0. |
 | [`Connect`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#Connect) | Connect runs the MQTT handshake on an open connection and returns the client that owns it. |
 | [`Dial`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#Dial) | Dial opens a TCP connection to the broker at address (host:port), sends CONNECT with a clean session and waits for CONNACK. |
 | [`Direction`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#Direction) | Direction is the direction of a versioned EVerest API topic. |
+| [`EverestToModule`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#EverestToModule) | EverestToModule is a message from EVerest to the API client. |
+| [`ModuleToEverest`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#ModuleToEverest) | ModuleToEverest is a message from the API client to EVerest. |
 | [`Message`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#Message) | Message is one PUBLISH packet the broker delivered. |
 | [`AuthTokenProviderAPI`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#AuthTokenProviderAPI) | The API types of the versioned EVerest API modules that virtual-evse uses. |
 | [`EvseManagerConsumerAPI`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#EvseManagerConsumerAPI) | The API types of the versioned EVerest API modules that virtual-evse uses. |
@@ -67,7 +72,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [APITopic]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#APITopic
 [CarTopic]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarTopic

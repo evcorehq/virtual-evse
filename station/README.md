@@ -105,6 +105,26 @@ cp-example
 | [`DialBroker`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#DialBroker) | DialBroker returns a DialFunc for the MQTT broker at address (host:port), with clientID as the MQTT client id. |
 | [`Event`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Event) | Event is one session event of one EVSE. |
 | [`EventName`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#EventName) | EventName is the name of a session event, as EVerest's evse_manager_consumer_API names it (SessionEventEnum). |
+| [`Authorized`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Authorized) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`Deauthorized`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Deauthorized) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`Enabled`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Enabled) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`Disabled`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Disabled) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`SessionStarted`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#SessionStarted) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`AuthRequired`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#AuthRequired) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`TransactionStarted`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#TransactionStarted) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`PrepareCharging`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#PrepareCharging) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`ChargingStarted`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ChargingStarted) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`ChargingPausedEV`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ChargingPausedEV) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`ChargingPausedEVSE`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ChargingPausedEVSE) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`StoppingCharging`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#StoppingCharging) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`ChargingFinished`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ChargingFinished) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`TransactionFinished`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#TransactionFinished) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`SessionFinished`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#SessionFinished) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`ReservationStart`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ReservationStart) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`ReservationEnd`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ReservationEnd) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`PluginTimeout`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#PluginTimeout) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`SwitchingPhases`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#SwitchingPhases) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`SessionResumed`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#SessionResumed) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
 | [`Message`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Message) | Message is one OCPP-J message of the station. |
 | [`Station`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station) | Station is one virtual charging station. |
 | [`New`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#New) | New checks the config and returns a stopped station. |
@@ -129,7 +149,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/vir
 This package is part of [`virtual-evse`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [DialBroker]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#DialBroker
 [Enabled]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Enabled
