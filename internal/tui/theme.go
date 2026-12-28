@@ -9,7 +9,7 @@ import (
 	"github.com/evcorehq/virtual-evse/fleet"
 )
 
-// theme holds the colors, which are those of the reference CSMS. Every
+// theme holds the colors, which are those of tcsms. Every
 // state also has a symbol and a name, so color is never the only signal.
 type theme struct {
 	text, dim, line, accent, bar     color.Color
