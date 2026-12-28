@@ -141,7 +141,7 @@ linters:
       # Drawing code counts cells and joins short texts such as " ". A name
       # for each of them hides the picture that the code draws. The tests
       # leave out the fields of a message that they do not use. The same
-      # rules hold for the terminal interface of reference-csms.
+      # rules hold for the terminal interface of tcsms.
       - path: '^internal/tui/'
         linters:
           - revive

@@ -226,11 +226,11 @@ The `stationId` of the profile is the start of each identity: `cp` gives
 OCPP 1.6, one EVSE, and security profile 0 or 1.
 
 The evcore engine refuses a station that it does not know. With
-[`reference-csms`](https://github.com/evcorehq/reference-csms), its program
-`reference-csms-load` creates all of them from the output of `fleet list`:
+[`tcsms`](https://github.com/evcorehq/tcsms), its program
+`tcsms-load` creates all of them from the output of `fleet list`:
 
 ```sh
-vevse fleet list --profile fleet.json --count 100 --output json | reference-csms-load
+vevse fleet list --profile fleet.json --count 100 --output json | tcsms-load
 ```
 
 `fleet run` waits for the end, prints a summary, and exits with 1 when a
@@ -372,7 +372,7 @@ Every package uses only the standard library, except these:
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 | `github.com/spf13/pflag` | `cmd/vevse` | The flags of cobra, which `vevse tui` shows as a form |
 | `charm.land/fang/v2` | `cmd/vevse` | Styles the help and the errors of the CLI, and adds `vevse man` ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
-| `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/huh/v2`, `charm.land/lipgloss/v2` | `internal/tui`, `cmd/vevse` | The terminal interface, as in reference-csms ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
+| `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/huh/v2`, `charm.land/lipgloss/v2` | `internal/tui`, `cmd/vevse` | The terminal interface, as in tcsms ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 | `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J messages of a station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
 | `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |

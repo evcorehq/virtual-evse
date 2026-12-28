@@ -8,6 +8,10 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- `tcsms` and `tcsms-load` replace `reference-csms` and `reference-csms-load`.
+
 ### Build System
 
 - CI and the Weekly workflow run the tests on the latest stable Go only. The

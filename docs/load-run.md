@@ -6,7 +6,7 @@ charging sessions were completed, and none failed.
 | Setting | Value |
 | --- | --- |
 | Machine | 4 CPUs, 16 GB, Linux |
-| On the same machine | The stations, the engine (gateway and core), its database, `reference-csms` |
+| On the same machine | The stations, the engine (gateway and core), its database, `tcsms` |
 | EVerest | 2026.10.0, OCPP 1.6, one container per station |
 | Engine | The commits of the conformance rig at `fbc163e` |
 | Fleet | 100 stations, 3 sessions each, started within 90 s |

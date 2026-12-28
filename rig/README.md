@@ -23,7 +23,7 @@ end.
 | Target | OCPP-J endpoint | What it is |
 | --- | --- | --- |
 | `citrineos-v2.1.0` | `ws://127.0.0.1:8081/` | CitrineOS v2.1.0 |
-| `engine` | `ws://127.0.0.1:9000/` | The evcore engine: gateway, core, reference CSMS |
+| `engine` | `ws://127.0.0.1:9000/` | The evcore engine: gateway, core, tcsms |
 | `none` | `CSMS_URL` | A CSMS that already runs; no control adapter unless `CONTROL_URL` is set |
 
 ## Run it
