@@ -151,6 +151,11 @@ func (f *follower) open() {
 			file: file, rest: nil, split: NewSplitter(),
 		})
 	}
+
+	// A log that could not be opened before can be older than the others.
+	slices.SortFunc(f.logs, func(a, b *openLog) int {
+		return strings.Compare(a.file.Name(), b.file.Name())
+	})
 }
 
 func (f *follower) close() {

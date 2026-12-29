@@ -18,6 +18,7 @@ const (
 	dirPerm  = 0o700
 
 	argWant = "-want"
+	argOCPP = "-ocpp"
 )
 
 func TestRun_session(t *testing.T) {
@@ -61,11 +62,17 @@ func TestRun_session(t *testing.T) {
 func TestRun_missingStep(t *testing.T) {
 	t.Parallel()
 
-	var stdout, stderr bytes.Buffer
+	for _, args := range [][]string{
+		{argWant, "Authorize", t.TempDir()},
+		{argOCPP, "2.0.1", argWant, "TransactionUpdated", t.TempDir()},
+		{argOCPP, "2.1", argWant, "TransactionUpdated", t.TempDir()},
+	} {
+		var stdout, stderr bytes.Buffer
 
-	code := run([]string{argWant, "Authorize", t.TempDir()}, &stdout, &stderr)
-	if code != exitFail || !strings.Contains(stdout.String(), "not sent") {
-		t.Errorf("exit %d, stdout %q", code, stdout.String())
+		code := run(args, &stdout, &stderr)
+		if code != exitFail || !strings.Contains(stdout.String(), "not sent") {
+			t.Errorf("%q: exit %d, stdout %q", args, code, stdout.String())
+		}
 	}
 }
 
@@ -100,7 +107,7 @@ func TestRun_usage(t *testing.T) {
 	for _, args := range [][]string{
 		nil,
 		{argWant, "Authorise", t.TempDir()},
-		{"-ocpp", "3", t.TempDir()},
+		{argOCPP, "3", t.TempDir()},
 	} {
 		var stdout, stderr bytes.Buffer
 

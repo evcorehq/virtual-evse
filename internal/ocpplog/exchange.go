@@ -107,7 +107,7 @@ func noExchange() Exchange {
 // judgeAny judges the answer to any request.
 func (s session) judgeAny(step string, answer Message) Result {
 	// The checks of a step do not fit the answers to other requests.
-	hasCheck := step == stepUpdated || slices.Contains(s.steps, step)
+	hasCheck := step == StepUpdated || slices.Contains(s.steps, step)
 	if hasCheck || answer.Kind == KindError {
 		return s.judgeAnswer(step, answer)
 	}

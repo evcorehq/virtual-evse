@@ -88,6 +88,11 @@ func stepsOf(version profile.Version, want string) ([]string, error) {
 		return known, err //nolint:wrapcheck // it names the version
 	}
 
+	// A full session has it only when the station reports a change.
+	if version != profile.OCPP16 {
+		known = append(known, ocpplog.StepUpdated)
+	}
+
 	steps := strings.Split(want, ",")
 	for _, step := range steps {
 		if !slices.Contains(known, step) {
