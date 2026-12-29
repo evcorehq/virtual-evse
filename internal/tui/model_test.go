@@ -907,6 +907,7 @@ func TestStation_startsAgainWhileReading(t *testing.T) {
 	model.Update(trafficMsg{from: model.traffic, messages: nil})
 	model.Update(tickMsg{})
 	arrive(model, 10)
+	press(model, "f12") // it moves nothing
 	arrive(model, 40)
 	arrive(model, 10)
 

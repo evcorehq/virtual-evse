@@ -292,15 +292,22 @@ func (t *traffic) resize(width, height int) {
 
 // scroll takes a key that moves the view.
 func (t *traffic) scroll(msg tea.KeyPressMsg, keys *keyMap) {
-	t.place = noPlace
+	before := t.view.YOffset()
 
 	switch {
 	case key.Matches(msg, keys.first):
 		t.view.GotoTop()
 	case key.Matches(msg, keys.last):
 		t.view.GotoBottom()
+
+		t.place = noPlace
 	default:
 		t.view, _ = t.view.Update(msg) // it has no commands
+	}
+
+	// Any other key leaves the place that the new stream still has to bring.
+	if t.view.YOffset() != before {
+		t.place = noPlace
 	}
 }
 
