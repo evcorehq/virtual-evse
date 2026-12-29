@@ -76,8 +76,7 @@ var _ Runtime = (*Process)(nil)
 // Start makes the device model of an OCPP 2.0.1 or 2.1 station
 // ([render.ComponentConfig]) from the one in Prefix, starts the broker, waits
 // until it accepts connections, then starts the manager with
-// ConfigDir/config.yaml. Env is added
-// to the manager's environment.
+// ConfigDir/config.yaml. Env is added to the manager's environment.
 func (p *Process) Start(ctx context.Context, station Station) error {
 	switch {
 	case station.Name == "":
@@ -240,7 +239,7 @@ func (p *Process) startManager(station Station) (*child, error) {
 		station.ConfigDir, env,
 		filepath.Join(prefix, "bin", "manager"),
 		"--prefix", prefix,
-		"--config", filepath.Join(station.ConfigDir, "config.yaml"))
+		"--config", filepath.Join(station.ConfigDir, render.ManagerFile))
 }
 
 // startLogged starts a program in its own process group, in dir, with its

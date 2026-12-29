@@ -39,8 +39,7 @@ func ReadMachine(run Runner, image, dataDir string) machine.ReadFunc {
 			"cat", "/proc/stat", "/proc/meminfo")
 		if err != nil {
 			// The next call starts a new one.
-			_, _ = run(context.WithoutCancel(ctx), docker, "rm", "--force",
-				helper)
+			_ = removeOne(ctx, run, helper)
 			helper = ""
 
 			return "", fmt.Errorf("container: read the machine: %w", err)
