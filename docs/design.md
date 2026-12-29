@@ -100,7 +100,7 @@ Upstream ships SIL configurations in `config/`, for example
 
 | Way | Example |
 | --- | --- |
-| CLI, native | `vevse station start --profile station.json`, then `vevse evse plug-in --evse 1` |
+| CLI, native | `vevse station start --profile station.json`, then `vevse evse plug-in --station cp001 --evse 1` |
 | CLI, script | `vevse run session.txt --station cp01 --speed 10` (one action per line) |
 | TUI | `vevse tui`: stations, EVSE states and live OCPP frames, with keys for plug in, token, unplug, fault |
 | Docker | `vevse serve --backend docker`: one container per station |
@@ -115,10 +115,10 @@ in a container, for example:
 ```text
 docker run -d -p 127.0.0.1:50051:50051 ghcr.io/evcorehq/virtual-evse:0.3.0
 vevse --server 127.0.0.1:50051 station start --profile station.json   # native CLI
-docker exec <container> vevse evse plug-in --evse 1                # CLI in the container
+docker exec <container> vevse evse plug-in --station cp001 --evse 1   # CLI in the container
 ```
 
-## Station API (first draft)
+## Station API
 
 The API speaks in physical terms. It never sends an OCPP message itself.
 
@@ -126,14 +126,14 @@ The API speaks in physical terms. It never sends an OCPP message itself.
 | --- | --- | --- |
 | `Start`, `Stop` | Power the station on or off | Runtime |
 | `Reboot` | Hard power cycle | Runtime |
-| `NetworkDown`, `NetworkUp` | Cut or restore the uplink | Recorder |
+| `NetworkDown`, `NetworkUp` | Cut or restore the uplink | Relay (`internal/relay`) |
 | `PlugIn(evse)` | Car connects the cable | `EvManager` command list |
 | `Unplug(evse)` | Car disconnects | `EvManager` command list |
 | `PresentToken(evse, idToken)` | Driver shows an RFID card | `auth_token_provider_API` |
 | `SetDemand(evse, amps, phases)` | Car asks for power | `EvManager` command list |
 | `Pause(evse)`, `Resume(evse)` | Car pauses or resumes | `EvManager` command list |
-| `RaiseFault(evse, fault)`, `ClearFault` | Hardware error | `generic_error_raiser_API` |
-| `Frames()` | Stream of recorded OCPP frames | Recorder |
+| `CarFault(evse)` | Car leaks current to earth | `EvManager` command list |
+| `Messages()` | Stream of the OCPP messages | The message log of EVerest |
 | `Events()` | Stream of EVSE state changes | `evse_manager_consumer_API` |
 
 The car simulator commands (for example `iec_wait_pwr_ready`,

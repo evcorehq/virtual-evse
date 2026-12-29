@@ -88,7 +88,6 @@ type Bus struct {
 	mu        sync.Mutex
 	subs      map[string]chan mqtt.Message
 	published []mqtt.Message
-	closed    bool
 }
 
 // NewBus returns a bus for a station with evses EVSEs.
@@ -98,7 +97,6 @@ func NewBus(evses int) *Bus {
 		mu:        sync.Mutex{},
 		subs:      map[string]chan mqtt.Message{},
 		published: nil,
-		closed:    false,
 	}
 }
 
@@ -138,35 +136,35 @@ func (b *Bus) Subscribe(
 
 	b.mu.Lock()
 	b.subs[filter] = out
-	b.closed = false // a rebooted station uses the bus again
 	b.mu.Unlock()
 
 	return out, nil
 }
 
-// Close closes every subscription once.
+// Close closes every subscription. A rebooted station uses the bus again.
 func (b *Bus) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	if !b.closed {
-		b.closed = true
-
-		for _, out := range b.subs {
-			close(out)
-		}
+	for _, out := range b.subs {
+		close(out)
 	}
+
+	clear(b.subs)
 
 	return nil
 }
 
-// Push sends a message on the subscription of filter.
+// Push sends a message on the subscription of filter. Nobody gets it when the
+// station does not run.
 func (b *Bus) Push(filter string, msg mqtt.Message) {
 	b.mu.Lock()
 	out := b.subs[filter]
 	b.mu.Unlock()
 
-	out <- msg
+	if out != nil {
+		out <- msg
+	}
 }
 
 // Published returns the messages the station published, in order.

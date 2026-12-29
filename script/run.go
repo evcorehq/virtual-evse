@@ -21,6 +21,9 @@ var (
 	// ErrNoEvent is the error that [Run] wraps when a "wait-for" event did
 	// not come in time.
 	ErrNoEvent = errors.New("the event did not come")
+	// ErrEventsEnded is the error that [Run] wraps when a "wait-for" event
+	// cannot come any more, for example because the station stopped.
+	ErrEventsEnded = errors.New("the station sends no events any more")
 )
 
 // bootWait bounds a reboot.
@@ -61,7 +64,7 @@ type Config struct {
 }
 
 // Run runs the steps in order and stops at the first that fails. Its error
-// names the line, if the step has one.
+// names the line, if the step has one. It starts no step after ctx has ended.
 //
 // A "wait-for" step looks at the events of this run in order. It takes the
 // first one with its name that came after the event of the "wait-for"
@@ -74,6 +77,7 @@ func (s Script) Run(ctx context.Context, cfg Config) error {
 		Config: cfg,
 		inbox: inbox{
 			mu: sync.Mutex{}, events: nil, more: make(chan struct{}, one),
+			ended: nil,
 		},
 	}
 
@@ -83,8 +87,6 @@ func (s Script) Run(ctx context.Context, cfg Config) error {
 	}
 
 	for _, step := range s {
-		cfg.Before(step)
-
 		err = run.do(ctx, step)
 		if err != nil {
 			return step.failed(err)
@@ -116,7 +118,12 @@ func (r *runner) listen(ctx context.Context) error {
 		return fmt.Errorf("events: %w", err)
 	}
 
+	ended := make(chan struct{})
+	r.inbox.ended = ended
+
 	go func() {
+		defer close(ended)
+
 		for event := range events {
 			if event.EVSE == r.EVSE {
 				r.inbox.add(event.Name)
@@ -129,6 +136,12 @@ func (r *runner) listen(ctx context.Context) error {
 
 //nolint:exhaustive,wrapcheck // act does the other actions, Run wraps
 func (r *runner) do(ctx context.Context, step Step) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	r.Before(step)
+
 	switch step.Action {
 	case Wait:
 		return r.Clock.Wait(ctx, step.Duration)
@@ -211,6 +224,10 @@ type inbox struct {
 	mu     sync.Mutex
 	events []station.EventName
 	more   chan struct{} // holds one value after an add
+
+	// ended closes after the last event of the stream. Only the goroutine
+	// of Run uses the field: a reboot gives a new stream.
+	ended <-chan struct{}
 }
 
 func (i *inbox) add(name station.EventName) {
@@ -258,8 +275,23 @@ func (i *inbox) await(
 		case <-timer.C:
 			return ErrNoEvent
 		case <-i.more:
+		case <-i.ended:
+			return i.last(ctx, name)
 		}
 	}
 
 	return nil
+}
+
+// last looks for an event after the end of the stream, which ends with ctx
+// too.
+func (i *inbox) last(ctx context.Context, name station.EventName) error {
+	switch {
+	case i.take(name):
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err() //nolint:wrapcheck // Run names the step
+	default:
+		return ErrEventsEnded
+	}
 }

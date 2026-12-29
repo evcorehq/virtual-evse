@@ -63,6 +63,8 @@ type Message struct {
 
 // Parse reads the log of a station that speaks version, and returns its frames
 // in order. Lines that are not frames, such as "SYS> Connected", are skipped.
+// An error that wraps [ErrMalformed] names the frames that are not valid, and
+// comes with all the others.
 func Parse(log io.Reader, version profile.Version) ([]Frame, error) {
 	rules, err := sessionOf(version)
 	if err != nil {
@@ -74,19 +76,24 @@ func Parse(log io.Reader, version profile.Version) ([]Frame, error) {
 		return nil, err
 	}
 
-	frames := make([]Frame, len(messages))
+	var (
+		frames    []Frame
+		malformed []error
+	)
 
-	for index, msg := range messages {
+	for _, msg := range messages {
 		message, err := rules.parse(msg.Text)
 		if err != nil {
-			return nil, fmt.Errorf("%w at %s: %w", ErrMalformed, msg.Time,
-				err)
+			malformed = append(malformed, fmt.Errorf("%w at %s: %w",
+				ErrMalformed, msg.Time, err))
+
+			continue
 		}
 
-		frames[index] = Frame{Sent: msg.Sent, Message: message}
+		frames = append(frames, Frame{Sent: msg.Sent, Message: message})
 	}
 
-	return frames, nil
+	return frames, errors.Join(malformed...)
 }
 
 // split returns the messages of a log.
