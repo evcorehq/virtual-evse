@@ -49,6 +49,9 @@ on:
       stations:
         description: stations in each fleet
         default: "100"
+      cars:
+        description: file with cars in place of the one script, such as rig/cars.yml
+        default: ""
       random:
         description: random events, separated by semicolons, such as 20% reboot
         default: ""
@@ -123,6 +126,10 @@ jobs:
           FLEETS: ${{ inputs.fleets || '1.6,2.0.1,2.1' }}
           STATIONS: ${{ github.event_name == 'pull_request' && '3' || inputs.stations || '100' }}
           RANDOM_EVENTS: ${{ inputs.random }}
+          # With this seed every version has the car with the bad connection,
+          # and each of the four cars comes.
+          CARS: ${{ github.event_name == 'pull_request' && 'rig/cars.yml' || inputs.cars }}
+          SEED: ${{ github.event_name == 'pull_request' && '493' || '0' }}
           SESSIONS: ${{ github.event_name == 'pull_request' && '2' || '3' }}
           RAMP: ${{ github.event_name == 'pull_request' && '5s' || '90s' }}
         run: |

@@ -9,16 +9,35 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/script"
 )
 
 const (
 	none = 0
 	one  = 1
+	two  = 2
+	half = 50
+	all  = 100
 )
+
+// someCars returns a car per share, named a, b and so on.
+func someCars(shares ...int) []fleet.Car {
+	cars := make([]fleet.Car, len(shares))
+
+	for index, share := range shares {
+		cars[index] = fleet.Car{
+			Name: string(rune('a' + index)), Share: share,
+			Script: make(script.Script, one),
+		}
+	}
+
+	return cars
+}
 
 func validPlan() fleet.Plan {
 	const (
@@ -43,6 +62,10 @@ func validPlan() fleet.Plan {
 		},
 		Versions: nil, RandomVersions: false, CSMSURLs: nil,
 		Count: fleet.MaxCount, Script: nil, Sessions: none, Ramp: none,
+		Cars: nil,
+		Demand: carsim.Demand{
+			CurrentA: maxCurrentA, Phases: carsim.ThreePhases,
+		},
 		Speed: pace.MinSpeed, Random: nil, Seed: none,
 	}
 }
@@ -57,9 +80,16 @@ func TestPlan_validate(t *testing.T) {
 		twoEVSEs = 2
 	)
 
-	err := validPlan().Validate()
-	if err != nil {
-		t.Errorf("valid plan: %v", err)
+	for _, cars := range [][]fleet.Car{
+		nil, someCars(all), someCars(half, half),
+	} {
+		plan := validPlan()
+		plan.Cars = cars
+
+		err := plan.Validate()
+		if err != nil {
+			t.Errorf("valid plan with %d cars: %v", len(cars), err)
+		}
 	}
 
 	for name, change := range map[string]func(*fleet.Plan){
@@ -87,13 +117,59 @@ func TestPlan_validate(t *testing.T) {
 		"mutual TLS":     func(p *fleet.Plan) { useMTLS(&p.Profile) },
 		"identity chars": func(p *fleet.Plan) { p.Profile.StationID = "cp/" },
 	} {
-		plan := validPlan()
-		change(&plan)
+		wantInvalid(t, name, change)
+	}
+}
 
-		err = plan.Validate()
-		if !errors.Is(err, fleet.ErrInvalidPlan) {
-			t.Errorf("%s: got %v, want ErrInvalidPlan", name, err)
-		}
+func wantInvalid(t *testing.T, name string, change func(*fleet.Plan)) {
+	t.Helper()
+
+	plan := validPlan()
+	change(&plan)
+
+	err := plan.Validate()
+	if !errors.Is(err, fleet.ErrInvalidPlan) {
+		t.Errorf("%s: got %v, want ErrInvalidPlan", name, err)
+	}
+}
+
+func TestPlan_wrongCars(t *testing.T) {
+	t.Parallel()
+
+	const minusOne = -1
+
+	for name, change := range map[string]func(*fleet.Plan){
+		"cars and script": func(p *fleet.Plan) {
+			p.Cars = someCars(all)
+			p.Script = p.Cars[none].Script
+		},
+		"shares below 100": func(p *fleet.Plan) { p.Cars = someCars(half) },
+		"shares above 100": func(p *fleet.Plan) {
+			p.Cars = someCars(all, one)
+		},
+		"too many cars": func(p *fleet.Plan) {
+			p.Cars = someCars(make([]int, all+one)...)
+		},
+		"no share": func(p *fleet.Plan) { p.Cars = someCars(all, none) },
+		"negative share": func(p *fleet.Plan) {
+			p.Cars = someCars(all, one, minusOne)
+		},
+		"no name": func(p *fleet.Plan) {
+			p.Cars = someCars(all)
+			p.Cars[none].Name = ""
+		},
+		"same name": func(p *fleet.Plan) {
+			p.Cars = append(someCars(half), someCars(half)...)
+		},
+		"car without script": func(p *fleet.Plan) {
+			p.Cars = someCars(all)
+			p.Cars[none].Script = nil
+		},
+		"demand of the cars": func(p *fleet.Plan) {
+			p.Cars, p.Demand.Phases = someCars(all), two
+		},
+	} {
+		wantInvalid(t, name, change)
 	}
 }
 

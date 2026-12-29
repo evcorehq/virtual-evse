@@ -29,6 +29,13 @@ with the section names of Conventional Changelog. The project follows
 - `--config fleet.yml` reads the options of a fleet from a YAML file
   ([ADR 0018](docs/adr/0018-config-file-of-a-fleet.md)). A flag of the command
   line wins over the file.
+- A fleet can have several cars
+  ([ADR 0019](docs/adr/0019-cars-of-a-fleet.md)): `--cars cars.yml` gives each
+  session one of them, with a script of its own. The status and the summary
+  count the sessions per car. The gRPC API has the new fields
+  `StartFleetRequest.cars`, `Fleet.cars` and `FleetStation.car`, and
+  `fleet.Plan` has `Cars` and `Demand`.
+- `chance.Share` draws one of several choices with a chance each.
 - `fleet status`, the summary and `vevse tui` show the version of each station,
   and count the sessions and the answers of the CSMS per version. The JSON of
   `fleet list` has the new member `ocpp_version`.
@@ -45,6 +52,9 @@ with the section names of Conventional Changelog. The project follows
   of OCPP 1.6 does.
 - A session of a fleet fails when the CSMS refuses the start of a transaction,
   also when another transaction of the session went well.
+- A `demand` before `plug-in` sets the power of the next car. Before, a fleet
+  skipped it, and a single station sent it to a simulated car that was not
+  there.
 - `vevse tui` names the action of OCPP 2.0.1 messages and of the messages that
   only OCPP 2.1 has.
 

@@ -5,6 +5,7 @@
 package container_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -258,8 +259,11 @@ func TestStation_actions(t *testing.T) {
 		"pause":   vevse.Pause,
 		"resume":  vevse.Resume,
 		"fault":   vevse.CarFault,
-		"demand":  func(n int) error { return vevse.SetDemand(n, demand) },
-		"token":   func(n int) error { return vevse.PresentToken(n, token) },
+		// Without a car a demand sends nothing.
+		"demand": func(n int) error {
+			return cmp.Or(vevse.PlugIn(n), vevse.SetDemand(n, demand))
+		},
+		"token": func(n int) error { return vevse.PresentToken(n, token) },
 	} {
 		before := len(stations.Bus(stationID).Published())
 

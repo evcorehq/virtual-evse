@@ -51,6 +51,10 @@ const (
 	stationBit = 32
 	one        = 1
 
+	// carDraw keeps the draws of [Share] apart from those of the events.
+	eventDraw = 0
+	carDraw   = 1 << 31
+
 	// An event happens between these parts of the charging time, so that
 	// there is a charge to disturb and time left to see the effect.
 	earliest = 0.05
@@ -120,20 +124,41 @@ func Parse(r io.Reader) (Table, error) {
 // as the others. station counts from 1. The same seed gives the same number.
 func Pick(seed uint64, station, choices int) int {
 	// Draw takes the sessions from 1 on, so this one is free.
-	return sourceOf(seed, station, never).IntN(choices)
+	return sourceOf(seed, station, never, eventDraw).IntN(choices)
 }
 
-func sourceOf(seed uint64, station, session int) *rand.Rand {
+// Share returns a number from 0 to len(shares)-1 for one session of one
+// station. Each number is as likely as its share of the sum of the shares,
+// which must be above 0. station and session count from 1. The same seed gives
+// the same number, and the draw leaves the events of [Table.Draw] alone.
+func Share(seed uint64, station, session int, shares []int) int {
+	sum := never
+	for _, share := range shares {
+		sum += share
+	}
+
+	left := sourceOf(seed, station, session, carDraw).IntN(sum)
+
+	return slices.IndexFunc(shares, func(share int) bool {
+		left -= share
+
+		return left < never
+	})
+}
+
+func sourceOf(
+	seed uint64, station, session int, draw uint64,
+) *rand.Rand {
 	//nolint:gosec // a simulation, and small numbers
 	return rand.New(rand.NewPCG(seed,
-		uint64(station)<<stationBit|uint64(session)))
+		uint64(station)<<stationBit|draw|uint64(session)))
 }
 
 // Draw returns the events of one session of one station, in the order in
 // which they happen. station and session count from 1. An event that ends
 // the session is the last one.
 func (t Table) Draw(seed uint64, station, session int) []Event {
-	source := sourceOf(seed, station, session)
+	source := sourceOf(seed, station, session, eventDraw)
 
 	var events []Event
 

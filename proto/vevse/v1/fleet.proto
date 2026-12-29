@@ -11,7 +11,7 @@ import "vevse/v1/station.proto";
 option go_package = "github.com/evcorehq/virtual-evse/vevseapi;vevseapi";
 
 // The fleet API of virtual-evse over gRPC (ADR 0015). A fleet is a group of
-// up to 100 stations that run the same script. A server runs one fleet at a
+// up to 100 stations that share a profile. A server runs one fleet at a
 // time. The stations of the fleet are normal stations, so the calls of
 // StationService work on them too.
 //
@@ -61,7 +61,7 @@ message StartFleetRequest {
   // machine.
   int32 count = 3;
   // The text of the script that each station runs once per session. Empty
-  // leaves the stations idle.
+  // leaves the stations idle, unless there are cars.
   string script = 4;
   // The number of sessions per station. 0 goes on until StopFleet.
   int32 sessions = 5;
@@ -74,7 +74,7 @@ message StartFleetRequest {
   // wrong-card, unplug-early, car-pause, network-loss, car-fault and
   // reboot.
   string random = 8;
-  // The seed of the random events and versions. The same plan with the same
+  // The seed of the random events, versions and cars. The same plan with the same
   // seed has the same ones. 0 lets the server choose one, which Fleet shows.
   uint64 seed = 9;
   // Allows more stations than the safe number of the machine. Without it
@@ -92,6 +92,19 @@ message StartFleetRequest {
   // The other stations take the csms_url of the profile. Each version must
   // be one of the fleet.
   map<string, string> csms_urls = 13;
+  // The cars that come to charge, in place of the script. Each session draws
+  // one of them. Their shares add up to 100.
+  repeated Car cars = 14;
+}
+
+// Car is a kind of car that comes to charge, with its driver.
+message Car {
+  // The name, unique in the fleet.
+  string name = 1;
+  // The chance that a session has this car, 1 to 100 percent.
+  int32 share_percent = 2;
+  // The text of the script that a session with this car runs.
+  string script = 3;
 }
 
 // GetMachineRequest has no fields.
@@ -174,11 +187,22 @@ message Fleet {
   repeated FleetAnswers answers = 6;
   // The last things that happened, oldest first.
   repeated FleetEntry log = 7;
-  // The seed of the random events and versions, 0 when nothing is random.
+  // The seed of the random events, versions and cars, 0 when nothing is random.
   uint64 seed = 8;
   // The last known load of the machine. While it is busy no station starts,
   // and when it stays busy the server stops the newest stations one by one.
   Machine machine = 9;
+  // How the sessions of each car ended, in the order of the plan. Empty
+  // without cars.
+  repeated FleetCar cars = 10;
+}
+
+// FleetCar counts the sessions of one car, as FleetStation does.
+message FleetCar {
+  string name = 1;
+  int32 completed = 2;
+  int32 failed = 3;
+  int32 ended = 4;
 }
 
 // FleetStation is the state of one station of a fleet.
@@ -207,6 +231,8 @@ message FleetStation {
   string error = 9;
   // The OCPP version that the station speaks.
   string ocpp_version = 10;
+  // The name of the car of the current or last session, empty without cars.
+  string car = 11;
 }
 
 // FleetAnswers says how the CSMS answered one kind of request.

@@ -18,6 +18,9 @@
 #   SESSIONS      sessions per station (default 2)
 #   RANDOM_EVENTS random events, separated by semicolons, such as "20% reboot"
 #                 (default none)
+#   CARS          file with cars (ADR 0019), in place of the one script
+#                 (default none)
+#   SEED          seed of the cars and the random events (default: a new one)
 #   RAMP          time over which the stations start (default 5s)
 #   CSMS_URL      OCPP-J endpoint as a container sees it (default
 #                 ws://host.docker.internal:9000/, the rig's engine)
@@ -115,10 +118,13 @@ speed: 10
 force: true
 YAML
 
-RANDOM_FLAGS=()
+DRAWS=(--seed "${SEED:-0}")
+if [ -n "${CARS:-}" ]; then
+	DRAWS+=(--cars "$CARS")
+fi
 if [ -n "${RANDOM_EVENTS:-}" ]; then
 	tr ';' '\n' <<<"$RANDOM_EVENTS" >"$OUT/random.txt"
-	RANDOM_FLAGS=(--random "$OUT/random.txt")
+	DRAWS+=(--random "$OUT/random.txt")
 fi
 
 vevse --output json fleet list --config "$OUT/fleet.yml" |
@@ -146,7 +152,7 @@ done
 USAGE_PID=$!
 
 failed=0
-vevse fleet run --config "$OUT/fleet.yml" "${RANDOM_FLAGS[@]}" |
+vevse fleet run --config "$OUT/fleet.yml" "${DRAWS[@]}" |
 	tee "$OUT/summary.txt" || failed=1
 
 # The transactions of the first stations that failed, as the CSMS saw them.

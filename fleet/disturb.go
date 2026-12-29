@@ -106,7 +106,7 @@ func (c *charger) happenAll(
 		return err
 	}
 
-	charge := chargingTime(c.plan.Script)
+	charge := chargingTime(c.car.Script)
 
 	var spent time.Duration
 

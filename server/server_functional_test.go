@@ -313,7 +313,8 @@ func TestActions(t *testing.T) {
 	calls := actionCalls(t.Context(), client)
 
 	for name, call := range calls {
-		err := call(evse1)
+		// A demand without a car sends nothing.
+		err := errors.Join(calls["plug in"](evse1), call(evse1))
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -324,8 +325,9 @@ func TestActions(t *testing.T) {
 		}
 	}
 
-	if got := len(stations.Bus(stationID).Published()); got != len(calls) {
-		t.Errorf("published %d messages, want %d", got, len(calls))
+	want := len(calls) + len(calls)
+	if got := len(stations.Bus(stationID).Published()); got != want {
+		t.Errorf("published %d messages, want %d", got, want)
 	}
 }
 

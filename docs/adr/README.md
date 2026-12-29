@@ -24,3 +24,4 @@ mark the old one "Superseded by ADR NNNN".
 | [0016](0016-protect-the-machine.md) | A fleet has a safe number of chargers, and stops chargers when the machine is overloaded |
 | [0017](0017-fleets-of-several-versions.md) | A fleet can speak several OCPP versions, in sequence or at random |
 | [0018](0018-config-file-of-a-fleet.md) | A YAML file can hold the options of a fleet |
+| [0019](0019-cars-of-a-fleet.md) | Each session of a fleet can have another car, with a script of its own |

@@ -14,6 +14,10 @@
 // [Plan.Identities] says which station gets which version. A random draw
 // depends only on the seed of the plan.
 //
+// With Plan.Cars in place of the script, each session draws one of several
+// cars, with a script of its own (ADR 0019). [Status] counts the sessions of
+// each car.
+//
 // The package reads the OCPP messages of the stations to count the sessions:
 // a session is completed when the CSMS accepted the start of its transaction
 // and answered the end. That is StartTransaction and StopTransaction in OCPP

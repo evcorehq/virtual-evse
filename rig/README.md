@@ -61,9 +61,11 @@ KEEP_UP=1 rig/session.sh engine ../ocpp-conformance out/engine
 rig/fleet.sh out/engine/fleet
 ```
 
-`OCPP=2.1` runs one version, and the script header lists the other settings. At
-the end the script prints the memory and the CPU that a station of each version
-needed ([usage.sh](usage.sh)), and the memory that the whole machine gave up
+`CARS=rig/cars.yml` gives each session one of the four cars in
+[cars.yml](cars.yml), in place of the one script. `OCPP=2.1` runs one version,
+and the script header lists the other settings. At the end the script prints
+the memory and the CPU that a station of each version needed
+([usage.sh](usage.sh)), and the memory that the whole machine gave up
 per station. The safe number of stations comes from these figures
 ([docs/load-run.md](../docs/load-run.md)).
 
@@ -111,8 +113,9 @@ target.
 
 The workflow [session.yml](../.github/workflows/session.yml) runs both
 targets with both versions on pull requests that change the station or the
-image, every Monday at 06:00 UTC, and by hand. Against the engine, it
-also runs `fleet.sh` once: with 3 stations on a pull request, else with
-100 ([docs/load-run.md](../docs/load-run.md)). It builds the image
-with the Image workflow's cache, pins the ocpp-conformance commit, and uploads
-`out/<target>` as the artifact `session-<version>-<target>`.
+image, every Monday at 06:00 UTC, and by hand. Against the engine, it also runs
+`fleet.sh` once: with 3 stations and the cars of `cars.yml` on a pull request,
+else with 100 stations and one script
+([docs/load-run.md](../docs/load-run.md)). It builds the image with the Image
+workflow's cache, pins the ocpp-conformance commit, and uploads `out/<target>`
+as the artifact `session-<version>-<target>`.

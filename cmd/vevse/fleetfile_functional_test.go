@@ -6,9 +6,11 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +22,10 @@ import (
 
 const (
 	argConfig  = "--config"
+	argCars    = "--cars"
+	bikeFile   = "bike.txt"
+	insideFile = "inside.yml"
+	lineEnd    = "\n"
 	version16  = "1.6"
 	version21  = "2.1"
 	wholeFleet = `
@@ -118,10 +124,10 @@ func TestConfig_wholeFleet(t *testing.T) {
 		},
 		// The command line wins over the file.
 		Count: stations, Ramp: durationpb.New(noEnd),
-		Script: fleetSteps + "\n", Sessions: sessions, Speed: speed,
+		Script: fleetSteps + lineEnd, Sessions: sessions, Speed: speed,
 		Random: "5% unplug-early\n", Seed: noSeed, Force: true,
 		OcppVersions:   []string{version16, "2.0.1", version21},
-		RandomVersions: false,
+		RandomVersions: false, Cars: nil,
 		CsmsUrls: map[string]string{
 			version16: "ws://old/", version21: "ws://new/?a=b",
 		},
@@ -212,6 +218,153 @@ func TestConfig_wrong(t *testing.T) {
 	}
 }
 
+const twoCars = `
+- name: van
+  share: 75%
+  script: [plug-in, token, unplug]
+- name: bike
+  share: 25%
+  script: bike.txt
+`
+
+// carsOfTwo is what the cars of twoCars come to.
+const carsOfTwo = "van 75 plug-in/token/unplug/, bike 25 plug-in/token/unplug, "
+
+func textOf(cars []*vevseapi.Car) string {
+	var text strings.Builder
+
+	for _, car := range cars {
+		_, _ = fmt.Fprintf(&text, "%s %d %s, ", car.GetName(),
+			car.GetSharePercent(),
+			strings.ReplaceAll(car.GetScript(), lineEnd, "/"))
+	}
+
+	return text.String()
+}
+
+// The cars can be in the config file or in a file of their own.
+func TestConfig_cars(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	path := func(name string) string { return filepath.Join(folder, name) }
+
+	const prof = "profile: station.json\n"
+
+	for name, text := range map[string]string{
+		"station.json": profileJSON, bikeFile: fleetSteps,
+		"cars.yml": twoCars, "path.yml": prof + "cars: cars.yml\n",
+		insideFile: prof + "cars:" +
+			strings.ReplaceAll(twoCars, lineEnd, "\n  "),
+		"script.yml": prof + "script: [plug-in]\n",
+	} {
+		err := os.WriteFile(path(name), []byte(text), fileMode)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	wantPlan(t, "in the config", carsOfTwo, "", argConfig, path(insideFile))
+	wantPlan(t, "path", carsOfTwo, "", argConfig, path("path.yml"))
+	wantPlan(t, "flag", carsOfTwo, "", argConfig, path("script.yml"),
+		argCars, path("cars.yml"))
+	wantPlan(t, "script over cars", "", fleetSteps, argConfig,
+		path(insideFile), argScript, path(bikeFile))
+}
+
+// Cars can share a script file through a YAML alias.
+func TestConfig_carsWithOneScript(t *testing.T) {
+	t.Parallel()
+
+	path := configFile(t, "profile: {stationId: cp}\ncars:\n"+
+		"- {name: a, share: 50%, script: &same "+bikeFile+"}\n"+
+		"- {name: b, share: 50%, script: *same}\n")
+
+	err := os.WriteFile(filepath.Join(filepath.Dir(path), bikeFile),
+		[]byte(fleetSteps), fileMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantPlan(t, "alias", "a 50 plug-in/token/unplug, "+
+		"b 50 plug-in/token/unplug, ", "", argConfig, path)
+}
+
+// An alias in the cars can have its anchor anywhere in the file.
+func TestConfig_carsWithOuterAlias(t *testing.T) {
+	t.Parallel()
+
+	wantPlan(t, "outer alias", "cp 100 plug-in/token/unplug/, ", "", argConfig,
+		configFile(t, "profile: {stationId: &id cp}\ncars:\n"+
+			"- {name: *id, share: 100%, script: [plug-in, token, unplug]}\n"))
+
+	_, err := planOf(t, argConfig, configFile(t, "profile: {stationId: cp}\n"+
+		"cars: &all [*all]\n"))
+	if err == nil {
+		t.Error("a list of cars that holds itself is accepted")
+	}
+}
+
+// The cars that the rig and the README offer are right.
+func TestCars_ofTheRig(t *testing.T) {
+	t.Parallel()
+
+	const cars, all = 4, 100
+
+	got, err := planOf(t, argProfile, fleetProfile(t), argCars,
+		"../../rig/cars.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var sum int32
+	for _, car := range got.GetCars() {
+		sum += car.GetSharePercent()
+	}
+
+	if len(got.GetCars()) != cars || sum != all {
+		t.Errorf("%d cars with shares of %d%%", len(got.GetCars()), sum)
+	}
+}
+
+// wantPlan checks the cars and the script that the flags give.
+func wantPlan(t *testing.T, name, cars, script string, args ...string) {
+	t.Helper()
+
+	got, err := planOf(t, args...)
+	if err != nil {
+		t.Errorf("%s: %v", name, err)
+
+		return
+	}
+
+	if text := textOf(got.GetCars()); text != cars ||
+		got.GetScript() != script {
+		t.Errorf("%s: cars %q, script %q", name, text, got.GetScript())
+	}
+}
+
+func TestConfig_wrongCars(t *testing.T) {
+	t.Parallel()
+
+	for name, text := range map[string]string{
+		"no car":         "[]",
+		"no percent":     "[{name: a, share: 100, script: [plug-in]}]",
+		"no number":      "[{name: a, share: all%, script: [plug-in]}]",
+		"unknown field":  "[{name: a, share: 100%, speed: 3}]",
+		"wrong step":     "[{name: a, share: 100%, script: [dance]}]",
+		"nested step":    "[{name: a, share: 100%, script: [[plug-in]]}]",
+		"missing script": "[{name: a, share: 100%, script: no.txt}]",
+		"no list":        "{name: a}",
+	} {
+		_, err := planOf(t, argConfig, configFile(t,
+			"profile: {stationId: cp}\ncars: "+text))
+		if !errors.Is(err, errUsage) {
+			t.Errorf("%s: got %v, want errUsage", name, err)
+		}
+	}
+}
+
 // fleet list takes the file of fleet run. The profile of the file is enough,
 // although the command needs one.
 func TestFleetList_config(t *testing.T) {
@@ -225,6 +378,6 @@ func TestFleetList_config(t *testing.T) {
 		`"ocpp_version":"2.0.1"}]` + "\n"
 
 	if got.code != exitOK || got.stdout != want {
-		t.Errorf("got %+v", got)
+		t.Errorf(gotResult, got)
 	}
 }

@@ -53,7 +53,7 @@ func (b *bay) Unplug(evse int) error {
 }
 
 func (b *bay) SetDemand(evse int, demand carsim.Demand) error {
-	return b.withCar(script.Demand, func() error {
+	return b.act(func() error { // without a car it is for the next one
 		return b.station.SetDemand(evse, demand)
 	})
 }

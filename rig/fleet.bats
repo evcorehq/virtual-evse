@@ -94,6 +94,12 @@ stand_in() {
   grep -q -- "--random ${OUT}/random.txt" "${CALLS}"
 }
 
+@test "the cars and the seed go to the fleet" {
+  CARS=rig/cars.yml SEED=493 run bash "${SCRIPT}" "${OUT}"
+  [ "${status}" -eq 0 ]
+  grep -q -- "--seed 493 --cars rig/cars.yml" "${CALLS}"
+}
+
 @test "a failed station shows its transaction messages" {
   FAILS=1 run bash "${SCRIPT}" "${OUT}"
   [ "${status}" -eq 1 ]

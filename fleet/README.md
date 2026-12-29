@@ -17,6 +17,9 @@ The stations can speak different OCPP versions (ADR 0017): with Plan.Versions,
 the stations take them in sequence, or at random. [Plan.Identities] says which
 station gets which version. A random draw depends only on the seed of the plan.
 
+With Plan.Cars in place of the script, each session draws one of several cars,
+with a script of its own (ADR 0019). [Status] counts the sessions of each car.
+
 The package reads the OCPP messages of the stations to count the sessions: a
 session is completed when the CSMS accepted the start of its transaction and
 answered the end. That is StartTransaction and StopTransaction in OCPP 1.6, and
@@ -69,6 +72,8 @@ cp004 EC000004 1.6
 | Name | What it is |
 | --- | --- |
 | [`Answers`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Answers) | Answers says how the CSMS answered one kind of request of the stations that speak one OCPP version. |
+| [`Car`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Car) | Car is a kind of car that comes to charge, with its driver. |
+| [`CarStatus`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#CarStatus) | CarStatus counts the sessions of one car. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Config) | Config is what a fleet needs. |
 | [`Entry`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Entry) | Entry is one thing that happened in a fleet. |
 | [`Fleet`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet) | Fleet is a group of stations. |
@@ -106,3 +111,4 @@ then run `make readmes`._
 [New]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#New
 [Plan.Identities]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan.Identities
 [Plan]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan
+[Status]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Status
