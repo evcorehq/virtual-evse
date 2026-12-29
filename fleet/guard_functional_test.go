@@ -18,8 +18,9 @@ import (
 const (
 	thirdID  = "cp003"
 	three    = 3
-	doneText = "done: 1 completed, 0 failed, 0 ended"
 	memory   = 16 << 30
+	fullCPU  = 1.0
+	oneByte  = 1
 	calmText = "charging: 0 completed, 0 failed, 0 ended"
 	busyText = "0 completed, 0 failed, 0 ended: stopped, the machine is " +
 		"busy: CPU at 100%, 16.0 GB free"
@@ -36,14 +37,14 @@ func (b *bench) set(cpu float64, free int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	b.load = machine.Load{CPUs: normal, CPU: cpu, Memory: memory, Free: free}
+	b.load = machine.Load{CPUs: once, CPU: cpu, Memory: memory, Free: free}
 }
 
 // guardPlan starts three stations within the ramp.
 func guardPlan(t *testing.T, ramp time.Duration) fleet.Plan {
 	t.Helper()
 
-	plan := testPlan(t, charge, normal)
+	plan := testPlan(t, charge, once)
 	plan.Count, plan.Ramp = three, ramp
 
 	return plan
@@ -57,7 +58,7 @@ func TestGuard_stopsTheNewest(t *testing.T) {
 		func(t *testing.T, group *bench) {
 			t.Helper()
 			after(time.Second)
-			group.set(normal, memory)
+			group.set(fullCPU, memory)
 
 			after(patience)
 			group.want(t, firstID, calmText)
@@ -74,7 +75,7 @@ func TestGuard_stopsTheNewest(t *testing.T) {
 			}
 
 			after(time.Hour)
-			group.want(t, firstID, doneText)
+			group.want(t, firstID, oneDone)
 
 			if !group.Status().Finished {
 				t.Error("the fleet has not finished")
@@ -91,7 +92,7 @@ func TestGuard_shortPeak(t *testing.T) {
 			t.Helper()
 
 			for range three {
-				group.set(normal, memory)
+				group.set(fullCPU, memory)
 				after(twoTimes*aLook - time.Second)
 				group.set(never, memory)
 				after(aLook + time.Second)
@@ -109,7 +110,7 @@ func TestGuard_holdsNewStations(t *testing.T) {
 		func(t *testing.T, group *bench) {
 			t.Helper()
 			after(time.Second)
-			group.set(normal, memory)
+			group.set(fullCPU, memory)
 			after(twoTimes * aLook)
 
 			const waits = "waiting: 0 completed, 0 failed, 0 ended"
@@ -129,7 +130,7 @@ func TestGuard_givesUpWaiting(t *testing.T) {
 		func(t *testing.T, group *bench) {
 			t.Helper()
 			after(time.Second)
-			group.set(never, normal) // the memory ends: no patience
+			group.set(never, oneByte) // the memory ends: no patience
 			after(aLook)
 
 			group.wantNeverStarted(t, secondID)
@@ -166,10 +167,10 @@ func TestGuard_stopsDoneStationsFirst(t *testing.T) {
 		func(t *testing.T, group *bench) {
 			t.Helper()
 			after(inBetween)
-			group.set(normal, memory)
+			group.set(fullCPU, memory)
 			after(patience)
 
-			group.want(t, firstID, doneText)
+			group.want(t, firstID, oneDone)
 
 			err := group.Do(t.Context(), stepOf(t, plugIn), firstID)
 			if !errors.Is(err, fleet.ErrNotUp) {
@@ -193,14 +194,88 @@ func TestGuard_cannotRead(t *testing.T) {
 			group.mu.Unlock()
 
 			after(time.Hour)
-			group.want(t, thirdID, doneText)
+			group.want(t, thirdID, oneDone)
 
 			notes := slices.DeleteFunc(texts(group.Status().Log),
 				func(text string) bool {
 					return !strings.Contains(text, "no guard: ")
 				})
-			if len(notes) != normal {
+			if len(notes) != once {
 				t.Errorf("notes %q", notes)
 			}
 		})
+}
+
+// Stations that queue for their start are held too.
+func TestGuard_holdsQueuedStations(t *testing.T) {
+	t.Parallel()
+
+	const (
+		stations = 40
+		together = 16
+		launch   = 20 * time.Second
+	)
+
+	plan := guardPlan(t, never)
+	plan.Count = stations
+
+	runFleet(t, plan, friendly(), nil, func(t *testing.T, group *bench) {
+		t.Helper()
+		group.mu.Lock()
+		group.slow = launch
+		group.mu.Unlock()
+
+		after(time.Second)
+		group.set(fullCPU, memory)
+		after(time.Minute)
+
+		group.mu.Lock()
+		defer group.mu.Unlock()
+
+		if got := len(group.fakes); got > together {
+			t.Errorf("%d stations started, want at most %d", got, together)
+		}
+	})
+}
+
+// A station that has failed still needs memory, so it stops first.
+func TestGuard_stopsFailedStationsFirst(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ramp    = 30 * time.Second
+		allFail = 3 * time.Minute
+		noBoot  = "failed: 0 completed, 0 failed, 0 ended: " +
+			"the CSMS did not accept BootNotification"
+	)
+
+	runFleet(t, guardPlan(t, ramp), friendly(), nil,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(time.Second)
+			group.mu.Lock()
+			group.csms.boot = "" // no answer to the next stations
+			group.mu.Unlock()
+
+			after(allFail)
+			group.want(t, thirdID, noBoot)
+			group.set(fullCPU, memory)
+			after(patience)
+
+			// It stops, and keeps the reason of its failure.
+			group.want(t, thirdID, noBoot)
+
+			if !group.fake(thirdID).isStopped() {
+				t.Error("the station that failed still runs")
+			}
+
+			group.want(t, firstID, calmText)
+		})
+}
+
+func (f *fakeStation) isStopped() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.closed
 }

@@ -31,11 +31,13 @@ func TestParse_everyAction(t *testing.T) {
 
 	const text = "# a comment\r\n\r\nplug-in\r\n  token\n" +
 		"token\tAABBCCDD\ndemand 6.5 1\npause\nresume\ncar-fault\n" +
-		"reboot\nwait 1m30s\nwait-for ChargingStarted 60s\nunplug"
+		"network-down\nnetwork-up\nreboot\nwait 1m30s\n" +
+		"wait-for ChargingStarted 60s\nunplug"
 
 	want := []string{
 		"plug-in", "token", "token AABBCCDD", "demand 6.5 1", "pause",
-		"resume", "car-fault", "reboot", "wait 1m30s",
+		"resume", "car-fault", "network-down", "network-up", "reboot",
+		"wait 1m30s",
 		"wait-for ChargingStarted 1m0s", "unplug",
 	}
 
