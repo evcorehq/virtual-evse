@@ -8,6 +8,10 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-29
+
+A code audit made fleets, containers and the command line more reliable.
+
 ### BREAKING CHANGES
 
 - The container of a station with a character that Docker does not allow has a
