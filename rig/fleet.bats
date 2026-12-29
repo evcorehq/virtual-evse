@@ -30,6 +30,7 @@ case "$*" in
   mkdir -p "$logs"
   printf 't1: a>b Heartbeat\n[]\n\nt2: a>b TransactionEvent\n[2]\n' \
     >"$logs/cp002.log"
+  printf 'Closed websocket\nPowerMeter\n' >"${logs%/*}/everest.log"
   exit 1 ;;
 serve*) exec sleep 60 ;;
 esac
@@ -100,12 +101,14 @@ stand_in() {
   grep -q -- "--seed 493 --cars rig/cars.yml" "${CALLS}"
 }
 
-@test "a failed station shows its transaction messages" {
+@test "a failed station shows its messages and its connection" {
   FAILS=1 run bash "${SCRIPT}" "${OUT}"
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"messages of cp002"* ]]
   [[ "${output}" == *"t2: a>b TransactionEvent [2]"* ]]
   [[ "${output}" != *Heartbeat* ]]
+  [[ "${output}" == *"connection of cp002"*"Closed websocket"* ]]
+  [[ "${output}" != *PowerMeter* ]]
 }
 
 @test "a container that is left fails the run" {
