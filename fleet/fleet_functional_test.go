@@ -40,6 +40,10 @@ const (
 	twoTimes  = 2
 	never     = 0
 	unplug    = "unplug"
+	resume    = "resume"
+	reboot    = "reboot"
+	// oneFailed is the start of a line of a station whose only session failed.
+	oneFailed = "done: 0 completed, 1 failed, 0 ended: "
 	plugIn    = "plug-in"
 	pause     = "pause"
 	queue     = 1000
@@ -112,7 +116,7 @@ func (f *fakeStation) SetDemand(_ int, demand carsim.Demand) error {
 }
 
 func (f *fakeStation) Pause(int) error    { return f.act(pause, nothing) }
-func (f *fakeStation) Resume(int) error   { return f.act("resume", nothing) }
+func (f *fakeStation) Resume(int) error   { return f.act(resume, nothing) }
 func (f *fakeStation) CarFault(int) error { return f.act("car-fault", nothing) }
 
 func (f *fakeStation) NetworkDown() error {
@@ -158,7 +162,7 @@ func tokenAnswer(status string) string {
 }
 
 func (f *fakeStation) Reboot(context.Context) error {
-	return f.act("reboot", f.stopTransaction)
+	return f.act(reboot, f.stopTransaction)
 }
 
 func (*fakeStation) Events(
@@ -267,6 +271,7 @@ type bench struct {
 	fakes  map[string]*fakeStation
 	urls   map[string]string // the CSMS address of each station
 	launch error
+	slow   time.Duration // how long a launch takes, set before the run
 	load   machine.Load
 	noLoad error
 }
@@ -289,6 +294,8 @@ func (b *bench) start(
 	_ context.Context,
 	prof profile.Profile,
 ) (fleet.Station, error) {
+	time.Sleep(b.slow)
+
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -372,18 +379,32 @@ func runFleet(
 	check func(t *testing.T, group *bench),
 ) {
 	t.Helper()
+	runBench(t, plan, newBench(answers, launch), check)
+}
+
+// newBench returns a bench whose stations start at once.
+func newBench(answers csms, launch error) *bench {
+	return &bench{
+		Fleet: nil, csms: answers, mu: sync.Mutex{},
+		fakes: map[string]*fakeStation{}, launch: launch,
+		urls: map[string]string{}, slow: never,
+		load: machine.Load{
+			CPUs: never, CPU: never, Memory: never, Free: never,
+		},
+		noLoad: nil,
+	}
+}
+
+// runBench is runFleet for a bench that the test has set up.
+func runBench(
+	t *testing.T,
+	plan fleet.Plan,
+	group *bench,
+	check func(t *testing.T, group *bench),
+) {
+	t.Helper()
 
 	synctest.Test(t, func(t *testing.T) {
-		group := &bench{
-			Fleet: nil, csms: answers, mu: sync.Mutex{},
-			fakes: map[string]*fakeStation{}, launch: launch,
-			urls: map[string]string{},
-			load: machine.Load{
-				CPUs: never, CPU: never, Memory: never, Free: never,
-			},
-			noLoad: nil,
-		}
-
 		var err error
 
 		group.Fleet, err = fleet.New(fleet.Config{
@@ -539,7 +560,7 @@ func TestRun_countsFailedSessions(t *testing.T) {
 				t.Helper()
 				after(time.Hour)
 				group.want(t, firstID,
-					"done: 0 completed, 1 failed, 0 ended: "+want)
+					oneFailed+want)
 			})
 	}
 }
@@ -707,19 +728,106 @@ func TestRun_refusedEvents(t *testing.T) {
 	early.startStatus = blocked
 	late.laterStatus = blocked
 
-	for _, answers := range []csms{early, late} {
-		runFleet(t, versionsPlan(t), answers, nil,
-			func(t *testing.T, group *bench) {
-				t.Helper()
-				after(time.Hour)
-
-				for _, stationID := range []string{secondID, thirdID} {
-					group.want(t, stationID, "done: 0 completed, 2 failed, "+
-						"0 ended: the CSMS refused TransactionEvent: "+
-						"sent, answered Blocked")
-				}
-			})
+	for name, answers := range map[string]csms{
+		"at the start": early, "later": late,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			runFleet(t, versionsPlan(t), answers, nil, wantRefusedEvents)
+		})
 	}
+}
+
+func wantRefusedEvents(t *testing.T, group *bench) {
+	t.Helper()
+	after(time.Hour)
+
+	for _, stationID := range []string{secondID, thirdID} {
+		group.want(t, stationID, "done: 0 completed, 2 failed, "+
+			"0 ended: the CSMS refused TransactionEvent: "+
+			"sent, answered Blocked")
+	}
+}
+
+// A refused session ends with its script: no message can save it.
+func TestRun_refusedDoesNotWait(t *testing.T) {
+	t.Parallel()
+
+	const scriptAndPause = 10*time.Minute + 30*time.Second
+
+	refusing := friendly()
+	refusing.startStatus = blocked
+
+	runFleet(t, testPlan(t, charge, once), refusing, nil,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(scriptAndPause)
+			group.want(t, firstID, oneFailed+
+				"the CSMS refused StartTransaction: sent, answered Blocked")
+		})
+}
+
+// doSoon does an action at the first station as soon as it is up.
+func (b *bench) doSoon(t *testing.T, step script.Step) {
+	t.Helper()
+
+	err := fleet.ErrNotUp
+	for errors.Is(err, fleet.ErrNotUp) {
+		err = b.Do(t.Context(), step, firstID)
+	}
+
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// An action by hand can come at any moment of a start.
+func TestDo_whileTheStationStarts(t *testing.T) {
+	t.Parallel()
+
+	const callers = 4
+
+	runFleet(t, testPlan(t, charge, once), friendly(), nil,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+
+			var calling sync.WaitGroup
+
+			step := stepOf(t, resume)
+
+			for range callers {
+				calling.Go(func() { group.doSoon(t, step) })
+			}
+
+			calling.Wait()
+		})
+}
+
+func TestDo_beforeTheStationIsUp(t *testing.T) {
+	t.Parallel()
+
+	const launch = 20 * time.Second
+
+	slow := newBench(friendly(), nil)
+	slow.slow = launch
+
+	runBench(t, testPlan(t, charge, once), slow,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(launch - time.Second)
+
+			err := group.Do(t.Context(), stepOf(t, resume), firstID)
+			if !errors.Is(err, fleet.ErrNotUp) {
+				t.Errorf("during the launch: got %v, want ErrNotUp", err)
+			}
+
+			after(time.Minute)
+
+			err = group.Do(t.Context(), stepOf(t, resume), firstID)
+			if err != nil {
+				t.Errorf("after the launch: %v", err)
+			}
+		})
 }
 
 // The refusal counts also when another transaction of the session went well.
@@ -754,7 +862,7 @@ func TestRun_refusedAfterAGoodTransaction(t *testing.T) {
 			firstID: "StartTransaction", secondID: transactionEvent,
 			thirdID: transactionEvent,
 		} {
-			group.want(t, stationID, "done: 0 completed, 1 failed, 0 ended: "+
+			group.want(t, stationID, oneFailed+
 				"the CSMS refused "+action+": sent, answered Blocked")
 		}
 	})
@@ -876,7 +984,7 @@ func TestDo_rebootEndsTheSession(t *testing.T) {
 			after(time.Second)
 
 			// Only the first station is up.
-			group.do(t, "reboot")
+			group.do(t, reboot)
 			after(time.Hour)
 
 			group.want(t, firstID, "done: 1 completed, 0 failed, 1 ended")
@@ -915,7 +1023,7 @@ func TestDo_skipsWhatNeedsACar(t *testing.T) {
 
 			for _, action := range []string{
 				pause, "demand 6 1", plugIn, plugIn, "demand 10 1",
-				pause, "resume", "car-fault", unplug, unplug,
+				pause, resume, "car-fault", unplug, unplug,
 			} {
 				group.do(t, action, firstID)
 			}

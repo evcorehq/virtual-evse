@@ -75,6 +75,9 @@ func (m *Meter) Load(ctx context.Context) (Load, error) {
 	case age < firstGap && m.load.CPUs > none:
 		return m.load, nil
 	case age > maxGap, m.load.CPUs == none:
+		// A load from before is wrong if the new one fails.
+		m.load = Load{CPUs: none, CPU: none, Memory: none, Free: none}
+
 		err := m.begin(ctx)
 		if err != nil {
 			return Load{}, err
