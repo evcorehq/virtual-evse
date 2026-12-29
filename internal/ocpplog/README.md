@@ -11,8 +11,7 @@ Package ocpplog reads the OCPP message log that EVerest writes for a station
 OCPP 1.6, 2.0.1 or 2.1 session in it.
 
 The log is EVerest's record of the frames it sent and received, so the checks
-see the station's side of the connection: what the CSMS answered. Phase 4 of the
-roadmap replaces it with the OCPP recorder.
+see the station's side of the connection: what the CSMS answered.
 
 ## Reference
 

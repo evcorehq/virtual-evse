@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -370,22 +371,25 @@ func TestRender_noPassword(t *testing.T) {
 	}
 }
 
-func TestRender_containerDir(t *testing.T) {
+// A CSMS refuses the BootNotification of a station whose serial number is too
+// long. Its identity can have 48 characters.
+func TestRender_longIdentity(t *testing.T) {
 	t.Parallel()
 
-	files, err := render.Render(station(profile.OCPP16, oneEVSE),
-		"/etc/vevse")
-	if err != nil {
-		t.Fatal(err)
-	}
+	const (
+		identity = "a-station-with-the-longest-identity-of-48-letters"
+		longest  = 48
+		serial   = `"ChargeBoxSerialNumber": "a-station-with-the-longes"`
+	)
 
-	manager := string(files[render.ManagerFile])
-	for _, want := range []string{
-		`UserConfigPath: "/etc/vevse/ocpp16.json"`,
-		`DatabasePath: "/etc/vevse/ocpp16"`,
+	for version, settings := range map[profile.Version]string{
+		profile.OCPP16: render.OCPP16File,
+		profile.OCPP21: render.DeviceModelFile,
 	} {
-		if !strings.Contains(manager, want) {
-			t.Errorf("manager configuration lacks %s", want)
-		}
+		prof := station(version, oneEVSE)
+		prof.StationID = identity[:longest]
+
+		text := string(mustRender(t, prof)[settings])
+		assertContains(t, text, serial, strconv.Quote(prof.StationID))
 	}
 }

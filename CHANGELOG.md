@@ -8,6 +8,17 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- The container of a station with a character that Docker does not allow has a
+  dot and a checksum in its name: `cp+1` runs in `vevse.cp-1-7b8812f2`.
+  Before, `cp+1` and `cp-1` had the same name. Other names stay as they were.
+- `profile`: `Validate` refuses a `Vendor` or `Model` above 20 bytes, a
+  `FirmwareVersion` above 50, a `CSMSURL` without a host name or with a query
+  or a fragment, a `ConnectorType` with a quote, a backslash or a control
+  character, and a `MaxCurrentA` that is infinite or below 0.1. Before, such a
+  station started but could not connect or boot.
+
 ### Bug Fixes
 
 - `Station.Messages` delivers the last messages of a station before the
@@ -20,11 +31,25 @@ with the section names of Conventional Changelog. The project follows
 - A station with another OCPP version than before in the same folder starts
   without the old settings files.
 - A file name with `[` or `]` in the folder no longer hides the OCPP log.
+- `mqtt.Connect` returns when its context ends. Before, a broker that did not
+  answer could hold it for ever.
+- The relay takes a saved address only when it is a loopback address with a
+  port, and never leaves half a file.
+- `Station.Stop` tries again when Docker could not remove the container
+  before.
+- A station in a container refuses the relay with a TLS security profile, and
+  the CSMS addresses `0.0.0.0` and `[::]`, before it starts.
+- The removal of the container that reads the load of the machine ends after
+  30 s.
+- A station with an identity above 25 characters can boot: its serial number
+  is the first 25 characters of the identity.
+- `carsim` refuses an infinite current.
 
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version
   of each station.
+- The README of `backend` shows where the container backend is.
 
 ## [v0.2.0] - 2026-12-29
 

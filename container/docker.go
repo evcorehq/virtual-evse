@@ -8,8 +8,10 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // Labels of every container this package starts.
@@ -30,12 +32,18 @@ const (
 	remove     = "rm"
 	flagForce  = "--force"
 	namePrefix = "vevse-"
+	// changedPrefix starts the name of a container that does not have the
+	// exact identity in it.
+	changedPrefix = "vevse."
 	// hostGateway makes [HostName] work on Linux as on Docker Desktop.
 	hostGateway = HostName + ":host-gateway"
 	apiPort     = "50051"
 	publish     = "127.0.0.1::" + apiPort
 	// stationsDir is the --data-dir of the vevse serve in the image.
 	stationsDir = "/var/lib/vevse/"
+	// cleanUp bounds the removal of a container, also when the context of
+	// the caller has ended.
+	cleanUp = 30 * time.Second
 )
 
 // Runner runs a command and returns what it prints.
@@ -89,6 +97,16 @@ func Sweep(ctx context.Context, run Runner, dataDir string) error {
 	return nil
 }
 
+// removeOne removes a container, also when ctx has ended.
+func removeOne(ctx context.Context, run Runner, name string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanUp)
+	defer cancel()
+
+	_, err := run(ctx, docker, remove, flagForce, name)
+
+	return err
+}
+
 // runArgs returns the "docker run" arguments for a station.
 func runArgs(cfg Config) []string {
 	stationID := cfg.Profile.StationID
@@ -116,15 +134,24 @@ func label(name, value string) string {
 
 // containerName turns a station identity into a container name. Docker
 // allows a-z, A-Z, 0-9 and _.- in a name; an identity may also hold *=+|@
-// (OCPP-J section 3.1.1), which become a dash.
+// (OCPP-J section 3.1.1), which become a dash. Such a name
+// has a checksum at the end, which keeps cp+1 and cp=1 apart, and a dot
+// after vevse, which no name of another identity has there.
 func containerName(stationID string) string {
-	return namePrefix + strings.Map(func(char rune) rune {
+	name := strings.Map(func(char rune) rune {
 		if strings.ContainsRune("*=+|@", char) {
 			return '-'
 		}
 
 		return char
 	}, stationID)
+
+	if name == stationID {
+		return namePrefix + name
+	}
+
+	return fmt.Sprintf("%s%s-%08x", changedPrefix, name,
+		crc32.ChecksumIEEE([]byte(stationID)))
 }
 
 // mountSpec returns the writable bind mount of source at target. The

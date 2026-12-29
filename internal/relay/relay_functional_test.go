@@ -26,11 +26,13 @@ const (
 	// pause is how long a test waits for something that must not happen.
 	pause = 50 * time.Millisecond
 	// oneRequest is what a test reads at most.
+	oneFile    = 1
 	oneRequest = 1
 	hello      = "hello\n"
 	// tooLong is more than a file name can have.
 	tooLong     = 300
 	addressFile = "address"
+	addressMode = 0o600
 	// csmsName is the name of the CSMS in its URL. Its Host and Origin
 	// must arrive as this name, also without the port.
 	csmsName = "localhost"
@@ -300,13 +302,18 @@ func TestStart_sameAddress(t *testing.T) {
 	first := startRelay(t, csmsURL, path)
 	first.Close()
 
+	files, err := os.ReadDir(filepath.Dir(path))
+	if err != nil || len(files) != oneFile {
+		t.Errorf("got %v, %v, want only the file of the address", files, err)
+	}
+
 	second := startRelay(t, csmsURL, path)
 	if first.URL() != second.URL() {
 		t.Errorf("got %s, want the address %s again", second.URL(),
 			first.URL())
 	}
 
-	_, err := relay.Start(t.Context(), csmsURL, path)
+	_, err = relay.Start(t.Context(), csmsURL, path)
 	if err == nil {
 		t.Error("two relays have the same address")
 	}
@@ -348,5 +355,27 @@ func TestRelay_noCSMS(t *testing.T) {
 	_, err = conn.Read(make([]byte, oneRequest))
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("after the answer: got %v, want the end", err)
+	}
+}
+
+// The relay never listens outside this host, whatever the file holds.
+func TestStart_savedAddress(t *testing.T) {
+	t.Parallel()
+
+	for _, saved := range []string{
+		"", "nowhere", "127.0.0.1", "127.0.0.1:0", ":8180",
+		"0.0.0.0:8180", "192.0.2.1:8180", "[::]:8180",
+	} {
+		path := filepath.Join(t.TempDir(), addressFile)
+
+		err := os.WriteFile(path, []byte(saved+"\n"), addressMode)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = relay.Start(t.Context(), "ws://localhost/", path)
+		if !errors.Is(err, relay.ErrAddress) {
+			t.Errorf("%q: got %v, want ErrAddress", saved, err)
+		}
 	}
 }
