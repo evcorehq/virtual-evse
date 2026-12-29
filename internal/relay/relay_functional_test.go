@@ -31,6 +31,7 @@ const (
 	// tooLong is more than a file name can have.
 	tooLong     = 300
 	addressFile = "address"
+	addressMode = 0o600
 	// csmsName is the name of the CSMS in its URL. Its Host and Origin
 	// must arrive as this name, also without the port.
 	csmsName = "localhost"
@@ -348,5 +349,26 @@ func TestRelay_noCSMS(t *testing.T) {
 	_, err = conn.Read(make([]byte, oneRequest))
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("after the answer: got %v, want the end", err)
+	}
+}
+
+// The relay never listens outside this host, whatever the file holds.
+func TestStart_savedAddress(t *testing.T) {
+	t.Parallel()
+
+	for _, saved := range []string{
+		"", "nowhere", "0.0.0.0:0", "127.0.0.1", "127.0.0.1:0", ":8180",
+	} {
+		path := filepath.Join(t.TempDir(), addressFile)
+
+		err := os.WriteFile(path, []byte(saved+"\n"), addressMode)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = relay.Start(t.Context(), "ws://localhost/", path)
+		if !errors.Is(err, relay.ErrAddress) {
+			t.Errorf("%q: got %v, want ErrAddress", saved, err)
+		}
 	}
 }

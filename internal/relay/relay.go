@@ -20,10 +20,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -36,8 +38,14 @@ import (
 // certificate of the CSMS, and the relay has none.
 var ErrTLS = errors.New("relay: needs a ws:// URL")
 
+// ErrAddress means that the file of the relay holds no loopback address. A
+// station that never booted can start again without the file.
+var ErrAddress = errors.New("relay: the file holds no loopback address")
+
 const (
+	network       = "tcp"
 	anyPort       = "127.0.0.1:0"
+	noPort        = 0
 	schemeWS      = "ws"
 	schemeHTTP    = "http"
 	headerOrigin  = "Origin"
@@ -112,7 +120,7 @@ func (r *Relay) URL() string { return r.url }
 func (r *Relay) Down() { r.gate.shut() }
 
 // Up brings the network back.
-func (r *Relay) Up() { r.gate.unlock() }
+func (r *Relay) Up() { r.gate.reopen() }
 
 // Close ends every connection and the relay.
 func (r *Relay) Close() {
@@ -125,30 +133,73 @@ func (r *Relay) Close() {
 
 // listen opens the address in the file, or a free port that it writes there.
 func listen(ctx context.Context, path string) (net.Listener, error) {
-	address := anyPort
-
-	saved, err := os.ReadFile(path) //nolint:gosec // the station's folder
-	if err == nil {
-		address = strings.TrimSpace(string(saved))
-	}
-
 	var config net.ListenConfig
 
-	listener, err := config.Listen(ctx, "tcp", address)
+	address, err := savedAddress(path)
+	if err != nil {
+		return nil, err
+	}
+
+	if address != "" {
+		listener, err := config.Listen(ctx, network, address)
+		if err != nil {
+			return nil, fmt.Errorf(wrap, err)
+		}
+
+		return listener, nil
+	}
+
+	listener, err := config.Listen(ctx, network, anyPort)
 	if err != nil {
 		return nil, fmt.Errorf(wrap, err)
 	}
 
-	//nolint:gosec // the station folder, which vevse chose
-	err = errors.Join(os.MkdirAll(filepath.Dir(path), dirMode),
-		os.WriteFile(path, []byte(listener.Addr().String()+"\n"), fileMode))
+	err = save(path, listener.Addr().String())
 	if err != nil {
 		_ = listener.Close() // the write error is reported
 
-		return nil, fmt.Errorf(wrap, err)
+		return nil, err
 	}
 
 	return listener, nil
+}
+
+// savedAddress returns the address in the file, or "" when there is no
+// file. Any other text than a loopback address with its port is an error:
+// net.Listen would open an empty one on every interface.
+func savedAddress(path string) (string, error) {
+	saved, err := os.ReadFile(path) //nolint:gosec // the station's folder
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+
+	if err != nil {
+		return "", fmt.Errorf(wrap, err)
+	}
+
+	address, err := netip.ParseAddrPort(strings.TrimSpace(string(saved)))
+	if err != nil || !address.Addr().IsLoopback() || address.Port() == noPort {
+		return "", fmt.Errorf("%w: %s", ErrAddress, path)
+	}
+
+	return address.String(), nil
+}
+
+// save writes the address. A crash leaves the whole file or none.
+func save(path, address string) error {
+	part := path + ".part"
+
+	err := errors.Join(os.MkdirAll(filepath.Dir(path), dirMode),
+		os.WriteFile(part, []byte(address+"\n"), fileMode))
+	if err == nil {
+		err = os.Rename(part, path)
+	}
+
+	if err != nil {
+		return fmt.Errorf(wrap, err)
+	}
+
+	return nil
 }
 
 // proxy passes a request on. A CSMS that does not answer gives the station
@@ -234,7 +285,7 @@ func (g *gate) forget(conn net.Conn) {
 	delete(g.open, conn)
 }
 
-func (g *gate) unlock() {
+func (g *gate) reopen() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 

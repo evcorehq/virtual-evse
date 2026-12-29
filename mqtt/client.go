@@ -119,29 +119,21 @@ func Connect(
 			ErrProtocol, maxStringLength)
 	}
 
-	deadline, ok := ctx.Deadline()
-	if ok {
-		_ = conn.SetDeadline(deadline) // net.Pipe and TCP both accept it
-	}
-
-	_, err := conn.Write(encodeConnect(clientID, KeepAlive))
-	if err != nil {
-		return nil, fmt.Errorf("mqtt: send CONNECT: %w", err)
-	}
+	// A deadline in the past ends a read or a write that waits.
+	stop := context.AfterFunc(ctx, func() {
+		_ = conn.SetDeadline(time.Now()) // net.Pipe and TCP both accept it
+	})
 
 	reader := bufio.NewReader(conn)
+	err := handshake(conn, reader, clientID)
 
-	packet, err := readPacket(reader)
-	if err != nil {
-		return nil, fmt.Errorf("mqtt: read CONNACK: %w", err)
+	if !stop() {
+		return nil, fmt.Errorf("mqtt: connect: %w", ctx.Err())
 	}
 
-	err = checkConnack(packet)
 	if err != nil {
 		return nil, err
 	}
-
-	_ = conn.SetDeadline(time.Time{}) // clear the handshake deadline
 
 	client := &Client{
 		conn:     conn,
@@ -159,6 +151,21 @@ func Connect(
 	go client.pingLoop()
 
 	return client, nil
+}
+
+// handshake sends CONNECT and reads the answer of the broker.
+func handshake(conn io.Writer, reader *bufio.Reader, clientID string) error {
+	_, err := conn.Write(encodeConnect(clientID, KeepAlive))
+	if err != nil {
+		return fmt.Errorf("mqtt: send CONNECT: %w", err)
+	}
+
+	packet, err := readPacket(reader)
+	if err != nil {
+		return fmt.Errorf("mqtt: read CONNACK: %w", err)
+	}
+
+	return checkConnack(packet)
 }
 
 // Publish sends one message at QoS 0. The topic name has 1 to 65535 bytes

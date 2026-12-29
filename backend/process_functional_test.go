@@ -30,6 +30,8 @@ const (
 	fakeBroker  = "broker"
 	fakeManager = "manager"
 	argsFile    = "manager-args"
+	// envStubborn makes the fake manager ignore SIGTERM.
+	envStubborn = "VEVSE_STUBBORN"
 	stationName = "cp003"
 	argsMode    = 0o600
 	exitOK      = 0
@@ -86,11 +88,20 @@ func runFakeManager() int {
 		"VEVSE_TEST",
 	)
 
+	isStubborn := os.Getenv(envStubborn) != ""
+	if isStubborn {
+		signal.Ignore(syscall.SIGTERM)
+	}
+
 	// argsFile is a constant name in the working directory.
 	//nolint:gosec // see above
 	err := os.WriteFile(argsFile, []byte(args), argsMode)
 	if err != nil {
 		return exitFailed
+	}
+
+	if isStubborn {
+		time.Sleep(waitLimit) // Stop kills it much earlier
 	}
 
 	awaitTerm()
@@ -336,19 +347,62 @@ func TestProcess_noManager(t *testing.T) {
 	err := process.Start(ctx, backend.Station{
 		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
 	})
-	if err == nil {
-		t.Fatal("Start with no manager: want an error")
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("got %v, want ErrNotExist for the manager", err)
 	}
 
-	// The broker must be gone, so the address is free again.
+	checkAddressIsFree(t)
+}
+
+// checkAddressIsFree checks that the broker is gone.
+func checkAddressIsFree(t *testing.T) {
+	t.Helper()
+
 	var config net.ListenConfig
 
-	listener, err := config.Listen(ctx, network, backend.BrokerAddress)
+	listener, err := config.Listen(t.Context(), network, backend.BrokerAddress)
 	if err != nil {
 		t.Fatalf("broker still runs: %v", err)
 	}
 
 	_ = listener.Close() // only the bind mattered
+}
+
+// Stop kills a manager that ignores SIGTERM when its context ends.
+//
+// Not parallel: the broker address is fixed.
+//
+//nolint:paralleltest // see above
+func TestProcess_stopKills(t *testing.T) {
+	fake := fakePrefix(t)
+	process := &backend.Process{Prefix: fake.prefix, Broker: fake.broker}
+	dir := t.TempDir()
+
+	err := process.Start(t.Context(), backend.Station{
+		Name: stationName, ConfigDir: dir,
+		Env: map[string]string{envStubborn: "yes"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	awaitFile(t, filepath.Join(dir, argsFile)) // it ignores SIGTERM now
+
+	ctx, cancel := context.WithTimeout(t.Context(), pollEvery)
+	defer cancel()
+
+	begin := time.Now()
+
+	err = process.Stop(ctx, stationName)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if took := time.Since(begin); took >= waitLimit {
+		t.Errorf("Stop took %s, want a kill when its context ends", took)
+	}
+
+	checkAddressIsFree(t)
 }
 
 // Not parallel: the broker address is fixed.

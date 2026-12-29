@@ -249,9 +249,15 @@ func checkSession2(t *testing.T, version profile.Version, extra string) {
 		ocpplog.StepMeter:     answered,
 		ocpplog.StepEnded:     answered,
 	}
-	for _, result := range session(t, frames, version) {
+
+	results := session(t, frames, version)
+	if len(results) != len(want) {
+		t.Errorf("%s: %d results, want %d", version, len(results), len(want))
+	}
+
+	for _, result := range results {
 		if result.Detail != want[result.Step] {
-			t.Errorf("%s: detail %q, want %q",
+			t.Errorf("%s %s: detail %q, want %q", version,
 				result.Step, result.Detail, want[result.Step])
 		}
 	}

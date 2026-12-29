@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -421,4 +422,54 @@ func TestConnectRefusesLongClientID(t *testing.T) {
 	if !errors.Is(err, ErrProtocol) {
 		t.Errorf(wantProtocolErr, err)
 	}
+}
+
+// A context that is cancelled ends the wait for a broker that never answers.
+func TestConnect_cancelled(t *testing.T) {
+	t.Parallel()
+
+	clientEnd, brokerEnd := net.Pipe()
+
+	t.Cleanup(func() {
+		_ = clientEnd.Close()
+		_ = brokerEnd.Close()
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	far := broker{t: t, conn: brokerEnd, reader: bufio.NewReader(brokerEnd)}
+
+	go func() {
+		far.expect(packetConnect)
+		cancel()
+	}()
+
+	_, err := Connect(ctx, clientEnd, clientName)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v, want context.Canceled", err)
+	}
+}
+
+// MQTT 3.1.1 section 3.1.2.10: a client that has nothing to send sends
+// PINGREQ within the keep alive interval.
+func TestClientKeepsAlive(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, far := connected(t)
+		begin := time.Now()
+
+		for range pingsPerKeepAlive {
+			far.expect(packetPingreq)
+			far.send(packet(packetPingresp, noFlags, nil))
+		}
+
+		if took := time.Since(begin); took != KeepAlive {
+			t.Errorf("%d pings took %s, want %s", pingsPerKeepAlive, took,
+				KeepAlive)
+		}
+
+		if client.Err() != nil {
+			t.Errorf("Err() = %v, want nil", client.Err())
+		}
+	})
 }
