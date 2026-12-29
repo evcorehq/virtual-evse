@@ -130,3 +130,10 @@ stand_in() {
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"containers left: abc"* ]]
 }
+
+@test "a run without usage samples still looks for containers" {
+  export CGROUPS="${BATS_TEST_TMPDIR}/none"
+  LEFT=abc run bash "${SCRIPT}" "${OUT}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"containers left: abc"* ]]
+}

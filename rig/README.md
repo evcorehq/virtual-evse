@@ -8,7 +8,7 @@ stop, with upstream EVerest and no change to the CSMS.
 ```text
 vevse CLI (host) --gRPC--> vevse serve (image) --MQTT--> EVerest --OCPP-J--> rig target
                                                             |
-                              <data>/<station>/ocpp-logs <--'   checked by sessioncheck
+                       data/<run>/<station>/ocpp-logs <--'   checked by sessioncheck
 ```
 
 ## Targets
@@ -59,7 +59,12 @@ the end:
 ```sh
 KEEP_UP=1 rig/session.sh engine ../ocpp-conformance out/engine
 rig/fleet.sh out/engine/fleet
+docker compose --file ../ocpp-conformance/rig/engine/compose.yaml down --volumes
 ```
+
+`KEEP_UP=1` leaves the CSMS running, and the last command stops it. The usage
+report reads the control groups of Linux, so the script fails on macOS after the
+fleet has ended.
 
 `CARS=rig/cars.yml` gives each session one of the four cars in
 [cars.yml](cars.yml), in place of the one script. `OCPP=2.1` runs one version,
@@ -72,7 +77,8 @@ per station. The safe number of stations comes from these figures
 ## The check
 
 EVerest writes every OCPP message of the station to
-`<data>/<station>/ocpp-logs/` (`render.OCPPLogDir`).
+`<out-dir>/data/<run>/<station>/ocpp-logs/` (`render.OCPPLogDir`). Each run has
+a data folder of its own.
 `go run ./internal/cmd/sessioncheck` reads it and passes a step when the
 station sent the request and the CSMS answered. The steps of OCPP 1.6:
 

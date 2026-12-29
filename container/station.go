@@ -125,7 +125,8 @@ func isLoopback(csmsURL string) bool {
 		return false // Profile.Validate reports it
 	}
 
-	host := strings.ToLower(parsed.Hostname())
+	// A dot at the end is the full form of the same name.
+	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
 	addr := net.ParseIP(host)
 
 	return host == localhost || strings.HasSuffix(host, localhostTLD) ||
@@ -232,14 +233,8 @@ func (s *Station) boot(ctx context.Context) (*grpc.ClientConn, error) {
 		return nil, fmt.Errorf(wrapStart, stationID, err)
 	}
 
-	_, err = s.cfg.Run(ctx, docker, runArgs(s.cfg)...)
+	err = s.run(ctx)
 	if err != nil {
-		// docker run can create the container and then fail to start it.
-		// A name that another container holds is not ours to remove.
-		if !strings.Contains(err.Error(), "is already in use") {
-			_ = s.remove(ctx) // the start error is reported
-		}
-
 		return nil, fmt.Errorf(wrapStart, stationID, err)
 	}
 
@@ -251,6 +246,37 @@ func (s *Station) boot(ctx context.Context) (*grpc.ClientConn, error) {
 	}
 
 	return conn, nil
+}
+
+// run runs the container. An earlier start can have left one that docker could
+// not remove then: run removes it and tries once more.
+func (s *Station) run(ctx context.Context) error {
+	_, err := s.cfg.Run(ctx, docker, runArgs(s.cfg)...)
+	if isNameTaken(err) && s.removeOld(ctx) {
+		_, err = s.cfg.Run(ctx, docker, runArgs(s.cfg)...)
+	}
+
+	// docker run can create the container and then fail to start it. A name
+	// that another container holds is not ours to remove.
+	if err != nil && !isNameTaken(err) {
+		_ = s.remove(ctx) // the start error is reported
+	}
+
+	return err
+}
+
+// removeOld removes the container of an earlier start of this station by this
+// server. It returns false when there is none.
+func (s *Station) removeOld(ctx context.Context) bool {
+	removed, err := removeLabelled(ctx, s.cfg.Run,
+		flagFilter, filterLabel+ownerLabel(s.cfg.DataDir),
+		flagFilter, filterLabel+label(LabelStation, s.cfg.Profile.StationID))
+
+	return err == nil && removed > noneLeft
+}
+
+func isNameTaken(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "is already in use")
 }
 
 func (s *Station) startInside(ctx context.Context) (*grpc.ClientConn, error) {

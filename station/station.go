@@ -576,7 +576,8 @@ func (s *Station) dial(ctx context.Context) (Bus, error) {
 
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("%w: broker: %w", ErrNotReady, err)
+			return nil, fmt.Errorf("%w: %w: broker: %w", ErrNotReady,
+				ctx.Err(), err)
 		case <-time.After(dialRetry):
 		}
 	}

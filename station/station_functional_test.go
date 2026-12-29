@@ -338,6 +338,35 @@ func started(t *testing.T) (*station.Station, *fakeRuntime, *fakeBus) {
 	return vevse, runtime, bus
 }
 
+// The caller can tell a call that it gave up from a broker that is late.
+func TestStart_cancelledWithoutBroker(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	cfg := testConfig(t, newRuntime(nil), nil)
+	cfg.Dial = func(context.Context) (station.Bus, error) {
+		cancel()
+
+		return nil, errFake
+	}
+
+	vevse, err := station.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(ctx)
+	for _, want := range []error{
+		station.ErrNotReady, context.Canceled, errFake,
+	} {
+		if !errors.Is(err, want) {
+			t.Errorf("got %v, want %v", err, want)
+		}
+	}
+}
+
 func TestNew_invalidConfig(t *testing.T) {
 	t.Parallel()
 
