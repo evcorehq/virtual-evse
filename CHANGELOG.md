@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- The quick start names the folder to work in, and how to see the OCPP version
+  of each station.
+
 ## [v0.2.0] - 2026-12-29
 
 A fleet mixes OCPP versions and cars, and each release has its own image.
