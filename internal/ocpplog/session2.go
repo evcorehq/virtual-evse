@@ -122,6 +122,10 @@ func (d decoders) trace(call, answer Message) trace {
 	switch sent.step {
 	case StepStarted:
 		found.phase = PhaseStarted
+
+		if d.isRefusal(answer) {
+			found.phase = PhaseStartRefused
+		}
 	case StepEnded:
 		found.phase = PhaseEnded
 	default:

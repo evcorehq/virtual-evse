@@ -6,6 +6,7 @@ package main
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,6 +21,7 @@ import (
 const (
 	argConfig  = "--config"
 	version16  = "1.6"
+	version21  = "2.1"
 	wholeFleet = `
 profile:
   stationId: cp
@@ -118,10 +120,10 @@ func TestConfig_wholeFleet(t *testing.T) {
 		Count: stations, Ramp: durationpb.New(noEnd),
 		Script: fleetSteps + "\n", Sessions: sessions, Speed: speed,
 		Random: "5% unplug-early\n", Seed: noSeed, Force: true,
-		OcppVersions:   []string{version16, "2.0.1", "2.1"},
+		OcppVersions:   []string{version16, "2.0.1", version21},
 		RandomVersions: false,
 		CsmsUrls: map[string]string{
-			version16: "ws://old/", "2.1": "ws://new/?a=b",
+			version16: "ws://old/", version21: "ws://new/?a=b",
 		},
 	}
 	if !proto.Equal(got, want) {
@@ -158,6 +160,30 @@ func TestConfig_paths(t *testing.T) {
 	}
 }
 
+// A YAML alias stands for the value of its anchor.
+func TestConfig_aliases(t *testing.T) {
+	t.Parallel()
+
+	got, err := planOf(t, argConfig, configFile(t, `
+profile: {stationId: cp, csmsUrl: &shared ws://shared/, evses: 1}
+count: &some 3
+sessions: *some
+csms-url: {1.6: *shared, 2.1: ws://new/}
+script: [plug-in, unplug]
+random: [5% reboot]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const some = 3
+
+	want := map[string]string{version16: "ws://shared/", version21: "ws://new/"}
+	if got.GetSessions() != some || !maps.Equal(got.GetCsmsUrls(), want) {
+		t.Errorf("got %v", got)
+	}
+}
+
 func TestConfig_wrong(t *testing.T) {
 	t.Parallel()
 
@@ -171,6 +197,7 @@ func TestConfig_wrong(t *testing.T) {
 		"nested script":    "script: [[plug-in]]",
 		"nested profile":   "profile: {evses: [1]}",
 		"profile field":    "profile: {name: cp}",
+		"nested address":   "csms-url: {1.6: [ws://a/]}",
 		"script step":      "profile: {stationId: cp}\nscript: [dance]",
 	} {
 		_, err := planOf(t, argConfig, configFile(t, text))

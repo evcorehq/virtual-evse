@@ -119,11 +119,7 @@ func trace16(call, answer Message) trace {
 			return found
 		}
 
-		conf, err := ocpp16j.DecodePayload[starttransaction.Conf](
-			answer.Payload)
-		if err == nil {
-			found.transactionID = conf.TransactionId().String()
-		}
+		found.transactionID, found.phase = started16(answer.Payload)
 	case StepStop:
 		found.phase = PhaseEnded
 
@@ -135,4 +131,19 @@ func trace16(call, answer Message) trace {
 	}
 
 	return found
+}
+
+// started16 reads the answer to StartTransaction.
+func started16(payload []byte) (string, Phase) {
+	conf, err := ocpp16j.DecodePayload[starttransaction.Conf](payload)
+	if err != nil {
+		return "", PhaseStarted
+	}
+
+	phase := PhaseStarted
+	if conf.IdTagInfo().Status().String() != statusAccepted {
+		phase = PhaseStartRefused
+	}
+
+	return conf.TransactionId().String(), phase
 }
