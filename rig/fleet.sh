@@ -149,6 +149,20 @@ failed=0
 vevse fleet run --config "$OUT/fleet.yml" "${RANDOM_FLAGS[@]}" |
 	tee "$OUT/summary.txt" || failed=1
 
+# The transactions of the first stations that failed, as the CSMS saw them.
+if [ "$failed" != 0 ]; then
+	sed -n '/LAST ERROR/,$p' "$OUT/summary.txt" | sed 1d | head -n 4 |
+		while read -r station _; do
+			log "messages of $station"
+			find "$DATA" -path "*/$station/ocpp-logs/*.log" -print0 | sort -z |
+				xargs -0 --no-run-if-empty awk 'BEGIN { RS = "" }
+					/Transaction|BootNotif/ {
+						gsub(/[ \n]+/, " ")
+						print substr($0, 1, 900)
+					}' || true
+		done
+fi
+
 stop_usage
 {
 	echo

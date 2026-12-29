@@ -337,7 +337,7 @@ func runFleet(
 		return errors.Join(waitErr, err)
 	}
 
-	err = opts.printProto(last.GetFleet(), summaryText(last.GetFleet()))
+	err = opts.printProto(last.GetFleet(), lastText(last.GetFleet()))
 	if err != nil {
 		return err
 	}
@@ -494,7 +494,7 @@ func newFleetStop(opts *options) *cobra.Command {
 			return err //nolint:wrapcheck // keeps the gRPC status
 		}
 
-		return opts.printProto(last.GetFleet(), summaryText(last.GetFleet()))
+		return opts.printProto(last.GetFleet(), lastText(last.GetFleet()))
 	})
 
 	return cmd
