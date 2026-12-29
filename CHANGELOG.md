@@ -8,8 +8,19 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- A station profile needs a firmware version, for every OCPP version. OCPP 1.6
+  allows only printable ASCII characters in the vendor, the model and the
+  firmware version.
+- A station has at most 100 EVSEs, and at most 1000 A per phase.
+- The address of the CSMS has no user, no space and a port of 1 to 65535. Its
+  scheme is `ws` or `wss` in lowercase, as EVerest needs it.
+
 ### Bug Fixes
 
+- The files of EVerest have a password only with security profiles 1 and 2. A
+  short one stopped a station with security profile 0 or 3.
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
 - A late `StopFleet` leaves the stations of the next fleet alone.
