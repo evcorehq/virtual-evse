@@ -36,7 +36,10 @@ const (
 	normalSpeed = 1
 )
 
-var errNoFleet = status.Error(codes.NotFound, "no fleet runs")
+var (
+	errNoFleet   = status.Error(codes.NotFound, "no fleet runs")
+	errFleetRuns = status.Error(codes.AlreadyExists, "a fleet runs already")
+)
 
 // fleetRun is a fleet that runs.
 type fleetRun struct {
@@ -62,6 +65,11 @@ func (s *Server) StartFleet(
 	ctx context.Context,
 	req *vevseapi.StartFleetRequest,
 ) (*vevseapi.StartFleetResponse, error) {
+	_, err := s.currentFleet()
+	if err == nil {
+		return nil, errFleetRuns //nolint:wrapcheck // the status
+	}
+
 	plan, err := planOf(req)
 	if err != nil {
 		return nil, statusOf(err)
@@ -135,8 +143,7 @@ func (s *Server) runFleet(ctx context.Context, group *fleet.Fleet) error {
 	defer s.mu.Unlock()
 
 	if s.fleet != nil {
-		return status.Error( //nolint:wrapcheck // the status
-			codes.AlreadyExists, "a fleet runs already")
+		return errFleetRuns //nolint:wrapcheck // the status
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -215,7 +222,8 @@ func (s *Server) SetFleetSpeed(
 }
 
 // StopFleet stops the scripts and the stations of the fleet. It goes on
-// when the client goes away.
+// when the client goes away. After an error the server still knows the fleet,
+// so that a client can try again.
 func (s *Server) StopFleet(
 	ctx context.Context,
 	_ *vevseapi.StopFleetRequest,
@@ -232,7 +240,20 @@ func (s *Server) StopFleet(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
 	defer cancel()
 
-	err = s.stopEach(ctx, s.takeStations(run, run.stationIDs))
+	members, isCurrent := s.takeStations(run, run.stationIDs)
+	if !isCurrent { // another call stopped it
+		return nil, errNoFleet //nolint:wrapcheck // the status
+	}
+
+	err = s.stopEach(ctx, members)
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.awaitReboots(ctx, members)
+	if err != nil {
+		return nil, err
+	}
 
 	s.mu.Lock()
 	if s.fleet == run {
@@ -240,11 +261,40 @@ func (s *Server) StopFleet(
 	}
 	s.mu.Unlock()
 
-	if err != nil {
-		return nil, err
+	return &vevseapi.StopFleetResponse{Fleet: last}, nil
+}
+
+// awaitReboots waits for the stations that stopEach left to their reboot,
+// which stops them. The next fleet can need their identities.
+func (s *Server) awaitReboots(
+	ctx context.Context, members map[string]*entry,
+) error {
+	for stationID, found := range members {
+		s.mu.Lock()
+		rebooted := found.rebooted
+		s.mu.Unlock()
+
+		if rebooted == nil {
+			continue
+		}
+
+		select {
+		case <-rebooted:
+		case <-ctx.Done():
+			return statusOf(ctx.Err())
+		}
+
+		s.mu.Lock()
+		isLeft := found.isLeft
+		s.mu.Unlock()
+
+		if isLeft {
+			return status.Errorf(codes.Internal,
+				"station %s did not stop after its reboot", stationID)
+		}
 	}
 
-	return &vevseapi.StopFleetResponse{Fleet: last}, nil
+	return nil
 }
 
 func (s *Server) currentFleet() (*fleetRun, error) {
@@ -258,20 +308,21 @@ func (s *Server) currentFleet() (*fleetRun, error) {
 	return s.fleet, nil
 }
 
-// takeStations returns the named stations of the fleet, or none when another
-// fleet runs by now: its stations can have the same identities. A client can
+// takeStations returns the named stations of the fleet, or false when it does
+// not run any more: the next one can have the same identities. A client can
 // have started a station with such an identity before the fleet. That one is
 // not taken either.
 func (s *Server) takeStations(
 	run *fleetRun, stationIDs []string,
-) map[string]*entry {
+) (map[string]*entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	taken := map[string]*entry{}
 	if s.fleet != run {
-		return taken
+		return nil, false
 	}
+
+	taken := map[string]*entry{}
 
 	for _, stationID := range stationIDs {
 		found, ok := s.stations[stationID]
@@ -280,7 +331,7 @@ func (s *Server) takeStations(
 		}
 	}
 
-	return taken
+	return taken, true
 }
 
 func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {

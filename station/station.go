@@ -339,9 +339,14 @@ func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 		return ErrNotRunning
 	}
 
+	err = s.tellCar(evse, cmd)
+	if err != nil {
+		return err
+	}
+
 	s.demand[evse] = demand
 
-	return s.tellCar(evse, cmd)
+	return nil
 }
 
 // Pause makes the car at the EVSE stop drawing power while it stays
@@ -443,17 +448,19 @@ func (s *Station) tellCar(evse int, cmd carsim.Command) error {
 	return s.command(cmd.Topic, []byte(cmd.Payload))
 }
 
-// finishStart ends the start or the reboot that gave err.
+// finishStart cleans up after a start or a reboot that gave err. Without an
+// error, connect has ended the start, and another one can run by now.
 func (s *Station) finishStart(err error) error {
+	if err == nil {
+		return nil
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.starting = false
-
-	if err != nil {
-		s.endMessages()
-		s.closeRelay()
-	}
+	s.endMessages()
+	s.closeRelay()
 
 	return err
 }
@@ -509,7 +516,8 @@ func (s *Station) halt(ctx context.Context) error {
 }
 
 // connect dials the broker, retrying while EVerest starts, subscribes to
-// the events, waits for the ready heartbeats and starts forward.
+// the events, waits for the ready heartbeats and starts forward. That ends
+// the start: the station is running.
 func (s *Station) connect(ctx context.Context) error {
 	bus, err := s.dial(ctx)
 	if err != nil {
@@ -546,6 +554,7 @@ func (s *Station) connect(ctx context.Context) error {
 
 	s.mu.Lock()
 	s.bus = bus
+	s.starting = false
 	s.stop = cancel
 	s.done = done
 	s.mu.Unlock()
@@ -567,7 +576,8 @@ func (s *Station) dial(ctx context.Context) (Bus, error) {
 
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("%w: broker: %w", ErrNotReady, err)
+			return nil, fmt.Errorf("%w: %w: broker: %w", ErrNotReady,
+				ctx.Err(), err)
 		case <-time.After(dialRetry):
 		}
 	}

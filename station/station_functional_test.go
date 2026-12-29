@@ -133,6 +133,7 @@ type fakeBus struct {
 	mu        sync.Mutex
 	subs      map[string]chan mqtt.Message
 	published []mqtt.Message
+	refuses   error // of Publish, or nil
 	closed    bool
 }
 
@@ -144,6 +145,7 @@ func newFakeBus(ready ...string) *fakeBus {
 		mu:        sync.Mutex{},
 		subs:      map[string]chan mqtt.Message{},
 		published: nil,
+		refuses:   nil,
 		closed:    false,
 	}
 }
@@ -151,6 +153,10 @@ func newFakeBus(ready ...string) *fakeBus {
 func (b *fakeBus) Publish(topic string, payload []byte) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
+	if b.refuses != nil {
+		return b.refuses
+	}
 
 	b.published = append(b.published,
 		mqtt.Message{Topic: topic, Payload: payload})
@@ -330,6 +336,35 @@ func started(t *testing.T) (*station.Station, *fakeRuntime, *fakeBus) {
 	})
 
 	return vevse, runtime, bus
+}
+
+// The caller can tell a call that it gave up from a broker that is late.
+func TestStart_cancelledWithoutBroker(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	cfg := testConfig(t, newRuntime(nil), nil)
+	cfg.Dial = func(context.Context) (station.Bus, error) {
+		cancel()
+
+		return nil, errFake
+	}
+
+	vevse, err := station.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(ctx)
+	for _, want := range []error{
+		station.ErrNotReady, context.Canceled, errFake,
+	} {
+		if !errors.Is(err, want) {
+			t.Errorf("got %v, want %v", err, want)
+		}
+	}
 }
 
 func TestNew_invalidConfig(t *testing.T) {
@@ -839,6 +874,38 @@ func TestSetDemand_beforeTheCar(t *testing.T) {
 
 // The station remembers the car as its last command left it, also when two
 // callers move the car at the same time.
+// A demand that the car did not get is not for the next car either.
+func TestSetDemand_fails(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, bus := started(t)
+
+	err := vevse.PlugIn(evse1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bus.refuses = errFake
+
+	err = vevse.SetDemand(evse1, halfDemand())
+	if !errors.Is(err, errFake) {
+		t.Fatalf("got %v, want errFake", err)
+	}
+
+	bus.refuses = nil
+
+	err = vevse.PlugIn(evse1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := bus.messages()
+	if got := sent[one]; string(got.Payload) != string(sent[first].Payload) {
+		t.Errorf("the next car got %s, want %s", got.Payload,
+			sent[first].Payload)
+	}
+}
+
 func TestSetDemand_afterConcurrentMoves(t *testing.T) {
 	t.Parallel()
 

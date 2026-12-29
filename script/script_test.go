@@ -61,13 +61,18 @@ func TestParse_everyAction(t *testing.T) {
 func TestParse_namesTheLine(t *testing.T) {
 	t.Parallel()
 
-	const tooLong = 37
+	const (
+		tooLong     = 37
+		tooLongLine = 64 << 10
+	)
 
 	longToken := "token " + strings.Repeat("A", tooLong)
 
 	//nolint:gosec // cards of a test, not credentials
 	for line, want := range map[string]string{
-		"dance":                    `unknown action "dance"`,
+		"dance":                          `unknown action "dance"`,
+		strings.Repeat("A", tooLongLine): "token too long", // of the scanner
+
 		"plug-in 1":                `write it as "plug-in"`,
 		"token A B":                `write it as "token [ID]"`,
 		longToken:                  `value longer than 36`,
@@ -109,15 +114,24 @@ func FuzzParse(f *testing.F) {
 	f.Add("# x\r\ndemand 1e2 3\n\n\treboot")
 
 	f.Fuzz(func(t *testing.T, text string) {
-		// A script that does not parse has no steps.
-		steps, _ := script.Parse(strings.NewReader(text))
-		for _, step := range steps {
-			again, err := script.ParseStep(step.String())
-
-			again.Line = step.Line
-			if err != nil || again != step {
-				t.Errorf("%q: got %+v, %v, want %+v", step, again, err, step)
-			}
+		steps, err := script.Parse(strings.NewReader(text))
+		if err != nil && !errors.Is(err, script.ErrInvalid) {
+			t.Errorf("%q: got %v, want ErrInvalid", text, err)
 		}
+
+		checkSteps(t, steps) // none when the script does not parse
 	})
+}
+
+func checkSteps(t *testing.T, steps script.Script) {
+	t.Helper()
+
+	for _, step := range steps {
+		again, err := script.ParseStep(step.String())
+
+		again.Line = step.Line
+		if err != nil || again != step {
+			t.Errorf("%q: got %+v, %v, want %+v", step, again, err, step)
+		}
+	}
 }

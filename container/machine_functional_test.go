@@ -27,11 +27,11 @@ func TestReadMachine(t *testing.T) {
 	}
 	read := container.ReadMachine(docker.run, image, dataDir)
 
-	for range []string{"starts it", "uses it again"} {
-		_, err := read(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
+	_, startErr := read(t.Context()) // starts it
+
+	_, err := read(t.Context()) // uses it again
+	if startErr != nil || err != nil {
+		t.Fatal(startErr, err)
 	}
 
 	if !slices.Contains(docker.calls[first],
@@ -39,9 +39,12 @@ func TestReadMachine(t *testing.T) {
 		t.Errorf("Sweep cannot find the container of %v", docker.calls[first])
 	}
 
+	name := docker.calls[first][slices.Index(docker.calls[first],
+		"--name")+one]
+
 	docker.fail[cmdExec] = errDocker
 
-	_, err := read(t.Context())
+	_, err = read(t.Context())
 	if !errors.Is(err, errDocker) {
 		t.Errorf("exec: %v", err)
 	}
@@ -54,9 +57,17 @@ func TestReadMachine(t *testing.T) {
 	}
 
 	// One container serves all calls, until a call fails.
-	want := []string{cmdRun, cmdExec, cmdExec, cmdExec, cmdRemove, cmdRun}
+	// A failed call leaves none behind.
+	want := []string{
+		cmdRun, cmdExec, cmdExec, cmdExec, cmdRemove, cmdRun, cmdRemove,
+	}
 	if got := docker.commands(); !slices.Equal(got, want) {
 		t.Errorf("docker %v, want %v", got, want)
+	}
+
+	wantRemoved := []string{cmdRemove, force, name}
+	if got := docker.last(); !slices.Equal(got, wantRemoved) {
+		t.Errorf("docker %v, want %v", got, wantRemoved)
 	}
 }
 

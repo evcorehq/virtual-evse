@@ -64,7 +64,7 @@ func event201(payload []byte) (event, error) {
 	case types.TransactionEventEnumTypeUpdated:
 		fallthrough
 	default:
-		step = stepUpdated
+		step = StepUpdated
 	}
 
 	return event{

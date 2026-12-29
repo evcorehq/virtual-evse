@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -127,14 +128,28 @@ func TestReadPacketRefusesLongLength(t *testing.T) {
 	}
 }
 
-func TestReadPacketRefusesShortBody(t *testing.T) {
+// The length needs no more memory than the packet: this one has no body.
+func TestReadPacketRefusesLargePacket(t *testing.T) {
 	t.Parallel()
 
-	data := wire(t, "30 05 00")
+	data := wire(t, "30 818040") // 1 MiB and 1 byte
 
 	_, err := readPacket(bufio.NewReader(bytes.NewReader(data)))
 	if !errors.Is(err, ErrProtocol) {
 		t.Errorf(wantProtocol, err)
+	}
+}
+
+// A connection that ends inside a packet is no error of the protocol.
+func TestReadPacketCutShort(t *testing.T) {
+	t.Parallel()
+
+	for _, dump := range []string{"30", "30 80", "30 05", "30 05 00"} {
+		_, err := readPacket(bufio.NewReader(bytes.NewReader(wire(t, dump))))
+		if !errors.Is(err, io.ErrUnexpectedEOF) ||
+			errors.Is(err, ErrProtocol) {
+			t.Errorf("%s: got %v, want ErrUnexpectedEOF", dump, err)
+		}
 	}
 }
 
@@ -257,6 +272,8 @@ func TestValidFilter(t *testing.T) {
 func TestMatch(t *testing.T) {
 	t.Parallel()
 
+	const brokerTopic = "$SYS/uptime"
+
 	tests := []struct {
 		filter, topic string
 		want          bool
@@ -273,6 +290,9 @@ func TestMatch(t *testing.T) {
 		{"+", finance, false},
 		{topicAB, topicAB, true},
 		{topicAB, "a/c", false},
+		{multiLevel, brokerTopic, false},
+		{"+/uptime", brokerTopic, false},
+		{"$SYS/#", brokerTopic, true},
 	}
 
 	for _, test := range tests {

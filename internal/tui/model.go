@@ -289,6 +289,14 @@ func (m *Model) setFleet(msg fleetMsg) {
 		return
 	}
 
+	// An open question names stations of the fleet that it was asked for.
+	if !slices.EqualFunc(m.fleet.GetStations(), msg.fleet.GetStations(),
+		func(before, now *vevseapi.FleetStation) bool {
+			return before.GetStationId() == now.GetStationId()
+		}) {
+		m.menu = nil
+	}
+
 	m.asked, m.lost, m.fleet = true, "", msg.fleet
 	m.machine = msg.machine
 
@@ -323,6 +331,8 @@ func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case msg.String() == interrupt:
 		return tea.Quit
+	case m.isTooSmall():
+		return m.pressBlind(msg)
 	case m.menu != nil:
 		return m.pressMenu(msg)
 	case m.form != nil:
@@ -334,6 +344,23 @@ func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
 	default:
 		return m.pressCommands(msg)
 	}
+}
+
+// pressBlind takes a key while the terminal is too small to show anything.
+// Only the keys that leave work there.
+func (m *Model) pressBlind(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case key.Matches(msg, m.keys.quit):
+		return tea.Quit
+	case !key.Matches(msg, m.keys.back):
+	case m.menu != nil:
+		m.menu = nil
+	case m.form != nil:
+		m.form = nil
+	default:
+	}
+
+	return nil
 }
 
 // pressCommands takes a key while no window and no field is open.

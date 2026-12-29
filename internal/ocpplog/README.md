@@ -49,6 +49,7 @@ see the station's side of the connection: what the CSMS answered.
 | [`StepStarted`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#StepStarted) | The steps of an OCPP 2.0.1 or 2.1 session that OCPP 1.6 does not have. |
 | [`StepEnded`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#StepEnded) | The steps of an OCPP 2.0.1 or 2.1 session that OCPP 1.6 does not have. |
 | [`ActionTransactionEvent`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#ActionTransactionEvent) | ActionTransactionEvent is the action that reports a transaction in OCPP 2.0.1 and 2.1. |
+| [`StepUpdated`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#StepUpdated) | StepUpdated is a TransactionEventRequest during the transaction. |
 | [`ErrMalformed`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#ErrMalformed) | ErrMalformed is the error Parse wraps when a frame in the log is not an OCPP-J message of the version of the station. |
 | [`ErrVersion`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#ErrVersion) | ErrVersion is returned for an OCPP version whose session no check knows. |
 

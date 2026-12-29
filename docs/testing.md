@@ -215,8 +215,7 @@ CI runs the same commands. Run `make check` before pushing.
 
 ## This repository
 
-- Category: engine tools. Coverage floor: 70%; `cmd/*` 50% once the `vevse`
-  binary exists (roadmap phase 3).
+- Category: engine tools. Coverage floor: 70%; `cmd/*` 50%.
 - Levels: unit and functional. No integration tests: the module holds no
   SQL. No end-to-end tests here: `ocpp-conformance` runs the Octane
   stories. The phase 1 spike (`spike/`, workflow `spike.yml`) runs EVerest

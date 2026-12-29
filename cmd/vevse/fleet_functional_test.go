@@ -23,6 +23,7 @@ const (
 	argOCPP     = "--ocpp"
 	argCSMS     = "--csms-url"
 	cmdStatus   = "status"
+	cmdStop     = "stop"
 	argCount    = "--count"
 	argScript   = "--script"
 	argRamp     = "--ramp"
@@ -144,6 +145,58 @@ func TestFleetRun_cars(t *testing.T) {
 	}
 }
 
+// startRun starts a fleet of one station that waits for its first boot. The
+// channel gives the result of vevse fleet run.
+func startRun(
+	t *testing.T, addr string, stations *testutil.Stations, steps string,
+) <-chan result {
+	t.Helper()
+
+	script, prof := scriptFile(t, steps), fleetProfile(t)
+	done := make(chan result, countOneTime)
+
+	go func() {
+		done <- runCLI(t, argServer, addr, cmdFleet, cmdRun,
+			argProfile, prof, argCount, countOne, argScript, script,
+			argRamp, noRamp)
+	}()
+
+	bootStation(t, stations)
+
+	return done
+}
+
+func TestFleetRun_failedSession(t *testing.T) {
+	t.Parallel()
+
+	addr, stations := serveStations(t)
+
+	got := <-startRun(t, addr, stations, "wait-for ChargingStarted 10ms")
+	if got.code != exitRefused ||
+		!strings.Contains(got.stdout, "sessions: 0 completed, 1 failed") {
+		t.Errorf(gotResult, got)
+	}
+}
+
+// Another client stops the fleet. The error says so once.
+func TestFleetRun_stoppedByAnother(t *testing.T) {
+	t.Parallel()
+
+	addr, stations := serveStations(t)
+	done := startRun(t, addr, stations, "wait 1h")
+
+	stopped := runCLI(t, argServer, addr, cmdFleet, cmdStop)
+	if stopped.code != exitOK {
+		t.Fatalf(gotResult, stopped)
+	}
+
+	got := <-done
+	if got.code != exitRefused ||
+		strings.Count(got.stderr, "no fleet runs") != countOneTime {
+		t.Errorf(gotResult, got)
+	}
+}
+
 func TestFleet_byHand(t *testing.T) {
 	t.Parallel()
 
@@ -165,7 +218,7 @@ func TestFleet_byHand(t *testing.T) {
 
 	for _, args := range [][]string{
 		{cmdDo, cmdPlugIn, "--all"},
-		{cmdDo, "token", "AABBCCDD", argStation, stationID},
+		{cmdDo, cmdToken, "AABBCCDD", argStation, stationID},
 		{cmdSpeed, "10"},
 	} {
 		got = fleet(args...)
@@ -210,6 +263,20 @@ func TestFleetList(t *testing.T) {
 
 	if got.stdout != want {
 		t.Errorf("JSON: %+v", got)
+	}
+}
+
+// The CSMS address can come with fleet run, and only the server knows the
+// safe number of stations.
+func TestFleetList_partOfAProfile(t *testing.T) {
+	t.Parallel()
+
+	const most = 100
+
+	got := runCLI(t, cmdFleet, cmdList, argCount, "0", argProfile,
+		scriptFile(t, `{"ocppVersion":"1.6","stationId":"cp"}`))
+	if got.code != exitOK || strings.Count(got.stdout, lineEnd) != most {
+		t.Errorf(gotResult, got)
 	}
 }
 
@@ -274,6 +341,8 @@ func TestFleet_exitCodes(t *testing.T) { //nolint:funlen // a table
 
 	addr, prof := serveFake(t), fleetProfile(t)
 	script := scriptFile(t, fleetSteps)
+	wrongProfile := scriptFile(t,
+		`{"ocppVersion":"1.6","stationId":"no space "}`)
 
 	for name, test := range map[string]struct {
 		args []string
@@ -286,7 +355,8 @@ func TestFleet_exitCodes(t *testing.T) { //nolint:funlen // a table
 		"speed is no number":  {[]string{cmdSpeed, "x"}, exitUsage},
 		"speed has more text": {[]string{cmdSpeed, "2x"}, exitUsage},
 		"output of a list": {
-			[]string{cmdList, argProfile, prof, argOutput, "xml"}, exitUsage,
+			[]string{cmdList, argProfile, prof, argOutput, wrongFormat},
+			exitUsage,
 		},
 		"endless run": {
 			[]string{
@@ -294,6 +364,12 @@ func TestFleet_exitCodes(t *testing.T) { //nolint:funlen // a table
 			}, exitUsage,
 		},
 		"nothing to run": {[]string{cmdRun, argProfile, prof}, exitUsage},
+		"an empty script": {
+			[]string{cmdRun, argProfile, prof, argScript, ""}, exitUsage,
+		},
+		"a wrong identity in the list": {
+			[]string{cmdList, argProfile, wrongProfile}, exitUsage,
+		},
 		"too many stations": {
 			[]string{cmdList, argProfile, prof, argCount, "101"}, exitUsage,
 		},
