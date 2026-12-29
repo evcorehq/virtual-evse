@@ -8,6 +8,16 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- A station in a container whose reboot ends with `Aborted` can start again.
+  Before, the server kept it until a client stopped it.
+- A late `StopFleet` leaves the stations of the next fleet alone.
+- The fleet screen also sees that a station has a new history when its first
+  message has no time.
+- The Home key keeps the fleet screen at the first message while the messages
+  of a station come in again.
+
 ## [v0.3.0] - 2026-12-29
 
 A code audit made fleets, containers and the command line more reliable.
