@@ -8,6 +8,24 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `vevse` ends with exit code 1 when a right command fails on this host, for
+  example when `vevse serve` cannot use its address. That was 2, which is only
+  for a wrong command line now.
+- Every command refuses an `--output` that is not `text` or `json`.
+
+### Bug Fixes
+
+- The fleet screen forgets the marks of an old fleet. Before, an action could
+  go to every station of the new one.
+- The fleet screen shows the messages of a station again after it restarted,
+  and the list of events stays on the chosen event.
+- `vevse messages --output json` prints valid JSON for a message that is not
+  JSON.
+- A comma in a mapping of the fleet file is an error. Before, it was read as
+  two values.
+
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version

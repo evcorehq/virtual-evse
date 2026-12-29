@@ -40,6 +40,8 @@ type traffic struct {
 	// ended tells that the stream ended, for example because the station
 	// is not up yet.
 	ended bool
+	// isOld tells that the messages are those of the stream before.
+	isOld bool
 }
 
 // message is an OCPP message with its action.
@@ -111,6 +113,7 @@ func (m *Model) follow(stationID string) tea.Cmd {
 		arrived:  make(chan message, maxBatch),
 		names:    ocpplog.NewNames(version),
 		messages: nil, lines: nil, view: viewport.New(), ended: false,
+		isOld: false,
 	}
 	opened.view.KeyMap = m.keys.view()
 	m.traffic = opened
@@ -199,9 +202,20 @@ func (t *traffic) next() tea.Msg {
 	return trafficMsg{from: t, messages: batch}
 }
 
+// keep shows the messages of the stream before, until the first one of this
+// stream comes: a stream starts with all messages of the station.
+func (t *traffic) keep(before *traffic) {
+	t.messages, t.lines, t.view = before.messages, before.lines, before.view
+	t.isOld = true
+}
+
 // add appends messages. A user who reads older ones keeps their place.
 func (t *traffic) add(colors *theme, batch []message) {
 	isLive := t.view.AtBottom()
+
+	if t.isOld {
+		t.messages, t.lines, t.isOld = nil, nil, false
+	}
 
 	t.messages = append(t.messages, batch...)
 	for _, each := range batch {

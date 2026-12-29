@@ -36,6 +36,9 @@ const (
 	outputJSON = "json"
 )
 
+// wrapEncode wraps errFailed and the error of an encoder.
+const wrapEncode = "%w: encode output: %w"
+
 const (
 	defaultServer = "127.0.0.1:50051"
 	serverEnv     = "VEVSE_SERVER"
@@ -47,8 +50,9 @@ var errUsage = errors.New("usage")
 // errVersion means the server speaks another API version.
 var errVersion = errors.New("server speaks another API version")
 
-// errFailed means that a script did not run to its end, or that a fleet has
-// failed sessions.
+// errFailed means that the command line is right, but the command could not
+// do its work: a script did not run to its end, a fleet has failed sessions,
+// or this host refused something.
 var errFailed = errors.New("failed")
 
 // options are the global flags.
@@ -115,6 +119,9 @@ func newRoot(opts *options) *cobra.Command {
 		Short:         "Virtual EVSE: charging stations driven by EVerest",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		PersistentPreRunE: func(*cobra.Command, []string) error {
+			return opts.checkOutput()
+		},
 	}
 
 	root.PersistentFlags().StringVar(&opts.server, "server", "",
@@ -130,6 +137,15 @@ func newRoot(opts *options) *cobra.Command {
 		newTUI(opts))
 
 	return root
+}
+
+func (o *options) checkOutput() error {
+	if o.output != outputText && o.output != outputJSON {
+		return fmt.Errorf("%w: --output %q is not text or json", errUsage,
+			o.output)
+	}
+
+	return nil
 }
 
 // address returns the server address from the flag, the environment or
@@ -166,11 +182,6 @@ func (o *options) client(
 func (o *options) connect(
 	ctx context.Context,
 ) (*grpc.ClientConn, func(), error) {
-	if o.output != outputText && o.output != outputJSON {
-		return nil, nil, fmt.Errorf("%w: --output %q is not text or json",
-			errUsage, o.output)
-	}
-
 	conn, err := grpc.NewClient(o.address(),
 		grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -202,7 +213,7 @@ func (o *options) print(text string, value any) error {
 	if o.output == outputJSON {
 		data, err := json.Marshal(value)
 		if err != nil {
-			return fmt.Errorf("encode output: %w", err)
+			return fmt.Errorf(wrapEncode, errFailed, err)
 		}
 
 		text = string(data)
@@ -210,7 +221,7 @@ func (o *options) print(text string, value any) error {
 
 	_, err := fmt.Fprintln(o.out, text)
 	if err != nil {
-		return fmt.Errorf("write output: %w", err)
+		return fmt.Errorf("%w: write output: %w", errFailed, err)
 	}
 
 	return nil

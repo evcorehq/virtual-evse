@@ -23,8 +23,8 @@ import (
 	"google.golang.org/grpc"
 )
 
-// wrapServe prefixes the errors of serve.
-const wrapServe = "serve: %w"
+// wrapServe wraps errFailed and an error of serve.
+const wrapServe = "%w: serve: %w"
 
 // stopWait bounds how long serve waits for its stations to stop, and
 // callsWait how long it waits for running calls, such as an open event
@@ -69,7 +69,7 @@ func newServe() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&flags.grpc, "grpc", "127.0.0.1:50051",
+	cmd.Flags().StringVar(&flags.grpc, "grpc", defaultServer,
 		"address of the gRPC API; the API has no TLS and no auth, so "+
 			"an address off the loopback exposes the station controls "+
 			"and each profile's basic_auth_password")
@@ -102,12 +102,12 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 		NewStation: newStation, Machine: flags.machine(),
 	})
 	if err != nil {
-		return fmt.Errorf(wrapServe, err)
+		return fmt.Errorf(wrapServe, errFailed, err)
 	}
 
 	listener, err := flags.listen(ctx)
 	if err != nil {
-		return fmt.Errorf(wrapServe, err)
+		return fmt.Errorf(wrapServe, errFailed, err)
 	}
 
 	// A call that starts a station cleans up after itself, so Stop waits
@@ -122,7 +122,7 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 
 	err = grpcServer.Serve(listener)
 	if err != nil {
-		return fmt.Errorf(wrapServe, err)
+		return fmt.Errorf(wrapServe, errFailed, err)
 	}
 
 	// Stop the stations even though ctx has ended.

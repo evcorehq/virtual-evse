@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image/color"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -255,6 +256,17 @@ func TestView_smallTerminal(t *testing.T) {
 	if got := model.render(); !strings.Contains(got, "80 by 24") {
 		t.Errorf("got %q, want a request for a larger terminal", got)
 	}
+
+	press(model, escape)
+
+	side := model.side
+	model.Update(tea.MouseClickMsg{
+		X: 1, Y: minHeight - barsHeight, Button: tea.MouseLeft,
+	})
+
+	if model.side != side {
+		t.Error("a click goes to a pane that does not show")
+	}
 }
 
 // TestView_hostileText checks that no text of a CSMS reaches the terminal
@@ -270,6 +282,23 @@ func TestView_hostileText(t *testing.T) {
 
 	if got := screen(t, model); strings.ContainsAny(got, "\x1b\a") {
 		t.Errorf("screen holds a control character: %q", got)
+	}
+}
+
+func TestClean(t *testing.T) {
+	t.Parallel()
+
+	for text, want := range map[string]string{
+		"cp001 ✓ é":    "cp001 ✓ é",
+		"\x1b]0;t\a":   "�]0;t�",
+		"a\nb\tc":      "a�b�c",
+		"a\u202eb":     "a�b", // turns the direction of the line
+		"a\u200bb":     "a�b", // has no width
+		"\u009b31mred": "�31mred",
+	} {
+		if got := clean(text); got != want {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
 	}
 }
 
@@ -399,6 +428,38 @@ func TestEvents(t *testing.T) {
 	}
 }
 
+// The server keeps the newest events only.
+func TestEvents_oldestDropped(t *testing.T) {
+	t.Parallel()
+
+	state := testFleet(1)
+	state.Log = nil
+
+	for index := range 5 {
+		state.Log = append(state.Log, &vevseapi.FleetEntry{
+			Time: timestamppb.New(time.Unix(int64(index), 0)), StationId: cp1,
+			Text: "event: reboot",
+		})
+	}
+
+	model := newTestModel(t)
+	model.Update(fleetMsg{fleet: state, err: nil})
+	press(model, "3", keyUp)
+
+	for _, test := range []struct{ dropped, want int }{{2, 1}, {1, 0}} {
+		next := testFleet(1)
+		next.Log = slices.Concat(state.GetLog()[test.dropped:],
+			[]*vevseapi.FleetEntry{{Text: "event: car-fault"}})
+		state = next
+
+		model.Update(fleetMsg{fleet: state, err: nil})
+
+		if got := model.events.Cursor(); got != test.want {
+			t.Errorf("the cursor is on row %d, want %d", got, test.want)
+		}
+	}
+}
+
 // click clicks on the first place of the screen that shows text.
 func click(t *testing.T, model *Model, text string) tea.Cmd {
 	t.Helper()
@@ -522,6 +583,29 @@ func TestMark(t *testing.T) {
 	model.Update(fleetMsg{fleet: nil, err: status.Error(codes.NotFound, "")})
 	model.Update(fleetMsg{fleet: testFleet(6), err: nil})
 	wantNone(t, model, marked)
+}
+
+// Marks of a fleet before must not count: an action on as many stations as
+// the fleet has goes to every station.
+func TestMark_anotherFleet(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 4)
+	press(model, "a")
+
+	next := testFleet(4)
+	for index, one := range next.GetStations()[1:] {
+		one.StationId = fmt.Sprintf("other%d", index)
+	}
+
+	model.Update(fleetMsg{fleet: next, err: nil})
+	wantTexts(t, model, "1 ✓")
+
+	whom, stationIDs := model.target()
+	if whom != "1 station" || !slices.Equal(stationIDs, []string{cp1}) {
+		t.Errorf("an action goes to %s: %q, want only %s", whom, stationIDs,
+			cp1)
+	}
 }
 
 func TestActions(t *testing.T) {
@@ -784,6 +868,27 @@ func TestStation_scroll(t *testing.T) {
 	if got := len(model.traffic.messages); got != maxMessages {
 		t.Errorf("keeps %d messages, want %d", got, maxMessages)
 	}
+}
+
+// The messages come back when the station starts again. Until then the screen
+// keeps the old ones.
+func TestStation_startsAgain(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 1)
+	open(model, cp1)
+	arrive(model, 3)
+	model.Update(trafficMsg{from: model.traffic, messages: nil})
+	wantTexts(t, model, "{3}", "no connection to the station")
+
+	model.Update(tickMsg{})
+	wantTexts(t, model, "{3}")
+
+	number := len(model.traffic.messages) + 1
+
+	arrive(model, 1) // the first message of the new stream
+	wantTexts(t, model, fmt.Sprintf("{%d}", number))
+	wantNone(t, model, "{3}")
 }
 
 func TestStation_ended(t *testing.T) {

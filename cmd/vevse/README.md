@@ -25,7 +25,7 @@ Output is plain text, or JSON with --output json. Exit codes:
 
 ```text
 0  success
-1  the server refused the request
+1  the server refused the request, or the command failed
 2  wrong command line
 3  the server cannot be reached, or speaks another API version
 ```

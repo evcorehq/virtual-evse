@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -472,16 +473,14 @@ func newFleetSpeed(opts *options) *cobra.Command {
 		ctx context.Context, client vevseapi.FleetServiceClient,
 		args []string,
 	) error {
-		var speed int32
-
-		_, err := fmt.Sscanf(args[speedArg]+"\n", "%d\n", &speed)
+		speed, err := strconv.ParseInt(args[speedArg], decimal, int32Bits)
 		if err != nil {
 			return fmt.Errorf("%w: speed %q is not a number", errUsage,
 				args[speedArg])
 		}
 
 		_, err = client.SetFleetSpeed(ctx,
-			&vevseapi.SetFleetSpeedRequest{Speed: speed})
+			&vevseapi.SetFleetSpeedRequest{Speed: int32(speed)})
 		if err != nil {
 			return err //nolint:wrapcheck // keeps the gRPC status
 		}
