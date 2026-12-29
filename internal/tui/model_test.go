@@ -922,6 +922,33 @@ func TestStation_startsAgainWhileReading(t *testing.T) {
 	wantTexts(t, model, "{66}", "live")
 }
 
+// The new stream also brings the messages that the screen let go.
+func TestStation_startsAgainAfterALongHistory(t *testing.T) {
+	t.Parallel()
+
+	const history = maxMessages + maxMessages/2
+
+	model := withFleet(t, 1)
+	open(model, cp1)
+	arrive(model, history)
+	press(model, "0", keyUp, keyUp, keyUp)
+
+	reads := func() string {
+		return model.traffic.messages[model.traffic.view.YOffset()].Content
+	}
+	want := reads()
+
+	model.Update(trafficMsg{from: model.traffic, messages: nil})
+	model.Update(tickMsg{})
+
+	model.traffic.forget() // so that arrive counts from 1 again
+	arrive(model, history)
+
+	if got := reads(); got != want {
+		t.Errorf("shows message %s, want %s", got, want)
+	}
+}
+
 func TestStation_ended(t *testing.T) {
 	t.Parallel()
 
