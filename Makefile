@@ -86,9 +86,9 @@ test-bench: ## Run the benchmarks for BENCH_TIME (default 1s) into reports/bench
 	@mkdir -p reports
 	@go test -mod=readonly -run '^$$' -bench=. -benchtime=$(BENCH_TIME) -benchmem ./... | tee reports/bench.txt
 
-test-scripts: ## Run the bats tests of the shell scripts (scripts/*.bats). Needs bats.
+test-scripts: ## Run the bats tests of the shell scripts (scripts and rig). Needs bats.
 	@echo -e "\n--- \033[1;32mScript tests\033[0m ---"
-	@bats scripts
+	@bats scripts rig
 
 ##@ API changes
 API_BASE ?= origin/main

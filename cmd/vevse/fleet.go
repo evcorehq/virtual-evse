@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 	"unicode"
@@ -23,26 +22,31 @@ import (
 )
 
 const (
-	flagCount   = "count"
-	flagAll     = "all"
-	space       = " "
-	flagProfile = "profile"
-	defaultRamp = time.Minute
-	normalSpeed = 1
-	oneSession  = 1
-	noEnd       = 0
-	noSeed      = 0
-	safeCount   = 0
-	speedArg    = 0
-	pollEvery   = time.Second
-	stopLimit   = 3 * time.Minute
+	flagCount    = "count"
+	flagAll      = "all"
+	space        = " "
+	flagProfile  = "profile"
+	flagCSMS     = "csms-url"
+	everyVersion = ""
+	defaultRamp  = time.Minute
+	normalSpeed  = 1
+	oneSession   = 1
+	noEnd        = 0
+	noSeed       = 0
+	safeCount    = 0
+	speedArg     = 0
+	pollEvery    = time.Second
+	stopLimit    = 3 * time.Minute
 )
 
 // planFlags are the flags that describe a fleet.
 type planFlags struct {
+	config   string
+	inside   map[string]string // the texts that the config file holds itself
 	profile  string
 	ocpp     string
 	shuffle  bool
+	csmsURLs string
 	count    int32
 	script   string
 	sessions int32
@@ -56,6 +60,10 @@ type planFlags struct {
 
 // who adds the flags that give the identities.
 func (p *planFlags) who(cmd *cobra.Command) {
+	cmd.Flags().StringVarP(&p.config, flagConfig, "f", "",
+		"YAML file with these flags as keys; a flag of the command line "+
+			"wins over the file")
+	cmd.PreRunE = p.loadConfig
 	cmd.Flags().StringVar(&p.profile, flagProfile, "",
 		"profile file; its stationId is the start of each identity")
 	cmd.Flags().StringVar(&p.ocpp, "ocpp", "",
@@ -70,9 +78,53 @@ func (p *planFlags) who(cmd *cobra.Command) {
 
 // versions returns the versions of --ocpp, or none.
 func (p *planFlags) versions() []string {
-	return strings.FieldsFunc(p.ocpp, func(char rune) bool {
+	return listOf(p.ocpp)
+}
+
+// listOf splits a list at its commas and spaces.
+func listOf(text string) []string {
+	return strings.FieldsFunc(text, func(char rune) bool {
 		return char == ',' || unicode.IsSpace(char)
 	})
+}
+
+// connect puts the addresses of --csms-url in the plan.
+func (p *planFlags) connect(req *vevseapi.StartFleetRequest) error {
+	seen := map[string]bool{}
+
+	for _, text := range listOf(p.csmsURLs) {
+		one := addressOf(text)
+		if seen[one.version] {
+			return fmt.Errorf("%w: --csms-url has two addresses for the "+
+				"same stations", errUsage)
+		}
+
+		seen[one.version] = true
+
+		if one.version == everyVersion {
+			req.Profile.CsmsUrl = one.csmsURL
+		} else {
+			req.CsmsUrls[one.version] = one.csmsURL
+		}
+	}
+
+	return nil
+}
+
+// address is the CSMS address of one OCPP version, or of every one.
+type address struct {
+	version, csmsURL string
+}
+
+// addressOf reads URL or VERSION=URL. A URL can have a "=" too, after its
+// scheme.
+func addressOf(text string) address {
+	version, csmsURL, found := strings.Cut(text, "=")
+	if !found || strings.Contains(version, ":") {
+		return address{version: everyVersion, csmsURL: text}
+	}
+
+	return address{version: version, csmsURL: csmsURL}
 }
 
 // all adds every flag.
@@ -82,15 +134,18 @@ func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 		"number of stations, at most 100; 0 takes the safe number")
 	cmd.Flags().BoolVar(&p.force, "force", false,
 		"allow more stations than the safe number")
-	cmd.Flags().StringVar(&p.script, "script", "",
+	cmd.Flags().StringVar(&p.script, flagScript, "",
 		"script that each station runs once per session")
+	cmd.Flags().StringVar(&p.csmsURLs, flagCSMS, "",
+		"address of the CSMS, in place of the one in the profile: "+
+			"URL for all stations, or VERSION=URL,VERSION=URL")
 	cmd.Flags().Int32Var(&p.sessions, "sessions", sessions,
 		"sessions per station; 0 goes on until the fleet stops")
 	cmd.Flags().DurationVar(&p.ramp, "ramp", defaultRamp,
 		"time over which the stations start")
 	cmd.Flags().Int32Var(&p.speed, "speed", normalSpeed,
 		"speed of the waits in the script, 1 to 10")
-	cmd.Flags().StringVar(&p.random, "random", "",
+	cmd.Flags().StringVar(&p.random, flagRandom, "",
 		"file with the random events, one per line, such as "+
 			`"5% unplug-early": the chance per charging session`)
 	p.demand.flags(cmd)
@@ -104,15 +159,21 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		Ramp: durationpb.New(p.ramp), Speed: p.speed,
 		Random: "", Seed: p.seed, Force: p.force,
 		OcppVersions: p.versions(), RandomVersions: p.shuffle,
+		CsmsUrls: map[string]string{},
 	}
 
-	err := readProfile(p.profile, req.GetProfile())
+	err := p.readProfile(req.GetProfile())
+	if err != nil {
+		return nil, err
+	}
+
+	err = p.connect(req)
 	if err != nil {
 		return nil, err
 	}
 
 	// The server parses the files again. Here an error names the file.
-	req.Script, err = readChecked(p.script, func(text io.Reader) error {
+	req.Script, err = p.readChecked(p.script, func(text io.Reader) error {
 		_, err := script.Parse(text)
 
 		return err //nolint:wrapcheck // readChecked wraps it
@@ -121,7 +182,7 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		return nil, err
 	}
 
-	req.Random, err = readChecked(p.random, func(text io.Reader) error {
+	req.Random, err = p.readChecked(p.random, func(text io.Reader) error {
 		_, err := chance.Parse(text)
 
 		return err //nolint:wrapcheck // readChecked wraps it
@@ -132,14 +193,16 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 
 // readChecked returns the content of a file that check accepts, or nothing
 // without a path.
-func readChecked(path string, check func(io.Reader) error) (string, error) {
+func (p *planFlags) readChecked(
+	path string, check func(io.Reader) error,
+) (string, error) {
 	if path == "" {
 		return "", nil
 	}
 
-	text, err := os.ReadFile(path) //nolint:gosec // the user's own file
+	text, err := p.readFile(path)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", errUsage, err)
+		return "", err
 	}
 
 	err = check(bytes.NewReader(text))
@@ -231,7 +294,7 @@ func newFleetRun(opts *options) *cobra.Command {
 	}
 	plan.all(cmd, oneSession)
 	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
-	_ = cmd.MarkFlagRequired("script")    // the flag exists
+	_ = cmd.MarkFlagRequired(flagScript)  // the flag exists
 	cmd.RunE = fleetAction(opts, func(
 		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
 	) error {
@@ -469,11 +532,39 @@ type identityJSON struct {
 	Version   string `json:"ocpp_version"`
 }
 
+// readProfile reads the profile of the fleet.
+func (p *planFlags) readProfile(prof *vevseapi.Profile) error {
+	data, err := p.readFile(p.profile)
+	if err != nil {
+		return err
+	}
+
+	return parseProfile(p.profile, data, prof)
+}
+
+// checkVersions refuses for fleet list what the server refuses for a fleet.
+func (p *planFlags) checkVersions() error {
+	if p.shuffle && len(p.versions()) == noEnd {
+		return fmt.Errorf("%w: --ocpp-random needs --ocpp", errUsage)
+	}
+
+	for _, version := range p.versions() {
+		switch profile.Version(version) {
+		case profile.OCPP16, profile.OCPP201, profile.OCPP21:
+		default:
+			return fmt.Errorf("%w: OCPP version %q is unknown", errUsage,
+				version)
+		}
+	}
+
+	return nil
+}
+
 // identities returns what fleet list prints: the stations and their password.
 func (p *planFlags) identities() ([]fleet.Identity, string, error) {
 	var prof vevseapi.Profile
 
-	err := readProfile(p.profile, &prof)
+	err := p.readProfile(&prof)
 	if err != nil {
 		return nil, "", err
 	}
@@ -489,6 +580,11 @@ func (p *planFlags) identities() ([]fleet.Identity, string, error) {
 
 	for _, version := range p.versions() {
 		plan.Versions = append(plan.Versions, profile.Version(version))
+	}
+
+	err = p.checkVersions()
+	if err != nil {
+		return nil, "", err
 	}
 
 	if p.shuffle && p.seed == noSeed {

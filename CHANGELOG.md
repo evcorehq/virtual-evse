@@ -23,6 +23,12 @@ with the section names of Conventional Changelog. The project follows
   sequence, or at random with `--ocpp-random`. The gRPC API has the new fields
   `StartFleetRequest.ocpp_versions` and `random_versions`,
   `FleetStation.ocpp_version` and `FleetAnswers.ocpp_version`.
+- `--csms-url` sets the CSMS address of a fleet: one for all stations, or one
+  per version, such as `1.6=ws://old/,2.1=ws://new/`. The gRPC API has the new
+  field `StartFleetRequest.csms_urls`, and `fleet.Plan` has `CSMSURLs`.
+- `--config fleet.yml` reads the options of a fleet from a YAML file
+  ([ADR 0018](docs/adr/0018-config-file-of-a-fleet.md)). A flag of the command
+  line wins over the file.
 - `fleet status`, the summary and `vevse tui` show the version of each station,
   and count the sessions and the answers of the CSMS per version. The JSON of
   `fleet list` has the new member `ocpp_version`.

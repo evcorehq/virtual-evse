@@ -5,6 +5,7 @@ package fleet
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/chance"
@@ -46,6 +47,10 @@ type Plan struct {
 	// RandomVersions gives each station one of Versions at random instead,
 	// so a small fleet can miss one.
 	RandomVersions bool
+	// CSMSURLs gives the stations of a version a CSMS address of their
+	// own, in place of the one of the profile. Each version must be one of
+	// the fleet.
+	CSMSURLs map[profile.Version]string
 	// Count is the number of stations, 1 to [MaxCount].
 	Count int
 	// Script runs once per session on each station. An empty one leaves
@@ -128,10 +133,36 @@ func (p Plan) versionOf(number int) profile.Version {
 	}
 }
 
+// checkAddresses refuses an address that no station would use.
+func (p Plan) checkAddresses() error {
+	for version := range p.CSMSURLs {
+		if !p.speaks(version) {
+			return invalid("a CSMS address for OCPP %s, which no station "+
+				"speaks", version)
+		}
+	}
+
+	return nil
+}
+
+// speaks says whether version is one of the fleet.
+func (p Plan) speaks(version profile.Version) bool {
+	if len(p.Versions) == none {
+		return version == p.Profile.OCPPVersion
+	}
+
+	return slices.Contains(p.Versions, version)
+}
+
 func (p Plan) checkProfile() error {
+	err := p.checkAddresses()
+	if err != nil {
+		return err
+	}
+
 	last := p.Identities()[p.Count-one] // it has the longest identity
 
-	err := p.profileOf(last).Validate()
+	err = p.profileOf(last).Validate()
 	if err != nil {
 		return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
 	}
@@ -166,6 +197,10 @@ func (p Plan) profileOf(identity Identity) profile.Profile {
 	prof := p.Profile
 	prof.StationID = identity.StationID
 	prof.OCPPVersion = identity.OCPPVersion
+
+	if csmsURL, ok := p.CSMSURLs[identity.OCPPVersion]; ok {
+		prof.CSMSURL = csmsURL
+	}
 
 	if prof.MeterInterval == none {
 		prof.MeterInterval = MeterInterval

@@ -20,6 +20,7 @@ const (
 	cmdFleet    = "fleet"
 	errorAndRun = "%v: %+v"
 	argOCPP     = "--ocpp"
+	argCSMS     = "--csms-url"
 	cmdStatus   = "status"
 	argCount    = "--count"
 	argScript   = "--script"
@@ -122,7 +123,7 @@ func TestFleet_byHand(t *testing.T) {
 	}
 
 	got := fleet(cmdStart, argProfile, fleetProfile(t), argCount, countOne,
-		argRamp, noRamp)
+		argRamp, noRamp, argCSMS, "ws://all/,1.6=ws://old/")
 	if got.code != exitOK {
 		t.Fatalf(wrong, got)
 	}
@@ -260,6 +261,9 @@ func TestFleet_exitCodes(t *testing.T) {
 				"--ocpp-random",
 			}, exitUsage,
 		},
+		"unknown version in the list": {
+			[]string{cmdList, argProfile, prof, argOCPP, "3"}, exitUsage,
+		},
 		"unknown version": {
 			[]string{cmdStart, argProfile, prof, argOCPP, "3"}, exitRefused,
 		},
@@ -287,6 +291,25 @@ func TestFleet_exitCodes(t *testing.T) {
 			test.args...)...)
 		if got.code != test.code {
 			t.Errorf("%s: got %+v, want exit %d", name, got, test.code)
+		}
+	}
+}
+
+func TestFleetStart_wrongAddress(t *testing.T) {
+	t.Parallel()
+
+	addr, prof := serveFake(t), fleetProfile(t)
+
+	for csmsURL, code := range map[string]int{
+		"2.1=ws://b/":             exitRefused, // no station speaks 2.1
+		"csms?a=b":                exitRefused,
+		"ws://a/?key=1,ws://b/":   exitUsage,
+		"1.6=ws://a/,1.6=ws://b/": exitUsage,
+	} {
+		got := runCLI(t, argServer, addr, cmdFleet, cmdStart, argProfile,
+			prof, argCSMS, csmsURL)
+		if got.code != code {
+			t.Errorf("%s: got %+v, want exit %d", csmsURL, got, code)
 		}
 	}
 }

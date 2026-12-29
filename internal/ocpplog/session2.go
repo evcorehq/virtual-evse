@@ -78,7 +78,8 @@ func (d decoders) isStep(step string, call Message) bool {
 // status returns RegistrationStatusEnumType for BootNotification, and
 // AuthorizationStatusEnumType of idTokenInfo for the others. The CSMS leaves
 // idTokenInfo out of the response to an event without an idToken. The end of
-// a transaction needs no status: the transaction is over either way.
+// a transaction needs no status: the transaction is over either way. Meter
+// values need only an answer.
 func (d decoders) status(step string, payload []byte) (string, error) {
 	read := d.transaction
 
@@ -95,7 +96,7 @@ func (d decoders) status(step string, payload []byte) (string, error) {
 		return "", fmt.Errorf("%s: %w", step, err)
 	}
 
-	if step == StepEnded {
+	if step == StepEnded || step == StepMeter {
 		return "", nil
 	}
 

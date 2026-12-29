@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+	"go.yaml.in/yaml/v3"
+)
+
+const (
+	flagConfig  = "config"
+	flagScript  = "script"
+	flagRandom  = "random"
+	wrapValue   = "%w: %w"
+	pairSize    = 2
+	firstOfPair = 0
+)
+
+var (
+	errOption = errors.New("unknown option")
+	errValue  = errors.New("wrong kind of value")
+)
+
+// loadConfig takes the options of the --config file (ADR 0018). A flag of
+// the command line wins over the file.
+func (p *planFlags) loadConfig(cmd *cobra.Command, _ []string) error {
+	if p.config == "" {
+		return nil
+	}
+
+	values, err := readConfig(p.config)
+	if err != nil {
+		return fmt.Errorf("%w: %s: %w", errUsage, p.config, err)
+	}
+
+	for name, value := range values {
+		err = p.setFlag(cmd.Flags().Lookup(name), &value, cmd.Flags())
+		if err != nil {
+			return fmt.Errorf("%w: %s: %s: %w", errUsage, p.config, name,
+				err)
+		}
+	}
+
+	return nil
+}
+
+// readConfig returns the values of a config file by option. Its options are
+// the flags of fleet run. fleet list takes the same file, and skips what it
+// has no use for.
+func readConfig(path string) (map[string]yaml.Node, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // the user's own file
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller does
+	}
+
+	var values map[string]yaml.Node
+
+	err = yaml.Unmarshal(data, &values)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller does
+	}
+
+	known := &cobra.Command{}
+	new(planFlags).all(known, noEnd)
+
+	for name := range values {
+		if name == flagConfig || known.Flags().Lookup(name) == nil {
+			return nil, fmt.Errorf("%w: %q", errOption, name)
+		}
+	}
+
+	return values, nil
+}
+
+// setFlag gives a flag its value of the file. A nil flag is one that the
+// command does not have.
+func (p *planFlags) setFlag(
+	flag *pflag.Flag, value *yaml.Node, flags *pflag.FlagSet,
+) error {
+	if flag == nil || flag.Changed {
+		return nil
+	}
+
+	text, err := p.flagText(flag.Name, value)
+	if err != nil {
+		return err
+	}
+
+	return flags.Set(flag.Name, text) //nolint:wrapcheck // the caller does
+}
+
+// flagText returns a value of the file as the command line has it.
+func (p *planFlags) flagText(name string, value *yaml.Node) (string, error) {
+	switch value.Kind { //nolint:exhaustive // the others are wrong
+	case yaml.ScalarNode:
+		if name == flagProfile || isLines(name) {
+			return p.besideConfig(value.Value), nil
+		}
+
+		return value.Value, nil
+	case yaml.SequenceNode:
+		return p.listText(name, value)
+	case yaml.MappingNode:
+		return p.mapText(name, value)
+	default:
+		return "", errValue
+	}
+}
+
+// isLines says whether the option is a file whose lines can stand in the
+// config file.
+func isLines(name string) bool {
+	return name == flagScript || name == flagRandom
+}
+
+func (p *planFlags) listText(name string, value *yaml.Node) (string, error) {
+	var items []string
+
+	err := value.Decode(&items)
+	if err != nil {
+		return "", fmt.Errorf(wrapValue, errValue, err)
+	}
+
+	if isLines(name) {
+		return p.keep(name, strings.Join(items, "\n")+"\n"), nil
+	}
+
+	return strings.Join(items, ","), nil
+}
+
+func (p *planFlags) mapText(name string, value *yaml.Node) (string, error) {
+	switch name {
+	case flagProfile:
+		return p.keepProfile(value)
+	case flagCSMS:
+		return pairs(value), nil
+	default:
+		return "", errValue
+	}
+}
+
+// besideConfig returns a path of the file, which starts at its folder.
+func (p *planFlags) besideConfig(path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+
+	return filepath.Join(filepath.Dir(p.config), path)
+}
+
+// keep holds a text that is in the file itself, and returns the name that
+// stands for its path.
+func (p *planFlags) keep(name, text string) string {
+	place := p.config + "#" + name
+
+	if p.inside == nil {
+		p.inside = map[string]string{}
+	}
+
+	p.inside[place] = text
+
+	return place
+}
+
+// keepProfile holds a profile that is in the file itself. The values go on
+// as text, which the JSON form of the API takes for every field. So 1.6 is
+// a version and no number.
+func (p *planFlags) keepProfile(value *yaml.Node) (string, error) {
+	var fields map[string]string
+
+	err := value.Decode(&fields)
+	if err != nil {
+		return "", fmt.Errorf(wrapValue, errValue, err)
+	}
+
+	data, err := json.Marshal(fields)
+	if err != nil {
+		return "", fmt.Errorf(wrapValue, errValue, err)
+	}
+
+	return p.keep(flagProfile, string(data)), nil
+}
+
+// readFile returns the content of a file, or of its part of the config.
+func (p *planFlags) readFile(path string) ([]byte, error) {
+	if text, ok := p.inside[path]; ok {
+		return []byte(text), nil
+	}
+
+	data, err := os.ReadFile(path) //nolint:gosec // the user's own file
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errUsage, err)
+	}
+
+	return data, nil
+}
+
+// pairs returns a mapping as KEY=VALUE, separated by commas. A mapping has
+// its keys and values in turn.
+func pairs(value *yaml.Node) string {
+	var (
+		list []string
+		key  string
+	)
+
+	for index, node := range value.Content {
+		if index%pairSize == firstOfPair {
+			key = node.Value
+		} else {
+			list = append(list, key+"="+node.Value)
+		}
+	}
+
+	return strings.Join(list, ",")
+}

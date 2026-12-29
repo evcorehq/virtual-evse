@@ -35,6 +35,10 @@ OCPP 1.6 messages.
    used the 120 s of EVerest.
 6. **The answers of the CSMS are counted per version**, since the versions
    share actions such as BootNotification.
+7. **One CSMS address, or one per version.** The stations share the address of
+   the profile, and `--csms-url 1.6=URL,2.1=URL` gives versions their own.
+   Some CSMSs listen on a port per version. The server checks every address
+   before it starts a station.
 
 The rest of the profile is shared. One EVSE per charger and security profiles
 0 and 1 stay the limits.

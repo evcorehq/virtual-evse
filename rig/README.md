@@ -39,7 +39,8 @@ rig/session.sh engine ../ocpp-conformance out/engine
 OCPP_VERSION=2.1 rig/session.sh engine ../ocpp-conformance out/engine-2.1
 ```
 
-`OCPP_VERSION` is `1.6` (the default), `2.0.1` or `2.1`. On a host with EVerest in
+`OCPP_VERSION` is `1.6` (the default), `2.0.1` or `2.1`. On a host with EVerest
+in
 `/opt/everest` and Mosquitto, `VEVSE_IMAGE=native` runs `vevse serve` on the
 host instead of in the image. The script header lists every setting.
 
@@ -82,7 +83,8 @@ station sent the request and the CSMS answered. The steps of OCPP 1.6:
 | StopTransaction | a CALLRESULT |
 
 The steps of OCPP 2.0.1 and 2.1, where one message,
-TransactionEvent, reports the whole transaction (Part 2, use cases E02, E06 and J02):
+TransactionEvent, reports the whole transaction (Part 2, use cases E02, E06 and
+J02):
 
 | Step | Message | Passes when the CSMS answers |
 | --- | --- | --- |

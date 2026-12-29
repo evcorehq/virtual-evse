@@ -31,6 +31,7 @@ type ledger struct {
 	started int             // transactions of this session
 	open    map[string]bool // those that are not stopped
 	refusal string          // the last refusal of this session
+	isCut   bool            // a refusal ended a transaction
 	news    chan struct{}   // closed and replaced at each answer
 }
 
@@ -39,7 +40,8 @@ func newLedger(shared *records, version profile.Version) *ledger {
 		records: shared, version: version,
 		pairs: ocpplog.NewExchanges(version), mu: sync.Mutex{},
 		booted: false, started: none, open: map[string]bool{}, refusal: "",
-		news: make(chan struct{}),
+		isCut: false,
+		news:  make(chan struct{}),
 	}
 }
 
@@ -73,7 +75,7 @@ func (l *ledger) enter(exchange ocpplog.Exchange) {
 		// The station ends the transaction itself (OCPP 2.x, use case E05).
 		if exchange.Phase == ocpplog.PhaseRefused &&
 			l.open[exchange.TransactionID] {
-			l.started--
+			l.isCut = true
 			delete(l.open, exchange.TransactionID)
 		}
 	case exchange.Action == ocpplog.StepBoot:
@@ -95,6 +97,7 @@ func (l *ledger) begin() {
 
 	l.started = none
 	l.refusal = ""
+	l.isCut = false
 	clear(l.open)
 }
 
@@ -132,7 +135,7 @@ func (l *ledger) settle(
 
 	return l.await(ctx, func() error {
 		switch {
-		case l.started < least && l.refusal != "":
+		case l.isCut, l.started < least && l.refusal != "":
 			return fmt.Errorf("%w %s", errRefused, l.refusal)
 		case l.started < least:
 			return errNotStarted

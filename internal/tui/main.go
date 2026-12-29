@@ -21,7 +21,12 @@ const (
 	// actionWidth fits the longest action, SecurityEventNotification.
 	actionWidth = 25
 	// timesWidth is the room for the numbers of the answers.
-	timesWidth = 42
+	timesWidth = 36
+	// shortAction is the least room to add the version.
+	shortAction = 18
+	// The places of the columns that depend on the width.
+	actionColumn  = 1
+	versionColumn = 2
 )
 
 // fillAnswers brings the table of the answers up to date: how the CSMS
@@ -50,7 +55,7 @@ func (m *Model) fillAnswers(width, height int) {
 		}
 	}
 
-	setGrid(&m.answers, width, height, []table.Column{
+	columns := []table.Column{
 		{Title: "", Width: 1},
 		{Title: "Request", Width: min(actionWidth, width-timesWidth)},
 		{Title: "OCPP", Width: versionWidth},
@@ -58,7 +63,20 @@ func (m *Model) fillAnswers(width, height int) {
 		{Title: "Refused", Width: numberWidth},
 		{Title: "Average", Width: averageWidth},
 		{Title: "Longest", Width: none},
-	}, rows)
+	}
+
+	// A narrow panel has no room for the version.
+	if width < timesWidth+shortAction {
+		columns = slices.Delete(columns, versionColumn, versionColumn+1)
+		for index, row := range rows {
+			rows[index] = slices.Delete(row, versionColumn, versionColumn+1)
+		}
+	} else {
+		columns[actionColumn].Width = min(actionWidth,
+			width-timesWidth-versionWidth-1)
+	}
+
+	setGrid(&m.answers, width, height, columns, rows)
 }
 
 // answersPanel shows how the CSMS answers.
