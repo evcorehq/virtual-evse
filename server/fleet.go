@@ -284,17 +284,22 @@ func (s *Server) awaitReboots(
 			return statusOf(ctx.Err())
 		}
 
-		s.mu.Lock()
-		isLeft := found.isLeft
-		s.mu.Unlock()
-
-		if isLeft {
+		if s.stillRuns(stationID, found) {
 			return status.Errorf(codes.Internal,
 				"station %s did not stop after its reboot", stationID)
 		}
 	}
 
 	return nil
+}
+
+// stillRuns tells whether a reboot failed and left a station that runs.
+// Another stop can have removed it since.
+func (s *Server) stillRuns(stationID string, found *entry) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return found.isLeft && s.stations[stationID] == found
 }
 
 func (s *Server) currentFleet() (*fleetRun, error) {

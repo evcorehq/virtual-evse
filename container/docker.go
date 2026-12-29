@@ -93,6 +93,13 @@ func Exec(ctx context.Context, name string, args ...string) (string, error) {
 func Sweep(ctx context.Context, run Runner, dataDir string) error {
 	_, err := removeLabelled(ctx, run,
 		flagFilter, filterLabel+ownerLabel(dataDir))
+	if err != nil || dataDir == filepath.Clean(dataDir) {
+		return err
+	}
+
+	// Up to v0.3.0 the label had the path as it was written.
+	_, err = removeLabelled(ctx, run,
+		flagFilter, filterLabel+label(LabelDataDir, dataDir))
 
 	return err
 }

@@ -89,6 +89,8 @@ func TestValidate_limits(t *testing.T) {
 		longestName     = 20
 		longestFirmware = 50
 		leastCurrentA   = 0.1
+		highCurrentA    = 3000 // no limit of OCPP
+		mostEVSEs       = 100
 	)
 
 	changes := map[string]func(*profile.Profile){
@@ -105,6 +107,18 @@ func TestValidate_limits(t *testing.T) {
 		},
 		"least current": func(p *profile.Profile) {
 			p.MaxCurrentA = leastCurrentA
+		},
+		"high current": func(p *profile.Profile) {
+			p.MaxCurrentA = highCurrentA
+			p.EVSEs = mostEVSEs
+		},
+		"last port": func(p *profile.Profile) {
+			p.CSMSURL = "ws://csms:65535/a/path"
+		},
+		"IPv6": func(p *profile.Profile) { p.CSMSURL = "ws://[::1]:80/" },
+		"other characters than ASCII": func(p *profile.Profile) {
+			p.OCPPVersion = profile.OCPP201
+			p.Vendor = "Señal"
 		},
 		"longest password": func(p *profile.Profile) {
 			p.BasicAuthPassword = strings.Repeat(letter, longestPassword)
@@ -142,6 +156,7 @@ func invalidCases() []invalidCase {
 		meterInterval = "MeterInterval"
 		shortPassword = 15
 		longPassword  = 41
+		tooManyEVSEs  = 101
 	)
 
 	return []invalidCase{
@@ -181,6 +196,7 @@ func invalidCases() []invalidCase {
 			p.BasicAuthPassword = strings.Repeat(letter, longPassword)
 		}},
 		{"EVSEs", func(p *profile.Profile) { p.EVSEs = zero }},
+		{"EVSEs", func(p *profile.Profile) { p.EVSEs = tooManyEVSEs }},
 		{"ConnectorType", func(p *profile.Profile) { p.ConnectorType = "" }},
 	}
 }
@@ -190,6 +206,7 @@ func invalidBootFields() []invalidCase {
 		vendor          = "Vendor"
 		model           = "Model"
 		tooLongName     = 21
+		firmware        = "FirmwareVersion"
 		tooLongFirmware = 51
 	)
 
@@ -205,7 +222,10 @@ func invalidBootFields() []invalidCase {
 		{model, func(p *profile.Profile) {
 			p.Model = strings.Repeat(letter, tooLongName)
 		}},
-		{"FirmwareVersion", func(p *profile.Profile) {
+		{vendor, func(p *profile.Profile) { p.Vendor = "Señal" }},
+		{model, func(p *profile.Profile) { p.Model = "a\tb" }},
+		{firmware, func(p *profile.Profile) { p.FirmwareVersion = "" }},
+		{firmware, func(p *profile.Profile) {
 			p.FirmwareVersion = strings.Repeat(letter, tooLongFirmware)
 		}},
 	}
@@ -214,13 +234,18 @@ func invalidBootFields() []invalidCase {
 func TestValidate_invalidCurrent(t *testing.T) {
 	t.Parallel()
 
-	const roundsToNothing = 0.04
+	const (
+		roundsToNothing = 0.04
+		manyEVSEs       = 2 // together they have an infinite current
+	)
 
 	for _, current := range []float64{
 		zero, negative, roundsToNothing, math.NaN(), math.Inf(oneEVSE),
+		math.MaxFloat64,
 	} {
 		prof := valid()
 		prof.MaxCurrentA = current
+		prof.EVSEs = manyEVSEs
 
 		err := prof.Validate()
 		if !errors.Is(err, profile.ErrInvalidProfile) {
@@ -246,6 +271,9 @@ func TestValidate_invalidText(t *testing.T) {
 
 	for _, csms := range []string{
 		"ws://:8081/", "ws://csms/?a=b", "ws://csms/?", "ws://csms/#a",
+		"ws://user:secret@csms/", "ws://csms/a path/", "ws://csms/\u00a0",
+		"ws://csms:0/", "ws://csms:65536/", "ws://csms:99999999999999999999/",
+		"WS://csms/",
 	} {
 		prof := valid()
 		prof.CSMSURL = csms
@@ -253,6 +281,25 @@ func TestValidate_invalidText(t *testing.T) {
 		err := prof.Validate()
 		if !errors.Is(err, profile.ErrInvalidProfile) {
 			t.Errorf("%q: got %v, want ErrInvalidProfile", csms, err)
+		}
+	}
+}
+
+// An error can go to a log, so it must not have the password.
+func TestValidate_hidesPassword(t *testing.T) {
+	t.Parallel()
+
+	for _, csms := range []string{
+		"ws://user:secret@csms/", "ws://user:secret@csms/?a=b",
+		"ws://user:secret@csms:bad/", "ws://user:secret@:80/",
+	} {
+		prof := valid()
+		prof.CSMSURL = csms
+
+		err := prof.Validate()
+		if err == nil || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%q: got %v, want an error without the password",
+				csms, err)
 		}
 	}
 }

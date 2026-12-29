@@ -198,7 +198,7 @@ func baseURL(prof profile.Profile) string {
 }
 
 // maxSerialLength is the longest serial number in BootNotification: a
-// CiString25Type (OCPP 1.6 section 6.7), a string[25] (OCPP 2.0.1 and 2.1
+// CiString25Type (OCPP 1.6 section 6.3), a string[25] (OCPP 2.0.1 and 2.1
 // Part 2, ChargingStationType).
 const maxSerialLength = 25
 
@@ -208,6 +208,14 @@ func serialNumber(prof profile.Profile) string {
 	return prof.StationID[:min(len(prof.StationID), maxSerialLength)]
 }
 
+// usesPassword reports whether the station signs in with a password. With the
+// other security profiles nothing checks the password of the profile, and
+// libocpp refuses a short one.
+func usesPassword(prof profile.Profile) bool {
+	return prof.SecurityProfile == profile.SecurityProfileBasic ||
+		prof.SecurityProfile == profile.SecurityProfileTLS
+}
+
 // renderOCPP16 returns the libocpp 1.6 user configuration: the keys that
 // differ from the base configuration, with the profile's values. OCPPmulti
 // merges it over the base as a JSON merge patch (RFC 7396).
@@ -215,7 +223,7 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 	security := map[string]any{
 		"SecurityProfile": prof.SecurityProfile,
 	}
-	if prof.BasicAuthPassword != "" {
+	if usesPassword(prof) {
 		security["AuthorizationKey"] = prof.BasicAuthPassword
 	}
 
@@ -303,7 +311,7 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 		"Identity":        prof.StationID,
 		"SecurityProfile": prof.SecurityProfile,
 	}
-	if prof.BasicAuthPassword != "" {
+	if usesPassword(prof) {
 		security["BasicAuthPassword"] = prof.BasicAuthPassword
 	}
 

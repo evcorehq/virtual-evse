@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -54,13 +55,19 @@ const (
 	maxPasswordLength = 40
 )
 
-// minEVSEs is the smallest number of EVSEs a station has.
-const minEVSEs = 1
+// The number of EVSEs of a station. OCPP has no upper limit. maxEVSEs is a
+// limit of virtual-evse: EVerest starts several processes for each EVSE.
+const (
+	minEVSEs = 1
+	maxEVSEs = 100
+)
 
 // The most characters of the fields of BootNotification. OCPP 1.6 section
-// 6.7: chargePointVendor and chargePointModel are a CiString20Type,
+// 6.3: chargePointVendor and chargePointModel are a CiString20Type,
 // firmwareVersion is a CiString50Type. OCPP 2.0.1 and 2.1 Part 2 allow a
-// vendorName of 50; the stricter limit applies to every version.
+// vendorName of 50, but libocpp has the limit of 20 for them too. The
+// firmware version is optional in every OCPP version. libocpp always sends
+// it and refuses an empty one (docs/upstream.md).
 const (
 	maxVendorLength   = 20
 	maxModelLength    = 20
@@ -70,6 +77,16 @@ const (
 // minCurrentA is the smallest current that EVerest gets: the render package
 // writes one decimal.
 const minCurrentA = 0.1
+
+// The TCP ports.
+const (
+	minPort = 1
+	maxPort = 65535
+)
+
+// plusInf is the sign of the infinity that a huge current gives for all EVSEs
+// together.
+const plusInf = 1
 
 // noInterval sends no periodic meter values.
 const noInterval = 0
@@ -82,6 +99,7 @@ const (
 	fieldMeterInterval = "MeterInterval"
 	fieldVendor        = "Vendor"
 	fieldModel         = "Model"
+	fieldFirmware      = "FirmwareVersion"
 	reasonEmpty        = "empty"
 )
 
@@ -98,15 +116,18 @@ type Profile struct {
 	StationID string
 	// CSMSURL is the base WebSocket URL of the CSMS, without the station
 	// identity, for example "ws://localhost:8081/". ws for security profiles
-	// 0 and 1, wss for 2 and 3. It has no query and no fragment, because the
-	// identity comes after it.
+	// 0 and 1, wss for 2 and 3, in lowercase. It has no query and no
+	// fragment, because the identity comes after it, and no user and no
+	// space.
 	CSMSURL string
 	// SecurityProfile is 0 (none) to 3.
 	SecurityProfile int
 	// BasicAuthPassword is the password for HTTP Basic authentication.
-	// Security profiles 1 and 2 need it, with 16 to 40 characters.
+	// Security profiles 1 and 2 need it, with 16 to 40 characters. The
+	// others do not use it.
 	BasicAuthPassword string
-	// EVSEs is the number of EVSEs, one connector each.
+	// EVSEs is the number of EVSEs, 1 to 100, with one connector each. The
+	// upper limit is one of virtual-evse, not of OCPP.
 	EVSEs int
 	// ConnectorType is the EVerest connector type of every connector, for
 	// example "cType2". It has no quote, backslash or control character.
@@ -115,8 +136,10 @@ type Profile struct {
 	// It is at least 0.1.
 	MaxCurrentA float64
 	// Vendor, Model and FirmwareVersion are reported in BootNotification.
-	// Vendor and Model have 1 to 20 bytes, FirmwareVersion at most 50. A
-	// character outside ASCII takes more than one byte.
+	// Vendor and Model have 1 to 20 bytes, FirmwareVersion 1 to 50. With
+	// OCPP 1.6 they have only printable ASCII characters. Any other one takes
+	// more than one byte. EVerest is stricter than OCPP here: it needs a
+	// firmware version, and OCPP 2.x allows a vendor of 50.
 	Vendor          string
 	Model           string
 	FirmwareVersion string
@@ -196,13 +219,13 @@ func (p Profile) checkSecurityProfile() error {
 // profile: ws for 0 and 1, wss for 2 and 3.
 func (p Profile) checkURL() error {
 	parsed, err := url.Parse(p.CSMSURL)
-	if err != nil || parsed.Hostname() == "" {
-		return invalid(fieldCSMSURL, "%q is not a URL", p.CSMSURL)
+	if err != nil || parsed.Hostname() == "" { // it can have a password
+		return invalid(fieldCSMSURL, "it is not a URL with a host")
 	}
 
-	if strings.ContainsAny(p.CSMSURL, "?#") {
-		return invalid(fieldCSMSURL, "%q has a query or a fragment",
-			p.CSMSURL)
+	err = checkParts(p.CSMSURL, parsed)
+	if err != nil {
+		return err
 	}
 
 	want := "ws"
@@ -210,9 +233,34 @@ func (p Profile) checkURL() error {
 		want = "wss"
 	}
 
-	if parsed.Scheme != want {
+	// EVerest reads the scheme as it is written, so WS is another one.
+	if scheme, _, _ := strings.Cut(p.CSMSURL, ":"); scheme != want {
 		return invalid(fieldCSMSURL, "security profile %d needs %s, not %q",
-			p.SecurityProfile, want, parsed.Scheme)
+			p.SecurityProfile, want, scheme)
+	}
+
+	return nil
+}
+
+// checkParts refuses what a URL can have and EVerest cannot use. text is the
+// URL before it was parsed.
+func checkParts(text string, parsed *url.URL) error {
+	switch {
+	case parsed.User != nil: // the text can have a password
+		return invalid(fieldCSMSURL, "it has a user")
+	case strings.ContainsAny(text, "?#"):
+		return invalid(fieldCSMSURL, "%q has a query or a fragment", text)
+	case strings.ContainsFunc(text, unicode.IsSpace):
+		return invalid(fieldCSMSURL, "%q has a space", text)
+	case parsed.Port() == "":
+		return nil
+	default:
+	}
+
+	port, err := strconv.Atoi(parsed.Port())
+	if err != nil || port < minPort || port > maxPort {
+		return invalid(fieldCSMSURL, "the port %s is not %d to %d",
+			parsed.Port(), minPort, maxPort)
 	}
 
 	return nil
@@ -239,16 +287,17 @@ func (p Profile) checkPassword() error {
 
 func (p Profile) checkEVSEs() error {
 	switch {
-	case p.EVSEs < minEVSEs:
-		return invalid("EVSEs", "%d is less than %d", p.EVSEs, minEVSEs)
+	case p.EVSEs < minEVSEs || p.EVSEs > maxEVSEs:
+		return invalid("EVSEs", "%d is not %d to %d", p.EVSEs, minEVSEs,
+			maxEVSEs)
 	case p.ConnectorType == "":
 		return invalid("ConnectorType", reasonEmpty)
 	case strings.ContainsFunc(p.ConnectorType, breaksYAML):
 		return invalid("ConnectorType",
 			"%q has a quote, a backslash or a control character",
 			p.ConnectorType)
-	case !(p.MaxCurrentA >= minCurrentA) ||
-		p.MaxCurrentA > math.MaxFloat64:
+	case !(p.MaxCurrentA >= minCurrentA) || // NaN is not either
+		math.IsInf(p.MaxCurrentA*float64(p.EVSEs), plusInf):
 		return invalid("MaxCurrentA", "%g is not a current of %g or more",
 			p.MaxCurrentA, minCurrentA)
 	default:
@@ -263,29 +312,33 @@ func breaksYAML(char rune) bool {
 }
 
 func (p Profile) checkBootFields() error {
-	switch {
-	case p.Vendor == "":
-		return invalid(fieldVendor, reasonEmpty)
-	case p.Model == "":
-		return invalid(fieldModel, reasonEmpty)
-	default:
-	}
-
 	return errors.Join(
-		checkLength(fieldVendor, p.Vendor, maxVendorLength),
-		checkLength(fieldModel, p.Model, maxModelLength),
-		checkLength("FirmwareVersion", p.FirmwareVersion, maxFirmwareLength),
+		p.checkText(fieldVendor, p.Vendor, maxVendorLength),
+		p.checkText(fieldModel, p.Model, maxModelLength),
+		p.checkText(fieldFirmware, p.FirmwareVersion, maxFirmwareLength),
 	)
 }
 
-// checkLength counts bytes. OCPP 1.6 allows only ASCII in a CiString, and a
-// consumer that counts bytes refuses a longer text.
-func checkLength(field, text string, longest int) error {
-	if len(text) > longest {
+// checkText checks a field of BootNotification. It counts bytes, because a
+// consumer that counts them refuses a longer text. OCPP 1.6 allows only
+// printable ASCII in a CiString.
+func (p Profile) checkText(field, text string, longest int) error {
+	switch {
+	case text == "":
+		return invalid(field, reasonEmpty)
+	case len(text) > longest:
 		return invalid(field, "longer than %d bytes", longest)
+	case p.OCPPVersion == OCPP16 && strings.ContainsFunc(text, isNotASCII):
+		return invalid(field, "%q has a character that OCPP 1.6 forbids",
+			text)
+	default:
+		return nil
 	}
+}
 
-	return nil
+// isNotASCII reports whether a character is not a printable one of ASCII.
+func isNotASCII(char rune) bool {
+	return char > unicode.MaxASCII || !unicode.IsPrint(char)
 }
 
 func (p Profile) checkMeterInterval() error {

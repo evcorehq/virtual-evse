@@ -118,19 +118,26 @@ message Profile {
   // The charging station identity: 1 to 48 characters from a-z, A-Z, 0-9
   // and *-_=+|@. (OCPP-J section 3.1.1).
   string station_id = 2;
-  // The base WebSocket URL of the CSMS, without the station identity.
+  // The base WebSocket URL of the CSMS, without the station identity: ws
+  // for security profiles 0 and 1, wss for 2 and 3. It has no user, no
+  // query and no fragment.
   string csms_url = 3;
   // The security profile, 0 (none) to 3.
   int32 security_profile = 4;
-  // The HTTP Basic password, for security profiles 1 and 2.
+  // The HTTP Basic password, for security profiles 1 and 2: 16 to 40
+  // characters.
   string basic_auth_password = 5;
-  // The number of EVSEs, one connector each.
+  // The number of EVSEs, 1 to 100, with one connector each. The upper
+  // limit is one of virtual-evse, not of OCPP.
   int32 evses = 6;
   // The EVerest connector type, for example "cType2".
   string connector_type = 7;
-  // The maximum current per phase of each EVSE, in ampere.
+  // The maximum current per phase of each EVSE, at least 0.1 ampere.
   double max_current_a = 8;
-  // Reported in BootNotification.
+  // Reported in BootNotification. The vendor and the model have 1 to 20
+  // bytes, the firmware version 1 to 50. OCPP 1.6 allows only printable
+  // ASCII characters. EVerest is stricter than OCPP here: it needs a
+  // firmware version, and OCPP 2.x allows a vendor of 50.
   string vendor = 9;
   string model = 10;
   string firmware_version = 11;

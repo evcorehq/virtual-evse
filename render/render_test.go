@@ -21,6 +21,8 @@ const (
 	stationID   = "cp001"
 	password    = "0123456789abcdef"
 	vendor      = "evcore"
+	firmware    = "0.1"
+	connector   = "cType2"
 	csmsURL     = "ws://localhost:8081"
 	wantURL     = csmsURL + "/"
 	maxCurrentA = 16
@@ -33,6 +35,8 @@ const (
 	noInterval  = 0
 	first       = 0
 	stationDir  = "/var/lib/vevse/cp001"
+
+	chargerModel = "virtual-evse"
 )
 
 func station(version profile.Version, evses int) profile.Profile {
@@ -43,11 +47,11 @@ func station(version profile.Version, evses int) profile.Profile {
 		SecurityProfile:   profile.SecurityProfileBasic,
 		BasicAuthPassword: password,
 		EVSEs:             evses,
-		ConnectorType:     "cType2",
+		ConnectorType:     connector,
 		MaxCurrentA:       maxCurrentA,
 		Vendor:            vendor,
-		Model:             "virtual-evse",
-		FirmwareVersion:   "0.1",
+		Model:             chargerModel,
+		FirmwareVersion:   firmware,
 		MeterInterval:     noInterval,
 	}
 }
@@ -206,6 +210,8 @@ func TestRender_ocpp16(t *testing.T) {
 		{internal, "ChargePointId", stationID},
 		{internal, "CentralSystemURI", wantURL},
 		{internal, "ChargePointVendor", vendor},
+		{internal, "ChargePointModel", chargerModel},
+		{internal, "FirmwareVersion", firmware},
 		{"Security", "AuthorizationKey", password},
 		{"Security", "SecurityProfile", float64(profile.SecurityProfileBasic)},
 		{"Core", "NumberOfConnectors", float64(oneEVSE)},
@@ -291,8 +297,9 @@ type (
 	}
 
 	connectionData struct {
-		Version string `json:"ocppVersion"`
-		URL     string `json:"ocppCsmsUrl"`
+		Version  string `json:"ocppVersion"`
+		URL      string `json:"ocppCsmsUrl"`
+		Security int    `json:"securityProfile"`
 	}
 )
 
@@ -305,8 +312,13 @@ func checkDeviceModel(t *testing.T, version profile.Version, sub, enum string) {
 	}
 
 	for name, want := range map[string]any{
-		"InternalCtrlr.SupportedOcppVersions":             sub,
-		"InternalCtrlr.ChargePointVendor":                 vendor,
+		"InternalCtrlr.SupportedOcppVersions": sub,
+		"InternalCtrlr.ChargePointVendor":     vendor,
+		"InternalCtrlr.ChargePointModel":      chargerModel,
+		"InternalCtrlr.FirmwareVersion":       firmware,
+		"Connector.ConnectorType":             connector,
+		"SecurityCtrlr.SecurityProfile": float64(
+			profile.SecurityProfileBasic),
 		"InternalCtrlr.AllowSecurityLevelZeroConnections": false,
 		"InternalCtrlr.ResumeTransactionsOnBoot":          true,
 		"SecurityCtrlr.Identity":                          stationID,
@@ -319,7 +331,9 @@ func checkDeviceModel(t *testing.T, version profile.Version, sub, enum string) {
 		}
 	}
 
-	checkConnection(t, got, connectionData{Version: enum, URL: wantURL})
+	checkConnection(t, got, connectionData{
+		Version: enum, URL: wantURL, Security: profile.SecurityProfileBasic,
+	})
 }
 
 func checkConnection(t *testing.T, got model, want connectionData) {
@@ -353,21 +367,43 @@ func TestRender_deviceModel21(t *testing.T) {
 	checkDeviceModel(t, profile.OCPP21, "ocpp2.1", "OCPP21")
 }
 
-func TestRender_noPassword(t *testing.T) {
+// A password that the security profile does not use stays out of the files.
+func TestRender_password(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []profile.Version{profile.OCPP16, profile.OCPP21} {
-		prof := station(version, oneEVSE)
-		prof.SecurityProfile = profile.SecurityProfileNone
-		prof.BasicAuthPassword = ""
+	const (
+		plain  = "ws://localhost/"
+		secure = "wss://localhost/"
+	)
 
-		for name, data := range mustRender(t, prof) {
-			text := string(data)
-			if strings.Contains(text, "AuthorizationKey") ||
-				strings.Contains(text, "BasicAuthPassword") {
-				t.Errorf("%s %s holds a password", version, name)
+	for security, test := range map[int]struct {
+		csmsURL string
+		has     bool
+	}{
+		profile.SecurityProfileNone:  {plain, false},
+		profile.SecurityProfileBasic: {plain, true},
+		profile.SecurityProfileTLS:   {secure, true},
+		profile.SecurityProfileMTLS:  {secure, false},
+	} {
+		for version, settings := range settingsFiles() {
+			prof := station(version, oneEVSE)
+			prof.SecurityProfile = security
+			prof.CSMSURL = test.csmsURL
+
+			text := string(mustRender(t, prof)[settings])
+			if strings.Contains(text, password) != test.has {
+				t.Errorf("%s, security profile %d: %s", version, security,
+					text)
 			}
 		}
+	}
+}
+
+// settingsFiles returns the file with the OCPP settings, by version.
+func settingsFiles() map[profile.Version]string {
+	return map[profile.Version]string{
+		profile.OCPP16: render.OCPP16File,
+		profile.OCPP21: render.DeviceModelFile,
 	}
 }
 
@@ -382,10 +418,7 @@ func TestRender_longIdentity(t *testing.T) {
 		serial   = `"ChargeBoxSerialNumber": "a-station-with-the-longes"`
 	)
 
-	for version, settings := range map[profile.Version]string{
-		profile.OCPP16: render.OCPP16File,
-		profile.OCPP21: render.DeviceModelFile,
-	} {
+	for version, settings := range settingsFiles() {
 		prof := station(version, oneEVSE)
 		prof.StationID = identity[:longest]
 
