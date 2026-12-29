@@ -16,7 +16,7 @@ A table is a text with one event per line:
 
 ```text
 5%   unplug-early
-2.5% car-fault  # comments work as in a script
+2.5% car-fault  # a comment can stand after an event
 ```
 
 The package only draws. The package fleet makes the events happen.
