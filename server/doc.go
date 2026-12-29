@@ -11,6 +11,7 @@
 //
 // Errors map to gRPC status codes as the .proto file says: a wrong
 // argument is InvalidArgument, an unknown station NotFound, a station that
-// runs already AlreadyExists, a stopped one FailedPrecondition, and
-// EVerest not ready in time DeadlineExceeded.
+// runs already AlreadyExists, a stopped or a starting one
+// FailedPrecondition, EVerest not ready in time DeadlineExceeded, and a
+// station that was stopped while it started or rebooted Aborted.
 package server

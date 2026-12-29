@@ -128,7 +128,7 @@ Done when: Octane runs the first behaviour stories against CitrineOS in CI.
 ## Phase 7: Faults and lifecycle
 
 - `RaiseFault` and `ClearFault` through `generic_error_raiser_API`.
-- `Reboot`, `NetworkDown`, `NetworkUp`.
+- Done: `Reboot`, `NetworkDown`, `NetworkUp`.
 - Security profiles 1, 2 and 3, with the recorder ending TLS.
 
 Done when: Octane has behaviour stories for a fault during charging, a reboot

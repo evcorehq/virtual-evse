@@ -121,7 +121,9 @@ jobs:
       - name: Join both platforms under one tag
         env:
           TOKEN: ${{ github.token }}
+        # Without pipefail, a git ls-remote that fails leaves latest behind.
         run: |
+          set -o pipefail
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             tags=(--tag "$IMAGE:${GITHUB_REF_NAME#v}")
