@@ -1095,47 +1095,36 @@ func TestEvents_afterTheBrokerIsLost(t *testing.T) {
 	}
 }
 
-// A reader that takes no events holds back the next event, but not those
-// who come and go.
+// A reader that takes no events holds nobody else up, and its channel closes
+// too when the broker is lost.
 func TestEvents_slowReader(t *testing.T) {
 	t.Parallel()
 
 	vevse, _, bus := started(t)
 
-	slowCtx, dropSlow := context.WithCancel(t.Context())
-	defer dropSlow()
-
-	_, err := vevse.Events(slowCtx)
+	slow, err := vevse.Events(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for range two + two { // more than the bus and the loop can hold
-		push := sessionEvent(t, evseModule1, "TransactionStarted")
+	prompt, err := vevse.Events(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		select {
-		case bus.channel(eventsT) <- push:
-		case <-time.After(shortWait):
+	for range two * two { // more than the bus and the loop can hold
+		bus.channel(eventsT) <- sessionEvent(t, evseModule1,
+			"TransactionStarted")
+
+		if _, open := receive(t, prompt); !open {
+			t.Fatal("the channel closed before the broker was lost")
 		}
 	}
 
-	ctx, cancel := context.WithCancel(t.Context())
-	joined := make(chan (<-chan station.Event), one)
+	_ = bus.Close()
 
-	go func() {
-		events, _ := vevse.Events(ctx) // a nil channel fails the test below
-		joined <- events
-	}()
+	expectClosed(t, prompt)
 
-	select {
-	case events := <-joined:
-		cancel()
-
-		if _, open := receive(t, events); open {
-			t.Error("the new subscription does not end")
-		}
-	case <-time.After(waitLimit):
-		cancel()
-		t.Error("Events waits for the slow reader")
+	for range slow { // the channel closes, or this never ends
 	}
 }
