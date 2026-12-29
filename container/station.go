@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/internal/remote"
@@ -33,11 +32,8 @@ var ErrLoopbackCSMS = errors.New("the CSMS address is a loopback address, " +
 	"which a container cannot reach; use " + HostName)
 
 const (
-	noneLeft = 0
-	dirMode  = 0o700
-	// cleanUp bounds the removal of a container, also when the context of
-	// the caller has ended.
-	cleanUp      = 30 * time.Second
+	noneLeft     = 0
+	dirMode      = 0o700
 	wrapStart    = "container: start station %s: %w"
 	wrapStop     = "container: stop station %s: %w"
 	localhostTLD = ".localhost"
@@ -110,6 +106,9 @@ func (c Config) validate() error {
 	case c.Image == "", c.Run == nil, c.Dial == nil:
 		return fmt.Errorf("%w: Image, Run and Dial are required",
 			station.ErrInvalidConfig)
+	case c.Relay && c.Profile.SecurityProfile > profile.SecurityProfileBasic:
+		return fmt.Errorf("%w: the relay needs security profile 0 or 1",
+			station.ErrInvalidConfig)
 	case isLoopback(c.Profile.CSMSURL):
 		return fmt.Errorf("%w: %w: %s", station.ErrInvalidConfig,
 			ErrLoopbackCSMS, c.Profile.CSMSURL)
@@ -118,6 +117,8 @@ func (c Config) validate() error {
 	}
 }
 
+// isLoopback reports whether the host is this one. 0.0.0.0 and [::] reach the
+// container itself too.
 func isLoopback(csmsURL string) bool {
 	parsed, err := url.Parse(csmsURL)
 	if err != nil {
@@ -128,7 +129,7 @@ func isLoopback(csmsURL string) bool {
 	addr := net.ParseIP(host)
 
 	return host == localhost || strings.HasSuffix(host, localhostTLD) ||
-		(addr != nil && addr.IsLoopback())
+		(addr != nil && (addr.IsLoopback() || addr.IsUnspecified()))
 }
 
 // Station is one charging station in its own container. Its methods are
@@ -144,6 +145,8 @@ type Station struct {
 	mu       sync.Mutex
 	starting bool
 	conn     *grpc.ClientConn
+	// isLeft says that the container could not be removed.
+	isLeft bool
 }
 
 // New checks the config and returns a stopped station.
@@ -155,6 +158,7 @@ func New(cfg Config) (*Station, error) {
 
 	vevse := &Station{
 		Station: nil, cfg: cfg, mu: sync.Mutex{}, starting: false, conn: nil,
+		isLeft: false,
 	}
 	vevse.Station = remote.New(cfg.Profile.StationID, vevse.client)
 
@@ -166,7 +170,7 @@ func New(cfg Config) (*Station, error) {
 // station, and more when many start at once.
 func (s *Station) Start(ctx context.Context) error {
 	s.mu.Lock()
-	if s.conn != nil || s.starting {
+	if s.conn != nil || s.starting || s.isLeft {
 		s.mu.Unlock()
 
 		return station.ErrRunning
@@ -188,22 +192,29 @@ func (s *Station) Start(ctx context.Context) error {
 
 // Stop powers the station off and removes its container. The station
 // folder stays. The container goes away also when the station in it does not
-// answer.
+// answer. When docker cannot remove it, Stop returns the error, and the next
+// Stop tries again.
 func (s *Station) Stop(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.conn == nil {
+	switch {
+	case s.conn != nil:
+		// A station that does not stop is removed with its container.
+		_, _ = vevseapi.NewStationServiceClient(s.conn).StopStation(ctx,
+			&vevseapi.StopStationRequest{
+				StationId: s.cfg.Profile.StationID,
+			})
+		_ = s.conn.Close()
+		s.conn = nil
+	case !s.isLeft:
 		return station.ErrNotRunning
+	default:
 	}
 
-	// A station that does not stop is removed with its container.
-	_, _ = vevseapi.NewStationServiceClient(s.conn).StopStation(ctx,
-		&vevseapi.StopStationRequest{StationId: s.cfg.Profile.StationID})
-	_ = s.conn.Close()
-	s.conn = nil
-
 	err := s.remove(ctx)
+	s.isLeft = err != nil
+
 	if err != nil {
 		return fmt.Errorf(wrapStop, s.cfg.Profile.StationID, err)
 	}
@@ -270,13 +281,7 @@ func (s *Station) startInside(ctx context.Context) (*grpc.ClientConn, error) {
 }
 
 func (s *Station) remove(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanUp)
-	defer cancel()
-
-	_, err := s.cfg.Run(ctx, docker, remove, flagForce,
-		containerName(s.cfg.Profile.StationID))
-
-	return err
+	return removeOne(ctx, s.cfg.Run, containerName(s.cfg.Profile.StationID))
 }
 
 // client returns the API of the running station.
