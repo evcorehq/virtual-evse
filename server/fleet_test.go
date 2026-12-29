@@ -19,7 +19,7 @@ func runWith() (*fleetRun, *entry) {
 	}
 	member := &entry{
 		station: nil, ready: true, inFleet: true,
-		isRebooting: false, isUnwanted: false, isLeft: false,
+		rebooted: nil, isRebooting: false, isUnwanted: false, isLeft: false,
 	}
 
 	return run, member
@@ -39,8 +39,8 @@ func become(srv *Server, run *fleetRun, member *entry) {
 func takeLate(t *testing.T, srv *Server, run *fleetRun, member *entry) {
 	t.Helper()
 
-	got, ok := srv.takeStations(run, run.stationIDs)[memberID]
-	if ok && got != member {
+	got, isCurrent := srv.takeStations(run, run.stationIDs)
+	if isCurrent && got[memberID] != member {
 		t.Error("a late stop took the station of the next fleet")
 	}
 }
@@ -86,12 +86,12 @@ func TestTakeStations_nextFleet(t *testing.T) {
 	close(begin)
 	calls.Wait()
 
-	got := srv.takeStations(oldRun, oldRun.stationIDs)
-	if _, ok := got[memberID]; ok {
+	got, isCurrent := srv.takeStations(oldRun, oldRun.stationIDs)
+	if isCurrent || got != nil {
 		t.Error("the old fleet still has a station")
 	}
 
-	got = srv.takeStations(newRun, newRun.stationIDs)
+	got, _ = srv.takeStations(newRun, newRun.stationIDs)
 	if got[memberID] != newMember {
 		t.Error("the next fleet does not have its station")
 	}
