@@ -18,7 +18,8 @@ with the section names of Conventional Changelog. The project follows
 ### Build System
 
 - `rig/fleet.sh` no longer ends early when many stations failed.
-- `rig/session.sh` skips the token step for the target `none`.
+- `rig/session.sh` skips the token step for the target `none`, unless
+  `CONTROL_URL` is set.
 - `make test-fuzz` fails when a package with fuzz tests does not compile.
 - The Session workflow also runs for changes of `internal/relay`, `chance`,
   `mqtt`, `profile`, `vevseapi` and `go.mod`.
