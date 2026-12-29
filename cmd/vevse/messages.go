@@ -12,9 +12,10 @@ import (
 
 // messageJSON is one OCPP-J message in JSON output.
 type messageJSON struct {
-	Time    string          `json:"time,omitempty"`
-	Sent    bool            `json:"sent"`
-	Message json.RawMessage `json:"message"`
+	Time string `json:"time,omitempty"`
+	Sent bool   `json:"sent"`
+	// Message is the message, or a string with its text when it is no JSON.
+	Message any `json:"message"`
 }
 
 func newMessagesCmd(opts *options) *cobra.Command {
@@ -59,10 +60,13 @@ func printMessage(opts *options, msg *vevseapi.WatchMessagesResponse) error {
 		direction = ">"
 	}
 
+	// A text that is no JSON, which a CSMS can send too, becomes a string.
+	var message any = msg.GetText()
+	if json.Valid([]byte(msg.GetText())) {
+		message = json.RawMessage(msg.GetText())
+	}
+
 	return opts.print(
 		fmt.Sprintf("%s %s %s", stamp, direction, msg.GetText()),
-		messageJSON{
-			Time: stamp, Sent: msg.GetSent(),
-			Message: json.RawMessage(msg.GetText()),
-		})
+		messageJSON{Time: stamp, Sent: msg.GetSent(), Message: message})
 }

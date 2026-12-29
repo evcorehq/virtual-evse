@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/vevseapi"
+	"google.golang.org/protobuf/proto"
 )
 
 // stationTitle names the column and the panel of a station.
@@ -200,7 +201,8 @@ func (m *Model) stationsPanel() panel {
 }
 
 // fillEvents brings the table of the events up to date. The cursor stays on
-// the newest event until the user moves it up.
+// the newest event until the user moves it up. Then it stays on its event,
+// also when the server drops the oldest ones.
 func (m *Model) fillEvents(width, height int) {
 	entries := m.fleet.GetLog()
 	rows := make([]table.Row, len(entries))
@@ -214,7 +216,11 @@ func (m *Model) fillEvents(width, height int) {
 		}
 	}
 
-	isLast := m.events.Cursor() >= len(m.events.Rows())-1
+	cursor := m.events.Cursor()
+	isLast := cursor >= len(m.events.Rows())-1
+	dropped := m.droppedBefore(cursor, entries)
+	m.shown = entries
+
 	setGrid(&m.events, width, height, []table.Column{
 		{Title: "", Width: 1},
 		{Title: "Time", Width: clockWidth},
@@ -224,7 +230,25 @@ func (m *Model) fillEvents(width, height int) {
 
 	if isLast {
 		m.events.SetCursor(len(rows) - 1)
+	} else {
+		m.events.SetCursor(cursor - dropped)
 	}
+}
+
+// droppedBefore returns how many places the entry in row moved up since the
+// table was filled last, or 0 when it is not there any more.
+func (m *Model) droppedBefore(row int, entries []*vevseapi.FleetEntry) int {
+	if row < none || row >= len(m.shown) {
+		return none
+	}
+
+	for place := min(row, len(entries)-1); place >= none; place-- {
+		if proto.Equal(entries[place], m.shown[row]) {
+			return row - place
+		}
+	}
+
+	return none
 }
 
 // eventsPanel lists the events of the fleet.

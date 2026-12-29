@@ -166,7 +166,7 @@ func TestFleet_byHand(t *testing.T) {
 	for _, args := range [][]string{
 		{cmdDo, cmdPlugIn, "--all"},
 		{cmdDo, "token", "AABBCCDD", argStation, stationID},
-		{"speed", "10"},
+		{cmdSpeed, "10"},
 	} {
 		got = fleet(args...)
 		if got.code != exitOK {
@@ -239,13 +239,18 @@ func TestFleetList_versions(t *testing.T) {
 		return strings.Join(text, " ")
 	}
 
-	if got := versions(); got != "1.6 2.0.1 2.1 1.6" {
+	const sequence = "1.6 2.0.1 2.1 1.6"
+	if got := versions(); got != sequence {
 		t.Errorf("in sequence: %s", got)
 	}
 
 	const random, seed = "--ocpp-random", "--seed"
 
 	drawn := versions(random, seed, "1")
+	if drawn == sequence {
+		t.Error("--ocpp-random gives the versions in sequence")
+	}
+
 	if again := versions(random, seed, "1"); again != drawn {
 		t.Error("the same seed gives other versions")
 	}
@@ -278,7 +283,11 @@ func TestFleet_exitCodes(t *testing.T) { //nolint:funlen // a table
 		"no station named": {
 			[]string{cmdDo, cmdPlugIn}, exitUsage,
 		},
-		"speed is no number": {[]string{"speed", "x"}, exitUsage},
+		"speed is no number":  {[]string{cmdSpeed, "x"}, exitUsage},
+		"speed has more text": {[]string{cmdSpeed, "2x"}, exitUsage},
+		"output of a list": {
+			[]string{cmdList, argProfile, prof, argOutput, "xml"}, exitUsage,
+		},
 		"endless run": {
 			[]string{
 				cmdRun, argProfile, prof, argScript, script, "--sessions", "0",
