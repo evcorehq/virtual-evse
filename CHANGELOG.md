@@ -18,6 +18,11 @@ with the section names of Conventional Changelog. The project follows
 - The Home key keeps the fleet screen at the first message while the messages
   of a station come in again.
 
+### Build System
+
+- `make test-fuzz` fails when `go list` fails, for example on a broken package
+  clause. Before, it ran no fuzz target and passed.
+
 ## [v0.3.0] - 2026-12-29
 
 A code audit made fleets, containers and the command line more reliable.
