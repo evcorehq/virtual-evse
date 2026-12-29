@@ -17,6 +17,7 @@ import (
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
+	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -191,9 +192,9 @@ func (s *Station) Events(ctx context.Context) (<-chan station.Event, error) {
 		return nil, err //nolint:wrapcheck // keeps the gRPC status
 	}
 
-	_, err = stream.Header() // sent once the watcher is registered
+	err = awaitHeader(stream)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // keeps the gRPC status
+		return nil, err
 	}
 
 	return forward(ctx, stream.Recv, eventOf), nil
@@ -216,12 +217,26 @@ func (s *Station) Messages(
 		return nil, err //nolint:wrapcheck // keeps the gRPC status
 	}
 
-	_, err = stream.Header() // sent once the server has the station
+	err = awaitHeader(stream)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // keeps the gRPC status
+		return nil, err
 	}
 
 	return forward(ctx, stream.Recv, messageOf), nil
+}
+
+// awaitHeader waits for the header, which the server sends once it has the
+// station and has registered the caller. A server that refuses the call sends
+// none. grpc then gives no error either: only Recv has it.
+func awaitHeader[Response any](
+	stream grpc.ServerStreamingClient[Response],
+) error {
+	header, err := stream.Header()
+	if err == nil && header == nil {
+		_, err = stream.Recv()
+	}
+
+	return err //nolint:wrapcheck // keeps the gRPC status
 }
 
 // do runs one call.

@@ -48,6 +48,36 @@ func demand() carsim.Demand {
 func startRemote(t *testing.T) (*remote.Station, *testutil.Stations) {
 	t.Helper()
 
+	client, stations := serve(t)
+
+	//nolint:exhaustruct_v5 // no security
+	_, err := client.StartStation(t.Context(), &vevseapi.StartStationRequest{
+		Profile: &vevseapi.Profile{
+			OcppVersion: "1.6", StationId: stationID,
+			CsmsUrl: "ws://localhost:8180/", Evses: evse1,
+			ConnectorType: "cType2", MaxCurrentA: maxCurrentA,
+			Vendor: "evcore", Model: "virtual-evse", FirmwareVersion: "0.1",
+		},
+		Demand: remote.DemandOf(demand()),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return remote.New(stationID,
+		func() (vevseapi.StationServiceClient, error) {
+			return client, nil
+		}), stations
+}
+
+// serve serves fake stations and returns a client of the server.
+//
+//nolint:ireturn // the generated client is an interface
+func serve(
+	t *testing.T,
+) (vevseapi.StationServiceClient, *testutil.Stations) {
+	t.Helper()
+
 	stations := testutil.NewStations(t.TempDir())
 
 	srv, err := server.New(server.Config{
@@ -80,26 +110,7 @@ func startRemote(t *testing.T) (*remote.Station, *testutil.Stations) {
 		grpcServer.Stop()
 	})
 
-	client := vevseapi.NewStationServiceClient(conn)
-
-	//nolint:exhaustruct_v5 // no security
-	_, err = client.StartStation(t.Context(), &vevseapi.StartStationRequest{
-		Profile: &vevseapi.Profile{
-			OcppVersion: "1.6", StationId: stationID,
-			CsmsUrl: "ws://localhost:8180/", Evses: evse1,
-			ConnectorType: "cType2", MaxCurrentA: maxCurrentA,
-			Vendor: "evcore", Model: "virtual-evse", FirmwareVersion: "0.1",
-		},
-		Demand: remote.DemandOf(demand()),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return remote.New(stationID,
-		func() (vevseapi.StationServiceClient, error) {
-			return client, nil
-		}), stations
+	return vevseapi.NewStationServiceClient(conn), stations
 }
 
 func actions(vevse *remote.Station) map[string]func(evse int) error {
@@ -232,6 +243,25 @@ func TestClientError(t *testing.T) {
 		if !errors.Is(err, station.ErrNotRunning) {
 			t.Errorf("%s: got %v, want ErrNotRunning", name, err)
 		}
+	}
+}
+
+// The server refuses a stream of a station that it does not have.
+func TestStreams_noStation(t *testing.T) {
+	t.Parallel()
+
+	client, _ := serve(t)
+	vevse := remote.New("nobody",
+		func() (vevseapi.StationServiceClient, error) { return client, nil })
+
+	_, err := vevse.Events(t.Context())
+	if status.Code(err) != codes.NotFound {
+		t.Errorf("Events: got %v, want NotFound", err)
+	}
+
+	_, err = vevse.Messages(t.Context())
+	if status.Code(err) != codes.NotFound {
+		t.Errorf("Messages: got %v, want NotFound", err)
 	}
 }
 

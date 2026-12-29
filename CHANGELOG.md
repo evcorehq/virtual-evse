@@ -12,6 +12,15 @@ with the section names of Conventional Changelog. The project follows
 
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
+- `vevse run` stops at once when it is cancelled. Before, it went on with the
+  steps that do not wait, and could end with exit code 0.
+- A `wait-for` step fails at once with "the station sends no events any more"
+  when the station stops. Before, it waited for its full time.
+- A script with a line above 64 KiB gives an error with the line number.
+- `station`: a `SetDemand` that fails does not change the demand of the next
+  car.
+- `station`: parallel calls of `Start`, `Reboot` and `Stop` never run two
+  EVerests in one folder.
 - `vevse fleet run` with an empty `--script` and no cars is a wrong command
   line. Before, it never ended.
 - A wrong subcommand, such as `vevse fleet stpo`, ends with exit code 2. Before,
