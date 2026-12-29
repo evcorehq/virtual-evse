@@ -232,7 +232,7 @@ func TestStation_startAndStop(t *testing.T) {
 
 	want := []string{
 		cmdRun, "--detach", "--name", "vevse-cp001",
-		"--label", label(container.LabelDataDir, cfg.DataDir),
+		"--label", label(container.LabelDataDir, filepath.ToSlash(cfg.DataDir)),
 		"--label", label(container.LabelStation, stationID),
 		"--publish", "127.0.0.1::50051",
 		"--add-host", "host.docker.internal:host-gateway",
@@ -476,7 +476,8 @@ func TestStart_afterOneThatLeftItsContainer(t *testing.T) {
 		t.Errorf("docker %v, want %v", got, want)
 	}
 
-	wantFilter(t, docker.calls[one], container.LabelDataDir, cfg.DataDir)
+	wantFilter(t, docker.calls[one], container.LabelDataDir,
+		filepath.ToSlash(cfg.DataDir))
 	wantFilter(t, docker.calls[one], container.LabelStation, stationID)
 
 	// The name can belong to a container of somebody else by now.

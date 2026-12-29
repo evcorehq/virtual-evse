@@ -93,7 +93,7 @@ func Exec(ctx context.Context, name string, args ...string) (string, error) {
 func Sweep(ctx context.Context, run Runner, dataDir string) error {
 	_, err := removeLabelled(ctx, run,
 		flagFilter, filterLabel+ownerLabel(dataDir))
-	if err != nil || dataDir == filepath.Clean(dataDir) {
+	if err != nil || dataDir == labelOf(dataDir) {
 		return err
 	}
 
@@ -168,7 +168,13 @@ func label(name, value string) string {
 // ownerLabel returns the label of the server with the data folder, however the
 // path is written.
 func ownerLabel(dataDir string) string {
-	return label(LabelDataDir, filepath.Clean(dataDir))
+	return label(LabelDataDir, labelOf(dataDir))
+}
+
+// labelOf returns the one form of a data folder that labels have. It has
+// slashes on every system.
+func labelOf(dataDir string) string {
+	return filepath.ToSlash(filepath.Clean(dataDir))
 }
 
 // containerName turns a station identity into a container name. Docker
