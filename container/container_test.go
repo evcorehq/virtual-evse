@@ -129,11 +129,12 @@ func TestContainerName(t *testing.T) {
 	t.Parallel()
 
 	for stationID, want := range map[string]string{
-		"cp001":       "vevse-cp001",
-		"A*b=c+d|e@f": "vevse-A-b-c-d-e-f-c8b9e4d3",
-		"cp+1":        "vevse-cp-1-7b8812f2",
-		"cp-1":        "vevse-cp-1",
-		"x_y.z-1":     "vevse-x_y.z-1",
+		"cp001":         "vevse-cp001",
+		"A*b=c+d|e@f":   "vevse.A-b-c-d-e-f-c8b9e4d3",
+		"cp+1":          "vevse.cp-1-7b8812f2",
+		"cp-1":          "vevse-cp-1",
+		"cp-1-7b8812f2": "vevse-cp-1-7b8812f2",
+		"x_y.z-1":       "vevse-x_y.z-1",
 	} {
 		if got := containerName(stationID); got != want {
 			t.Errorf("%s: got %s, want %s", stationID, got, want)

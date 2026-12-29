@@ -32,6 +32,9 @@ const (
 	remove     = "rm"
 	flagForce  = "--force"
 	namePrefix = "vevse-"
+	// changedPrefix starts the name of a container that does not have the
+	// exact identity in it.
+	changedPrefix = "vevse."
 	// hostGateway makes [HostName] work on Linux as on Docker Desktop.
 	hostGateway = HostName + ":host-gateway"
 	apiPort     = "50051"
@@ -131,8 +134,9 @@ func label(name, value string) string {
 
 // containerName turns a station identity into a container name. Docker
 // allows a-z, A-Z, 0-9 and _.- in a name; an identity may also hold *=+|@
-// (OCPP-J section 3.1.1), which become a dash. A checksum at the end then
-// keeps the names of cp+1 and cp-1 apart.
+// (OCPP-J section 3.1.1), which become a dash. Such a name
+// has a checksum at the end, which keeps cp+1 and cp=1 apart, and a dot
+// after vevse, which no name of another identity has there.
 func containerName(stationID string) string {
 	name := strings.Map(func(char rune) rune {
 		if strings.ContainsRune("*=+|@", char) {
@@ -146,7 +150,7 @@ func containerName(stationID string) string {
 		return namePrefix + name
 	}
 
-	return fmt.Sprintf("%s%s-%08x", namePrefix, name,
+	return fmt.Sprintf("%s%s-%08x", changedPrefix, name,
 		crc32.ChecksumIEEE([]byte(stationID)))
 }
 
