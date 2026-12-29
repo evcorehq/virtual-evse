@@ -13,7 +13,11 @@ A [Relay] is an HTTP reverse proxy on the loopback of this host. It passes the
 WebSocket handshake on, as the station would send it to the CSMS itself, and
 then copies the bytes both ways, unchanged. While the network is down it drops
 every connection without a WebSocket close, as a lost network does. The station
-sees a reset and not a silence, so it starts to reconnect at once.
+sees an end and not a silence, so it starts to reconnect at once.
+
+A new connection ends only after its handshake request arrived. An earlier close
+gives the station a TCP reset, and an EVerest station that gets one at that
+moment can stop for ever (docs/upstream.md).
 
 ## Reference
 

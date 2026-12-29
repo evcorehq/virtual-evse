@@ -6,10 +6,13 @@
 // A [Relay] is an HTTP reverse proxy on the loopback of this host. It
 // passes the WebSocket handshake on, as the station would send it to the
 // CSMS itself, and then copies the bytes both ways, unchanged. While the
-// network is down it
-// drops every connection without a WebSocket close, as a lost network
-// does. The station sees a reset and not a silence, so it starts to
-// reconnect at once.
+// network is down it drops every connection without a WebSocket close, as a
+// lost network does. The station sees an end and not a silence, so it starts
+// to reconnect at once.
+//
+// A new connection ends only after its handshake request arrived. An earlier
+// close gives the station a TCP reset, and an EVerest station that gets one
+// at that moment can stop for ever (docs/upstream.md).
 package relay
 
 import (
@@ -47,9 +50,10 @@ const (
 // Relay passes the connections of one station on to its CSMS. Make one with
 // [Start].
 type Relay struct {
-	server *http.Server
-	gate   *gate
-	url    string
+	server   *http.Server
+	listener net.Listener
+	gate     *gate
+	url      string
 }
 
 // Start starts a relay to csmsURL. EVerest reads the URL of a station once,
@@ -74,21 +78,25 @@ func Start(ctx context.Context, csmsURL, path string) (*Relay, error) {
 	own.Host = listener.Addr().String()
 	target.Scheme = schemeHTTP
 
+	pass := &gate{
+		Handler: proxy(own.Host, target), mu: sync.Mutex{}, isDown: false,
+		open: map[net.Conn]struct{}{},
+	}
+
 	started := &Relay{
-		gate: &gate{
-			Listener: listener, mu: sync.Mutex{}, isDown: false,
-			open: map[net.Conn]struct{}{},
-		},
+		gate:     pass,
+		listener: listener,
 		//nolint:exhaustruct_v5 // the defaults of net/http
 		server: &http.Server{
-			Handler:           proxy(own.Host, target),
+			Handler:           pass,
 			ReadHeaderTimeout: headerTimeout,
 			ErrorLog:          log.New(io.Discard, "", log.LstdFlags),
+			ConnContext:       withConn,
 		},
 		url: own.String(),
 	}
 
-	go func() { _ = started.server.Serve(started.gate) }() // until Close
+	go func() { _ = started.server.Serve(listener) }() // until Close
 
 	return started, nil
 }
@@ -106,7 +114,7 @@ func (r *Relay) Up() { r.gate.unlock() }
 func (r *Relay) Close() {
 	_ = r.server.Close()
 	// The server does not know the listener yet right after Start.
-	_ = r.gate.Close() // closed already, in any other case
+	_ = r.listener.Close() // closed already, in any other case
 	// The server does not know the WebSocket connections any more.
 	r.gate.shut()
 }
@@ -174,29 +182,34 @@ func renamer(own string, target *url.URL) *strings.Replacer {
 		strings.TrimSuffix(target.Host, ":"+target.Port()))
 }
 
-// gate is a listener that knows its open connections and can drop them.
+// connKey is the key of the connection in the context of its requests.
+type connKey struct{}
+
+func withConn(ctx context.Context, conn net.Conn) context.Context {
+	return context.WithValue(ctx, connKey{}, conn)
+}
+
+// gate passes requests on while the network is up. It knows their
+// connections and can drop them.
 type gate struct {
-	net.Listener
+	http.Handler
 
 	mu     sync.Mutex
 	isDown bool
 	open   map[net.Conn]struct{}
 }
 
-// Accept returns the next connection while the network is up.
-func (g *gate) Accept() (net.Conn, error) {
-	for {
-		conn, err := g.Listener.Accept()
-		if err != nil {
-			return nil, err //nolint:wrapcheck // net/http reads it
-		}
-
-		if g.keep(conn) {
-			return &gatedConn{Conn: conn, gate: g}, nil
-		}
-
-		_ = conn.Close() // the network is down
+// ServeHTTP passes the request on, and returns when its connection ends.
+func (g *gate) ServeHTTP(
+	writer http.ResponseWriter, request *http.Request,
+) {
+	conn, isKnown := request.Context().Value(connKey{}).(net.Conn)
+	if !isKnown || !g.keep(conn) {
+		panic(http.ErrAbortHandler) // net/http drops the connection
 	}
+	defer g.forget(conn)
+
+	g.Handler.ServeHTTP(writer, request)
 }
 
 func (g *gate) keep(conn net.Conn) bool {
@@ -235,18 +248,4 @@ func (g *gate) shut() {
 	}
 
 	clear(g.open)
-}
-
-// gatedConn tells the gate when it closes.
-type gatedConn struct {
-	net.Conn
-
-	gate *gate
-}
-
-// Close closes the connection.
-func (c *gatedConn) Close() error {
-	c.gate.forget(c.Conn)
-
-	return c.Conn.Close() //nolint:wrapcheck // net/http reads it
 }

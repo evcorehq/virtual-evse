@@ -23,6 +23,8 @@ import (
 
 const (
 	limit = 5 * time.Second
+	// pause is how long a test waits for something that must not happen.
+	pause = 50 * time.Millisecond
 	// oneRequest is what a test reads at most.
 	oneRequest = 1
 	hello      = "hello\n"
@@ -88,9 +90,8 @@ type connection struct {
 	reader *bufio.Reader
 }
 
-// connect sends the handshake as EVerest does: without the port in Host
-// and Origin. It returns the error of the handshake.
-func connect(t *testing.T, to string) (*connection, error) {
+// dial opens a connection to the relay, without a handshake.
+func dial(t *testing.T, to string) *connection {
 	t.Helper()
 
 	target, err := url.Parse(to)
@@ -109,27 +110,40 @@ func connect(t *testing.T, to string) (*connection, error) {
 
 	_ = conn.SetDeadline(time.Now().Add(limit)) // a later read reports it
 
-	_, _ = conn.Write([]byte("GET " + target.Path + "cp001 HTTP/1.1\r\n" +
-		"Host: " + target.Hostname() + "\r\n" +
-		"Origin: http://" + target.Hostname() + "\r\n" +
+	return &connection{Conn: conn, reader: bufio.NewReader(conn)}
+}
+
+// connect opens a connection and does the handshake. It returns the error
+// of the handshake.
+func connect(t *testing.T, to string) (*connection, error) {
+	t.Helper()
+
+	opened := dial(t, to)
+
+	return opened, opened.handshake()
+}
+
+// handshake sends the handshake as EVerest does: without the port in Host
+// and Origin.
+func (c *connection) handshake() error {
+	_, _ = c.Write([]byte("GET /ocpp/cp001 HTTP/1.1\r\n" +
+		"Host: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\n" +
 		"Upgrade: websocket\r\nConnection: Upgrade\r\n" +
 		"Authorization: Basic Y3AwMDE6c2VjcmV0\r\n" +
 		"Sec-WebSocket-Protocol: ocpp1.6\r\n\r\n"))
 
-	opened := &connection{Conn: conn, reader: bufio.NewReader(conn)}
-
-	answer, err := http.ReadResponse(opened.reader, nil)
+	answer, err := http.ReadResponse(c.reader, nil)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the test reads it
+		return err //nolint:wrapcheck // the test reads it
 	}
 
 	_ = answer.Body.Close() // it has none
 
 	if answer.StatusCode != http.StatusSwitchingProtocols {
-		return nil, errors.New(answer.Status) //nolint:err113 // see above
+		return errors.New(answer.Status) //nolint:err113 // see above
 	}
 
-	return opened, nil
+	return nil
 }
 
 // echo sends a line and reads it back.
@@ -216,6 +230,64 @@ func TestRelay_down(t *testing.T) {
 	err = conn.echo()
 	if err != nil {
 		t.Errorf("after the network came back: %v", err)
+	}
+}
+
+// A close before the request arrives is a TCP reset for the station, and
+// EVerest can stop for ever at a reset of a new connection.
+func TestRelay_downReadsTheRequest(t *testing.T) {
+	t.Parallel()
+
+	csmsURL, _ := serveCSMS(t)
+	started := startRelay(t, csmsURL, filepath.Join(t.TempDir(), addressFile))
+
+	early := dial(t, started.URL())
+
+	started.Down()
+
+	for name, conn := range map[string]*connection{
+		"opened before the cut": early,
+		"opened after the cut":  dial(t, started.URL()),
+	} {
+		_ = conn.SetReadDeadline(time.Now().Add(pause)) // the read reports it
+
+		_, err := conn.Read(make([]byte, oneRequest))
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("%s: got %v before the request, want no end", name, err)
+		}
+
+		_ = conn.SetReadDeadline(time.Now().Add(limit)) // see above
+
+		err = conn.handshake()
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("%s: got %v, want an end without a reset", name, err)
+		}
+	}
+}
+
+// A cut also ends a connection that waits for the answer of the CSMS.
+func TestRelay_downDuringTheHandshake(t *testing.T) {
+	t.Parallel()
+
+	asked := make(chan struct{})
+	csms := httptest.NewServer(http.HandlerFunc(
+		func(_ http.ResponseWriter, request *http.Request) {
+			close(asked)
+			<-request.Context().Done() // it never answers
+		}))
+	t.Cleanup(csms.Close)
+
+	started := startRelay(t, "ws"+strings.TrimPrefix(csms.URL, "http")+"/",
+		filepath.Join(t.TempDir(), addressFile))
+
+	go func() {
+		<-asked
+		started.Down()
+	}()
+
+	_, err := connect(t, started.URL())
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("got %v, want the end of the connection", err)
 	}
 }
 
