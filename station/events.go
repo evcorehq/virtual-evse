@@ -5,8 +5,6 @@ package station
 import (
 	"context"
 	"encoding/json"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -81,21 +79,18 @@ type sessionEventJSON struct {
 
 // watcher is one Events subscriber.
 type watcher struct {
-	ctx context.Context //nolint:containedctx // ends this subscription
-	out chan Event
-	// done closes when the station stops or reboots.
-	done <-chan struct{}
+	// news tells that queue has an event.
+	news chan struct{}
 
-	// sending is held while an event waits for the reader, so that out
-	// closes only when nothing sends to it. It guards isClosed.
-	sending  sync.Mutex
-	isClosed bool
+	mu    sync.Mutex // guards queue
+	queue []Event
 }
 
 // Events streams the session events of every EVSE until ctx ends or the
-// station stops; then the channel closes. Each call gets every event from
-// the moment of the call. Read the channel promptly: the station waits
-// for a slow reader before it passes on the next event.
+// station stops; then the channel closes, and events that nobody has read
+// are lost. Each call gets every event from the moment of the call. The
+// station keeps the events for a slow reader, so end ctx when you stop
+// reading.
 func (s *Station) Events(ctx context.Context) (<-chan Event, error) {
 	s.mu.Lock()
 	running := s.bus != nil
@@ -106,39 +101,86 @@ func (s *Station) Events(ctx context.Context) (<-chan Event, error) {
 		return nil, ErrNotRunning
 	}
 
+	const last = 1 // more news would say the same
+
 	sub := &watcher{
-		ctx: ctx, out: make(chan Event), done: done,
-		sending: sync.Mutex{}, isClosed: false,
+		news: make(chan struct{}, last), mu: sync.Mutex{}, queue: nil,
 	}
+	out := make(chan Event)
 
 	s.watchMu.Lock()
 	s.watchers[sub] = struct{}{}
 	s.watchMu.Unlock()
 
 	go func() {
-		select {
-		case <-ctx.Done():
-		case <-done:
+		defer close(out)
+
+		for sub.pass(ctx, done, out) {
 		}
 
-		s.unwatch(sub)
+		s.watchMu.Lock()
+		delete(s.watchers, sub)
+		s.watchMu.Unlock()
 	}()
 
-	return sub.out, nil
+	return out, nil
 }
 
-// unwatch removes and closes one watcher. Its context or forward has ended,
-// so an event that still waits for the reader gives up.
-func (s *Station) unwatch(sub *watcher) {
-	s.watchMu.Lock()
-	delete(s.watchers, sub)
-	s.watchMu.Unlock()
+// add keeps an event for the reader.
+func (w *watcher) add(event Event) {
+	w.mu.Lock()
+	w.queue = append(w.queue, event)
+	w.mu.Unlock()
 
-	sub.sending.Lock()
-	defer sub.sending.Unlock()
+	select {
+	case w.news <- struct{}{}:
+	default: // the reader has not looked since the last one
+	}
+}
 
-	sub.isClosed = true
-	close(sub.out)
+// take returns the events that wait, the oldest first.
+func (w *watcher) take() []Event {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	taken := w.queue
+	w.queue = nil
+
+	return taken
+}
+
+// pass waits for events and passes them to the reader. It reports whether to
+// go on, which ends with ctx or done. After a reboot, the new forward can
+// still add its events to a watcher of the old one. Those are not passed on,
+// because done is closed by then.
+func (w *watcher) pass(
+	ctx context.Context, done <-chan struct{}, out chan<- Event,
+) bool {
+	select {
+	case <-w.news:
+	case <-ctx.Done():
+		return false
+	case <-done:
+		return false
+	}
+
+	for _, event := range w.take() {
+		select {
+		case <-done:
+			return false
+		default:
+		}
+
+		select {
+		case out <- event:
+		case <-ctx.Done():
+			return false
+		case <-done:
+			return false
+		}
+	}
+
+	return true
 }
 
 // forward passes session events to the watchers until ctx ends or the
@@ -173,41 +215,20 @@ func (s *Station) forwardOne(
 
 		event, ok := parseEvent(msg)
 		if ok {
-			s.send(ctx, event)
+			s.send(event)
 		}
 
 		return true
 	}
 }
 
-// send passes an event to every watcher. It does not hold watchMu while a
-// reader is slow, so others can still come and go.
-func (s *Station) send(ctx context.Context, event Event) {
+// send passes an event to every watcher. It does not wait for the readers.
+func (s *Station) send(event Event) {
 	s.watchMu.Lock()
-	watchers := slices.Collect(maps.Keys(s.watchers))
-	s.watchMu.Unlock()
+	defer s.watchMu.Unlock()
 
-	for _, sub := range watchers {
-		sub.send(ctx, event)
-	}
-}
-
-// send waits until the reader takes the event, or until ctx or the
-// subscription ends. After a reboot, the new forward can still see a watcher
-// of the old one, which unwatch closes in the meantime.
-func (w *watcher) send(ctx context.Context, event Event) {
-	w.sending.Lock()
-	defer w.sending.Unlock()
-
-	if w.isClosed {
-		return
-	}
-
-	select {
-	case w.out <- event:
-	case <-w.ctx.Done():
-	case <-w.done:
-	case <-ctx.Done():
+	for sub := range s.watchers {
+		sub.add(event)
 	}
 }
 

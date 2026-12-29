@@ -181,8 +181,8 @@ type Station struct {
 	// run has the message logs since Start. A reboot does not end it.
 	run *ocppfile.Run
 
-	// watchMu guards watchers. Only forward sends to a watcher, and only
-	// the goroutine of its Events call closes it.
+	// watchMu guards watchers. Only forward adds events to a watcher, and
+	// the goroutine of its Events call passes them on.
 	watchMu  sync.Mutex
 	watchers map[*watcher]struct{}
 }
