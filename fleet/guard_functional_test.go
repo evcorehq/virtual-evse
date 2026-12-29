@@ -338,14 +338,16 @@ func TestGuard_skipsStoppedStations(t *testing.T) {
 func TestGuard_skipsFailedStationsThatStopped(t *testing.T) {
 	t.Parallel()
 
-	const allFail = 3 * time.Minute
+	const (
+		ramp    = 30 * time.Second
+		allFail = 3 * time.Minute
+	)
 
-	answers := friendly()
-	answers.boot = ""
-
-	runFleet(t, guardPlan(t, never), answers, nil,
+	runFleet(t, guardPlan(t, ramp), friendly(), nil,
 		func(t *testing.T, group *bench) {
 			t.Helper()
+			after(time.Second)
+			group.answerBoot("") // the next two stations fail
 			after(allFail)
 			group.fake(thirdID).stop()
 			after(time.Second)
