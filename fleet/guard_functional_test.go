@@ -219,12 +219,11 @@ func TestGuard_holdsQueuedStations(t *testing.T) {
 	plan := guardPlan(t, never)
 	plan.Count = stations
 
-	runFleet(t, plan, friendly(), nil, func(t *testing.T, group *bench) {
-		t.Helper()
-		group.mu.Lock()
-		group.slow = launch
-		group.mu.Unlock()
+	slow := newBench(friendly(), nil)
+	slow.slow = launch
 
+	runBench(t, plan, slow, func(t *testing.T, group *bench) {
+		t.Helper()
 		after(time.Second)
 		group.set(fullCPU, memory)
 		after(time.Minute)
