@@ -55,6 +55,9 @@ with the section names of Conventional Changelog. The project follows
 - A `demand` before `plug-in` sets the power of the next car. Before, a fleet
   skipped it, and a single station sent it to a simulated car that was not
   there.
+- A station finds its CSMS again after `network-down` or `network-loss`. Before,
+  the relay could reset a new connection at a moment at which EVerest stops for
+  ever, mostly with OCPP 2.0.1 and 2.1.
 - `vevse tui` names the action of OCPP 2.0.1 messages and of the messages that
   only OCPP 2.1 has.
 
