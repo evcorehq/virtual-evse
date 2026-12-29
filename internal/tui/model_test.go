@@ -285,6 +285,19 @@ func TestView_hostileText(t *testing.T) {
 	}
 }
 
+// An identity can have 48 characters.
+func TestView_longIdentity(t *testing.T) {
+	t.Parallel()
+
+	state := testFleet(1)
+	state.Stations[0].StationId = strings.Repeat("a", 48)
+
+	model := newTestModel(t)
+	model.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
+	model.Update(fleetMsg{fleet: state, err: nil})
+	wantTexts(t, model, "aaaa")
+}
+
 func TestClean(t *testing.T) {
 	t.Parallel()
 
@@ -400,6 +413,28 @@ func TestFilter(t *testing.T) {
 
 	press(model, "/", "0", "0", enter, "a", "u")
 	wantTexts(t, model, "10 ✓", "unplug on 10 stations…")
+}
+
+// The selected station stays when it stops to pass the filter. Otherwise the
+// next action would go to the station that takes its place.
+func TestFilter_stateChanges(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+
+	press(model, "/", "c", "h", "a", "r", "g", enter, down)
+
+	state := testFleet(6)
+	state.Stations[1].State = ""
+	model.Update(fleetMsg{fleet: state, err: nil})
+	press(model, "u")
+	wantTexts(t, model, "unplug on cp002…", "2/6")
+
+	press(model, "a")
+	wantTexts(t, model, "5 ✓") // the filter does not have cp002
+
+	press(model, down)
+	wantTexts(t, model, "2/5", marked+" charging  cp003")
 }
 
 func TestEvents(t *testing.T) {
@@ -608,6 +643,46 @@ func TestMark_anotherFleet(t *testing.T) {
 	}
 }
 
+// The events select a station while the table of the stations is hidden.
+func TestMark_zoomedEvents(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+	press(model, "3", "z", keyUp, down, keySpace)
+
+	if model.selected != "cp003" || !model.marked[cp2] {
+		t.Errorf("selects %s, marks %v, want cp003 and %s", model.selected,
+			model.marked, cp2)
+	}
+}
+
+// A station can appear while the table of the stations is hidden.
+func TestMark_zoomedNewStation(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+	press(model, "0", "z")
+	model.selected = "cp006"
+	model.Update(fleetMsg{fleet: testFleet(7), err: nil})
+	model.toggleMark()
+
+	if model.selected != "cp007" || !model.marked["cp006"] {
+		t.Errorf("selects %s, marks %v, want cp007 and cp006",
+			model.selected, model.marked)
+	}
+}
+
+// A speed that the server refuses is no base for the next key.
+func TestSpeed_limit(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+	press(model, "+", "+", "+", "+", "+", "+")
+	wantTexts(t, model, "speed 11x…")
+	press(model, "-")
+	wantTexts(t, model, "speed 9x…")
+}
+
 func TestActions(t *testing.T) {
 	t.Parallel()
 
@@ -626,6 +701,7 @@ func TestActions(t *testing.T) {
 		{"reboot, yes", []string{"r", enter}, "reboot on cp001…"},
 		{"open station", []string{enter, "f"}, "car-fault on cp001…"},
 		{"faster", []string{"+"}, "speed 6x…"},
+		{"three steps", []string{"+", "+", "+"}, "speed 8x…"},
 		{"slower", []string{"-"}, "speed 4x…"},
 		{"stop asks", []string{"S"}, "Stop the fleet"},
 		{"stop, yes", []string{"S", "y"}, "stop the fleet…"},
@@ -648,6 +724,48 @@ func TestActions(t *testing.T) {
 			press(model, test.keys...)
 			wantTexts(t, model, test.want)
 		})
+	}
+}
+
+// The answer to an open question must not go to another fleet.
+func TestActions_anotherFleet(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+	press(model, "a", "f")
+	model.Update(fleetMsg{fleet: testFleet(6), err: nil})
+	wantTexts(t, model, "car-fault on all stations?")
+
+	model.Update(fleetMsg{fleet: testFleet(5), err: nil})
+	press(model, "y")
+	wantNone(t, model, "car-fault")
+}
+
+// A terminal that is too small shows neither the station nor the question.
+func TestActions_smallTerminal(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+	model.Update(tea.WindowSizeMsg{Width: minWidth - 1, Height: minHeight})
+
+	if press(model, down, "p", "S", "y") != nil {
+		t.Error("a key does an action that does not show")
+	}
+
+	if press(model, "q") == nil {
+		t.Error("the program does not end")
+	}
+
+	model.Update(tea.WindowSizeMsg{Width: width, Height: height})
+	wantTexts(t, model, "1/6")
+	wantNone(t, model, "…")
+
+	press(model, "?")
+	model.Update(tea.WindowSizeMsg{Width: minWidth - 1, Height: minHeight})
+	press(model, escape)
+
+	if model.menu != nil {
+		t.Error("esc leaves the menu open")
 	}
 }
 
@@ -880,6 +998,28 @@ func TestStation_scroll(t *testing.T) {
 
 	if got := len(model.traffic.messages); got != maxMessages {
 		t.Errorf("keeps %d messages, want %d", got, maxMessages)
+	}
+}
+
+// The view keeps its place when its size changes.
+func TestStation_zoom(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 1)
+	open(model, cp1)
+	arrive(model, 60)
+	press(model, "0", keyUp, keyUp)
+
+	place := model.traffic.view.YOffset()
+
+	press(model, "z")
+	wantTexts(t, model, "paused")
+	wantNone(t, model, "live")
+	press(model, "z")
+	arrive(model, 1)
+
+	if got := model.traffic.view.YOffset(); got != place {
+		t.Errorf("shows line %d, want %d", got, place)
 	}
 }
 
