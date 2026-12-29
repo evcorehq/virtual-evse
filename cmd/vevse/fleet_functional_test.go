@@ -19,6 +19,7 @@ import (
 const (
 	cmdFleet    = "fleet"
 	errorAndRun = "%v: %+v"
+	gotResult   = "got %+v"
 	argOCPP     = "--ocpp"
 	argCSMS     = "--csms-url"
 	cmdStatus   = "status"
@@ -108,7 +109,38 @@ func TestFleetRun(t *testing.T) {
 	if got.code != exitOK ||
 		!strings.Contains(got.stdout, "sessions: 1 completed, 0 failed") ||
 		!strings.Contains(got.stdout, "StopTransaction") {
-		t.Errorf("got %+v", got)
+		t.Errorf(gotResult, got)
+	}
+}
+
+// The summary counts the sessions of each car.
+func TestFleetRun_cars(t *testing.T) {
+	t.Parallel()
+
+	addr, stations := serveStations(t)
+	cars := scriptFile(t, "[{name: van, share: 100%, "+
+		"script: [demand 10 1, plug-in, token, unplug]}]")
+	done := make(chan result)
+
+	go func() {
+		done <- runCLI(t, argServer, addr, cmdFleet, cmdRun,
+			argProfile, fleetProfile(t), argCount, countOne, argCars, cars,
+			argRamp, noRamp)
+	}()
+
+	bootStation(t, stations)
+	awaitStatus(t, addr, "van")
+
+	err := stations.Transaction(stationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const want = "CAR  COMPLETED  FAILED  ENDED\nvan  1          0       0\n"
+
+	got := <-done
+	if got.code != exitOK || !strings.Contains(got.stdout, want) {
+		t.Errorf(gotResult, got)
 	}
 }
 
@@ -228,11 +260,11 @@ func TestFleetMachine(t *testing.T) {
 		"safe number of stations: 10\n"
 
 	if got.code != exitOK || got.stdout != want {
-		t.Errorf("got %+v", got)
+		t.Errorf(gotResult, got)
 	}
 }
 
-func TestFleet_exitCodes(t *testing.T) {
+func TestFleet_exitCodes(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 
 	addr, prof := serveFake(t), fleetProfile(t)
@@ -252,6 +284,7 @@ func TestFleet_exitCodes(t *testing.T) {
 				cmdRun, argProfile, prof, argScript, script, "--sessions", "0",
 			}, exitUsage,
 		},
+		"nothing to run": {[]string{cmdRun, argProfile, prof}, exitUsage},
 		"too many stations": {
 			[]string{cmdList, argProfile, prof, argCount, "101"}, exitUsage,
 		},

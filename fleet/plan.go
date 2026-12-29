@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/profile"
@@ -31,6 +32,8 @@ const (
 	wrapPlan = "%w: %w"
 	idFormat = "%s%03d"
 	cardForm = "EC%06X"
+
+	allShares = 100 // percent
 )
 
 // Plan says what a fleet is and does.
@@ -56,6 +59,13 @@ type Plan struct {
 	// Script runs once per session on each station. An empty one leaves
 	// the stations idle.
 	Script script.Script
+	// Cars takes the place of Script: each session draws one car, whose
+	// script it runs (ADR 0019). The shares of the cars add up to 100.
+	Cars []Car
+	// Demand is the power that each of Cars draws until its script says
+	// otherwise. Without Cars it has no effect: the launched station has a
+	// demand of its own.
+	Demand carsim.Demand
 	// Sessions is the number of sessions per station; 0 goes on until the
 	// fleet stops.
 	Sessions int
@@ -63,10 +73,21 @@ type Plan struct {
 	Ramp time.Duration
 	// Speed is the speed of the waits in the script (see package pace).
 	Speed int
-	// Random holds the random events, nil for none. They need a script.
+	// Random holds the random events, nil for none. They need a script or
+	// cars.
 	Random chance.Table
-	// Seed fixes the draws of the random versions and events.
+	// Seed fixes the draws of the random versions, cars and events.
 	Seed uint64
+}
+
+// Car is a kind of car that comes to charge, with its driver.
+type Car struct {
+	// Name is unique in the fleet.
+	Name string
+	// Share is the chance that a session has this car, in percent.
+	Share int
+	// Script is what the car and its driver do in a session.
+	Script script.Script
 }
 
 // Identity is what a CSMS must know to accept a station.
@@ -112,13 +133,95 @@ func (p Plan) Validate() error {
 	switch {
 	case p.Sessions < none, p.Ramp < none:
 		return invalid("the sessions and the ramp cannot be negative")
-	case len(p.Random) > none && len(p.Script) == none:
-		return invalid("random events need a script")
+	case len(p.Random) > none && p.isIdle():
+		return invalid("random events need a script or cars")
 	case p.RandomVersions && len(p.Versions) == none:
 		return invalid("random versions need a list of versions")
 	default:
-		return p.checkProfile()
+		return p.checkRest()
 	}
+}
+
+func (p Plan) checkRest() error {
+	err := p.checkCars()
+	if err != nil {
+		return err
+	}
+
+	return p.checkProfile()
+}
+
+// isIdle says whether the stations have nothing to do.
+func (p Plan) isIdle() bool {
+	return len(p.Script) == none && len(p.Cars) == none
+}
+
+// carOf returns the car of a session. Without cars every session has the
+// same one, which has no name and runs the script of the plan. station and
+// session count from 1.
+func (p Plan) carOf(station, session int) Car {
+	if len(p.Cars) == none {
+		return Car{Name: "", Share: allShares, Script: p.Script}
+	}
+
+	shares := make([]int, len(p.Cars))
+	for index, car := range p.Cars {
+		shares[index] = car.Share
+	}
+
+	return p.Cars[chance.Share(p.Seed, station, session, shares)]
+}
+
+// check checks a car, and that its name is not one of those before it.
+func (c Car) check(before []Car) error {
+	switch {
+	case slices.ContainsFunc(before, func(other Car) bool {
+		return other.Name == c.Name
+	}):
+		return invalid("the car %q is there twice", c.Name)
+	case c.Name == "":
+		return invalid("a car has no name")
+	case c.Share < one || c.Share > allShares:
+		return invalid("the car %q has a share of %d%%, not 1%% to 100%%",
+			c.Name, c.Share)
+	case len(c.Script) == none:
+		return invalid("the car %q has no script", c.Name)
+	default:
+		return nil
+	}
+}
+
+func (p Plan) checkCars() error {
+	if len(p.Cars) == none {
+		return nil
+	}
+
+	if len(p.Script) > none {
+		return invalid("a fleet has a script or cars, not both")
+	}
+
+	err := p.Demand.Validate()
+	if err != nil {
+		return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
+	}
+
+	sum := none
+
+	for index, car := range p.Cars {
+		err = car.check(p.Cars[:index])
+		if err != nil {
+			return err
+		}
+
+		sum += car.Share
+	}
+
+	if sum != allShares {
+		return invalid("the shares of the cars add up to %d%%, not 100%%",
+			sum)
+	}
+
+	return nil
 }
 
 // versionOf returns the version of a station by its number, from 1.

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -108,7 +109,7 @@ func summaryText(state *vevseapi.Fleet) string {
 		text += fmt.Sprintf("\nseed: %d", state.GetSeed())
 	}
 
-	text += versionsText(state)
+	text += versionsText(state) + carsText(state)
 
 	if len(state.GetAnswers()) == minWidth {
 		return text
@@ -174,6 +175,23 @@ func lastText(state *vevseapi.Fleet) string {
 	return summaryText(state) + emptyLine + table(lines)
 }
 
+// carsText returns a table with the counts of each car, or nothing without
+// cars.
+func carsText(state *vevseapi.Fleet) string {
+	if len(state.GetCars()) == minWidth {
+		return ""
+	}
+
+	lines := []string{"CAR\tCOMPLETED\tFAILED\tENDED"}
+
+	for _, car := range state.GetCars() {
+		lines = append(lines, fmt.Sprintf("%s\t%d\t%d\t%d", car.GetName(),
+			car.GetCompleted(), car.GetFailed(), car.GetEnded()))
+	}
+
+	return emptyLine + table(lines)
+}
+
 // machineText returns the load of the machine.
 func machineText(now *vevseapi.Machine) string {
 	const gigabyte = 1 << 30
@@ -188,12 +206,14 @@ func machineText(now *vevseapi.Machine) string {
 func statusText(state *vevseapi.Fleet) string {
 	lines := make([]string, minWidth, header+len(state.GetStations()))
 	lines = append(lines,
-		"STATION\tOCPP\tSTATE\tSESSION\tCOMPLETED\tFAILED\tENDED\tSTEP\tERROR")
+		"STATION\tOCPP\tSTATE\tSESSION\tCAR\tCOMPLETED\tFAILED\tENDED\t"+
+			"STEP\tERROR")
 
 	for _, one := range state.GetStations() {
-		lines = append(lines, fmt.Sprintf("%s\t%s\t%s\t%d\t%d\t%d\t%d\t%s\t%s",
+		lines = append(lines, fmt.Sprintf(
+			"%s\t%s\t%s\t%d\t%s\t%d\t%d\t%d\t%s\t%s",
 			one.GetStationId(), one.GetOcppVersion(), one.GetState(),
-			one.GetSession(),
+			one.GetSession(), cmp.Or(one.GetCar(), "-"),
 			one.GetCompleted(), one.GetFailed(), one.GetEnded(),
 			one.GetStep(), one.GetError()))
 	}

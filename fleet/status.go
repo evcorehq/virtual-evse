@@ -47,8 +47,8 @@ type Status struct {
 	Speed int
 	// Sessions is the number of sessions per station, 0 for no end.
 	Sessions int
-	// Seed fixes the random events. The same plan with the same seed has
-	// the same events.
+	// Seed fixes the random versions, cars and events. The same plan with
+	// the same seed has the same ones.
 	Seed uint64
 	// Machine is the last known load of the machine, zero without a guard.
 	Machine machine.Load
@@ -57,6 +57,9 @@ type Status struct {
 	// Answers says how the CSMS answered, sorted by OCPP version and
 	// action.
 	Answers []Answers
+	// Cars says how the sessions of each car ended, in the order of the
+	// plan. It is empty when the plan has no cars.
+	Cars []CarStatus
 	// Log holds the last things that happened, oldest first.
 	Log []Entry
 }
@@ -71,6 +74,9 @@ type StationStatus struct {
 	Step string
 	// Session is the number of the current or last session, from 1.
 	Session int
+	// Car is the name of the car of that session, empty when the plan has
+	// no cars.
+	Car string
 	// Completed counts the sessions whose transaction the CSMS accepted at
 	// the start and answered at the end: StartTransaction and
 	// StopTransaction in OCPP 1.6, TransactionEvent in 2.0.1 and 2.1.
@@ -83,6 +89,13 @@ type StationStatus struct {
 	Ended int
 	// Error says why the station, or its last failed session, failed.
 	Error string
+}
+
+// CarStatus counts the sessions of one car. The counts mean the same as in
+// [StationStatus].
+type CarStatus struct {
+	Name                     string
+	Completed, Failed, Ended int
 }
 
 // Answers says how the CSMS answered one kind of request of the stations that
@@ -130,7 +143,35 @@ type answersKey struct {
 type records struct {
 	mu      sync.Mutex
 	answers map[answersKey]Answers
+	cars    map[string]CarStatus // by name
 	log     []Entry
+}
+
+// charged adds the result of one session to its car.
+func (r *records) charged(result CarStatus) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	sum := r.cars[result.Name]
+	sum.Completed += result.Completed
+	sum.Failed += result.Failed
+	sum.Ended += result.Ended
+	r.cars[result.Name] = sum
+}
+
+// carsOf returns what the sessions of each car came to.
+func (r *records) carsOf(cars []Car) []CarStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	list := make([]CarStatus, len(cars))
+
+	for index, car := range cars {
+		list[index] = r.cars[car.Name]
+		list[index].Name = car.Name
+	}
+
+	return list
 }
 
 func (r *records) answered(

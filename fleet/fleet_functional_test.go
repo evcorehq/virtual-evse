@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +35,7 @@ const (
 	secondID  = "cp002"
 	oneDone   = "done: 1 completed, 0 failed, 0 ended"
 	normal    = 1
+	once      = 1
 	fast      = 10
 	twoTimes  = 2
 	never     = 0
@@ -105,8 +107,8 @@ func (f *fakeStation) Unplug(int) error {
 	return f.act(unplug, f.stopTransaction)
 }
 
-func (f *fakeStation) SetDemand(int, carsim.Demand) error {
-	return f.act("demand", nothing)
+func (f *fakeStation) SetDemand(_ int, demand carsim.Demand) error {
+	return f.act(fmt.Sprintf("demand %v", demand.CurrentA), nothing)
 }
 
 func (f *fakeStation) Pause(int) error    { return f.act(pause, nothing) }
@@ -355,6 +357,7 @@ func testPlan(t *testing.T, text string, sessions int) fleet.Plan {
 		},
 		Versions: nil, RandomVersions: false, CSMSURLs: nil,
 		Count: stations, Script: steps, Sessions: sessions,
+		Cars: nil, Demand: carsim.Demand{CurrentA: never, Phases: never},
 		Ramp: time.Minute, Speed: normal, Random: nil, Seed: never,
 	}
 }
@@ -583,6 +586,90 @@ func TestRun_mixedVersions(t *testing.T) {
 				t.Errorf("answers = %s\nwant %s", got, want)
 			}
 		})
+}
+
+// Each session has the car that the seed gives it, with its own demand.
+func TestRun_cars(t *testing.T) {
+	t.Parallel()
+
+	const (
+		sessions, seed          = 6, 3
+		small, big              = "small", "big"
+		smallShare, sharedOfBig = 60, 40
+	)
+
+	plan := testPlan(t, "", sessions)
+	plan.Seed = seed
+	plan.Demand = carsim.Demand{CurrentA: fast, Phases: carsim.ThreePhases}
+	plan.Cars = []fleet.Car{
+		{
+			Name: small, Share: smallShare,
+			Script: testPlan(t, charge, once).Script,
+		},
+		{
+			Name: big, Share: sharedOfBig,
+			Script: testPlan(t, "demand 32 3\n"+charge, once).Script,
+		},
+	}
+
+	runFleet(t, plan, friendly(), nil, func(t *testing.T, group *bench) {
+		t.Helper()
+		after(time.Second)
+
+		// The fake clock stands in the first session.
+		isSmall := group.station(t, firstID).Car == small
+
+		after(sessions * time.Hour)
+
+		done := group.fake(firstID).actions() + comma +
+			group.fake(secondID).actions()
+		if strings.HasPrefix(done, "demand 10, plug-in") != isSmall {
+			t.Errorf("the first car is wrong: %s", done)
+		}
+
+		bigs := strings.Count(done, "demand 10, demand 32, plug-in")
+		smalls := strings.Count(done, "demand 10, plug-in")
+		want := []fleet.CarStatus{
+			{Name: small, Completed: smalls, Failed: never, Ended: never},
+			{Name: big, Completed: bigs, Failed: never, Ended: never},
+		}
+
+		if got := group.Status().Cars; !slices.Equal(got, want) ||
+			smalls == never || bigs == never ||
+			smalls+bigs != plan.Count*sessions {
+			t.Errorf("cars = %+v, want %+v", got, want)
+		}
+	})
+}
+
+// A failed session names its car.
+func TestRun_failedCar(t *testing.T) {
+	t.Parallel()
+
+	const share = 100
+
+	plan := testPlan(t, "", once)
+	plan.Demand = carsim.Demand{CurrentA: fast, Phases: carsim.ThreePhases}
+	plan.Cars = []fleet.Car{{
+		Name: "van", Share: share, Script: testPlan(t, charge, once).Script,
+	}}
+
+	answers := friendly()
+	answers.startStatus = blocked
+
+	runFleet(t, plan, answers, nil, func(t *testing.T, group *bench) {
+		t.Helper()
+		after(time.Hour)
+
+		if got := group.station(t, firstID).Error; !strings.HasPrefix(got,
+			"van: ") {
+			t.Errorf("error = %q, want the car first", got)
+		}
+
+		if got := group.Status().Cars[never].Failed; got != plan.Count {
+			t.Errorf("%d failed sessions, want %d", got, plan.Count)
+		}
+	})
 }
 
 // The stations of one version can have a CSMS address of their own.
@@ -827,13 +914,14 @@ func TestDo_skipsWhatNeedsACar(t *testing.T) {
 			group.want(t, firstID, "idle: 0 completed, 0 failed, 0 ended")
 
 			for _, action := range []string{
-				pause, plugIn, plugIn, "demand 10 1", pause, "resume",
-				"car-fault", unplug, unplug,
+				pause, "demand 6 1", plugIn, plugIn, "demand 10 1",
+				pause, "resume", "car-fault", unplug, unplug,
 			} {
 				group.do(t, action, firstID)
 			}
 
 			group.wantActions(t, firstID,
-				"plug-in, demand, pause, resume, car-fault, unplug")
+				"demand 6, plug-in, demand 10, pause, resume, car-fault, "+
+					"unplug")
 		})
 }

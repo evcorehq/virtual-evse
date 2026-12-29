@@ -172,6 +172,7 @@ type Station struct {
 	starting bool
 	bus      Bus
 	demand   map[int]carsim.Demand
+	cars     map[int]bool // the EVSEs with a car
 	stop     context.CancelFunc
 	done     chan struct{}
 	relay    *relay.Relay
@@ -201,6 +202,7 @@ func New(cfg Config) (*Station, error) {
 		starting: false,
 		bus:      nil,
 		demand:   map[int]carsim.Demand{},
+		cars:     map[int]bool{},
 		stop:     nil,
 		done:     nil,
 		relay:    nil,
@@ -302,7 +304,7 @@ func (s *Station) PlugIn(evse int) error {
 		return fmt.Errorf(wrapStation, err)
 	}
 
-	return s.publish(cmd.Topic, []byte(cmd.Payload))
+	return s.moveCar(evse, cmd, true)
 }
 
 // Unplug disconnects the car from the EVSE.
@@ -312,13 +314,12 @@ func (s *Station) Unplug(evse int) error {
 		return err
 	}
 
-	cmd := carsim.Unplug(evse)
-
-	return s.publish(cmd.Topic, []byte(cmd.Payload))
+	return s.moveCar(evse, carsim.Unplug(evse), false)
 }
 
 // SetDemand changes the power the car at the EVSE draws. A car plugged in
-// later at that EVSE draws it too.
+// later at that EVSE draws it too. Without a car it is only for that later
+// one: the simulated car would take the command for a car that is there.
 func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 	err := s.checkEVSE(evse)
 	if err != nil {
@@ -332,7 +333,16 @@ func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 
 	s.mu.Lock()
 	s.demand[evse] = demand
+	hasCar, isRunning := s.cars[evse], s.bus != nil
 	s.mu.Unlock()
+
+	switch {
+	case !isRunning:
+		return ErrNotRunning
+	case !hasCar:
+		return nil
+	default:
+	}
 
 	return s.publish(cmd.Topic, []byte(cmd.Payload))
 }
@@ -406,6 +416,21 @@ func (s *Station) PresentToken(evse int, token Token) error {
 		mqtt.ModuleToEverest, providedToken), payload)
 }
 
+// moveCar plugs a car in or out, and remembers whether one is there.
+func (s *Station) moveCar(evse int, cmd carsim.Command, isThere bool) error {
+	err := s.publish(cmd.Topic, []byte(cmd.Payload))
+	if err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.cars[evse] = isThere
+
+	return nil
+}
+
 // finishStart ends the start or the reboot that gave err.
 func (s *Station) finishStart(err error) error {
 	s.mu.Lock()
@@ -459,6 +484,7 @@ func (s *Station) endMessages() {
 func (s *Station) halt(ctx context.Context) error {
 	_ = s.bus.Close() // the runtime stop below is what matters
 	s.bus = nil
+	clear(s.cars) // the simulated car restarts too
 	s.stop()
 	<-s.done
 

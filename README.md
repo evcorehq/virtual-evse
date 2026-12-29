@@ -251,6 +251,52 @@ The stations connect to the `csmsUrl` of the profile. `--csms-url` replaces it:
 | `--csms-url ws://csms:9000/` | One address for all stations |
 | `--csms-url 1.6=ws://old:9000/,2.1=ws://new:9000/` | One address per version. A version that is not in the list takes the address of the profile |
 
+#### Cars
+
+With one script every car is the same. `--cars` takes a file with several cars
+in place of `--script`, and each session draws one of them
+([ADR 0019](docs/adr/0019-cars-of-a-fleet.md)):
+
+```yaml
+# cars.yml
+- name: commuter
+  share: 70%
+  script:
+    - demand 16 3 # 11 kW
+    - plug-in
+    - token
+    - wait 60m
+    - demand 6 3 # nearly full: 4.1 kW
+    - wait 20m
+    - unplug
+- name: plug-in-hybrid
+  share: 30%
+  script:
+    - demand 16 1 # 3.7 kW on one phase
+    - plug-in
+    - token
+    - wait 30m
+    - network-down
+    - wait 2m
+    - unplug # it leaves while the station is offline
+    - network-up
+    - wait 1m
+```
+
+```sh
+vevse fleet run --profile fleet.json --count 30 --cars cars.yml --sessions 5 --speed 10
+```
+
+- `share` is the chance that a session has this car. The shares add up to 100 %.
+- `script` holds the steps, or the path of a script file. A path starts at the
+  folder of the cars file.
+- A car without a `demand` before `plug-in` draws the `--current` and `--phases`
+  of the fleet, not the power of the car before it.
+- `--seed 42` repeats the same cars.
+- `fleet status` shows the car of each station, and the summary counts the
+  sessions per car.
+- [rig/cars.yml](rig/cars.yml) has four cars to start from.
+
 #### Config file
 
 A YAML file can hold the options, so the command stays short
@@ -288,8 +334,8 @@ vevse fleet run -f fleet.yml --count 3   # the command line wins
 ```
 
 - Every flag of `fleet run` is a key of the file, without the `--`.
-- `profile`, `script` and `random` hold a path, or the content itself. A path
-  starts at the folder of the file.
+- `profile`, `script`, `cars` and `random` hold a path, or the content itself. A
+  path starts at the folder of the file.
 - An unknown key is an error, so a typing mistake does not go unseen.
 - `fleet start`, `fleet list` and `vevse tui` take the same file.
 

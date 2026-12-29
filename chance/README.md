@@ -23,45 +23,29 @@ The package only draws. The package fleet makes the events happen.
 
 ## Example
 
-The same seed, station and session always give the same events.
+A choice with a share of 75 comes up in three of four sessions on average.
 
 ```go
-table, err := chance.Parse(strings.NewReader(`
-    30%  wrong-card
-    100% car-pause
-    50%  unplug-early
-`))
-if err != nil {
-    fmt.Println(err)
-
-    return
-}
-
 const (
     seed     = 7
     station  = 1
     first    = 1
-    sessions = 3
-    percent  = 100
+    sessions = 6
+    most     = 75
+    rest     = 25
 )
 
+shares := []int{most, rest}
+
 for session := first; session <= sessions; session++ {
-    fmt.Printf("session %d:", session)
-
-    for _, event := range table.Draw(seed, station, session) {
-        fmt.Printf(" %s at %.0f%%", event.Kind, event.At*percent)
-    }
-
-    fmt.Println()
+    fmt.Print(chance.Share(seed, station, session, shares), " ")
 }
 ```
 
 Output:
 
 ```text
-session 1: car-pause at 83%
-session 2: car-pause at 66% unplug-early at 75%
-session 3: wrong-card at 0% car-pause at 24% unplug-early at 64%
+0 0 0 1 0 1
 ```
 
 ## Reference
@@ -69,6 +53,7 @@ session 3: wrong-card at 0% car-pause at 24% unplug-early at 64%
 | Name | What it is |
 | --- | --- |
 | [`Pick`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Pick) | Pick returns a number from 0 to choices-1 for a station: each is as likely as the others. |
+| [`Share`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Share) | Share returns a number from 0 to len(shares)-1 for one session of one station. |
 | [`Event`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Event) | Event is an event of one session. |
 | [`Kind`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Kind) | Kind is a random event. |
 | [`Kinds`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Kinds) | Kinds returns every event, in the order of the draws. |
