@@ -5,8 +5,11 @@ package station
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/mqtt"
@@ -80,6 +83,13 @@ type sessionEventJSON struct {
 type watcher struct {
 	ctx context.Context //nolint:containedctx // ends this subscription
 	out chan Event
+	// done closes when the station stops or reboots.
+	done <-chan struct{}
+
+	// sending is held while an event waits for the reader, so that out
+	// closes only when nothing sends to it. It guards isClosed.
+	sending  sync.Mutex
+	isClosed bool
 }
 
 // Events streams the session events of every EVSE until ctx ends or the
@@ -96,7 +106,10 @@ func (s *Station) Events(ctx context.Context) (<-chan Event, error) {
 		return nil, ErrNotRunning
 	}
 
-	sub := &watcher{ctx: ctx, out: make(chan Event)}
+	sub := &watcher{
+		ctx: ctx, out: make(chan Event), done: done,
+		sending: sync.Mutex{}, isClosed: false,
+	}
 
 	s.watchMu.Lock()
 	s.watchers[sub] = struct{}{}
@@ -105,36 +118,39 @@ func (s *Station) Events(ctx context.Context) (<-chan Event, error) {
 	go func() {
 		select {
 		case <-ctx.Done():
-			s.unwatch(sub)
-		case <-done: // forward closed every watcher
+		case <-done:
 		}
+
+		s.unwatch(sub)
 	}()
 
 	return sub.out, nil
 }
 
-// unwatch removes and closes one watcher, if it is still registered.
+// unwatch removes and closes one watcher. Its context or forward has ended,
+// so an event that still waits for the reader gives up.
 func (s *Station) unwatch(sub *watcher) {
 	s.watchMu.Lock()
-	defer s.watchMu.Unlock()
+	delete(s.watchers, sub)
+	s.watchMu.Unlock()
 
-	_, ok := s.watchers[sub]
-	if ok {
-		delete(s.watchers, sub)
-		close(sub.out)
-	}
+	sub.sending.Lock()
+	defer sub.sending.Unlock()
+
+	sub.isClosed = true
+	close(sub.out)
 }
 
 // forward passes session events to the watchers until ctx ends or the
 // broker connection closes. It drains the heartbeats, which the client
-// would otherwise hold up. On return it closes every watcher, then done.
+// would otherwise hold up. On return it closes done, which ends every
+// watcher.
 func (s *Station) forward(
 	ctx context.Context,
 	beats, events <-chan mqtt.Message,
 	done chan<- struct{},
 ) {
 	defer close(done)
-	defer s.closeWatchers()
 
 	for s.forwardOne(ctx, beats, events) {
 	}
@@ -164,27 +180,34 @@ func (s *Station) forwardOne(
 	}
 }
 
+// send passes an event to every watcher. It does not hold watchMu while a
+// reader is slow, so others can still come and go.
 func (s *Station) send(ctx context.Context, event Event) {
 	s.watchMu.Lock()
-	defer s.watchMu.Unlock()
+	watchers := slices.Collect(maps.Keys(s.watchers))
+	s.watchMu.Unlock()
 
-	for sub := range s.watchers {
-		select {
-		case sub.out <- event:
-		case <-sub.ctx.Done():
-		case <-ctx.Done():
-			return
-		}
+	for _, sub := range watchers {
+		sub.send(ctx, event)
 	}
 }
 
-func (s *Station) closeWatchers() {
-	s.watchMu.Lock()
-	defer s.watchMu.Unlock()
+// send waits until the reader takes the event, or until ctx or the
+// subscription ends. After a reboot, the new forward can still see a watcher
+// of the old one, which unwatch closes in the meantime.
+func (w *watcher) send(ctx context.Context, event Event) {
+	w.sending.Lock()
+	defer w.sending.Unlock()
 
-	for sub := range s.watchers {
-		delete(s.watchers, sub)
-		close(sub.out)
+	if w.isClosed {
+		return
+	}
+
+	select {
+	case w.out <- event:
+	case <-w.ctx.Done():
+	case <-w.done:
+	case <-ctx.Done():
 	}
 }
 

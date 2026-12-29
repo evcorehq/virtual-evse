@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -17,32 +18,65 @@ import (
 // message arrives.
 const poll = 100 * time.Millisecond
 
-const logPattern = "*.log"
+const logSuffix = ".log"
 
-// List returns the logs in dir. EVerest starts a new one at each boot,
-// named by its time, so their names sort by age.
+// List returns the logs in dir, none when there is no dir. EVerest starts a
+// new one at each boot, named by its time, so their names sort by age.
 func List(dir string) map[string]bool {
-	names, _ := filepath.Glob(filepath.Join(dir, logPattern)) // valid pattern
-	logs := make(map[string]bool, len(names))
+	entries, _ := os.ReadDir(dir) // the folder comes with the first log
+	logs := make(map[string]bool, len(entries))
 
-	for _, name := range names {
-		logs[name] = true
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), logSuffix) {
+			logs[filepath.Join(dir, entry.Name())] = true
+		}
 	}
 
 	return logs
 }
 
-// Follow calls emit for each message in the logs of dir, from the first,
-// and for each new one, until ctx ends or emit returns false. It skips the
-// logs in skip. The folder need not exist yet.
-func Follow(
-	ctx context.Context,
-	dir string,
-	skip map[string]bool,
-	emit func(Message) bool,
-) {
+// Run holds the logs of one run of a station, from its start to its stop.
+// More logs can be in the folder: those of the runs before and after it.
+type Run struct {
+	dir     string
+	earlier map[string]bool
+	over    chan struct{}
+	last    map[string]bool // set before over closes
+}
+
+// NewRun starts a run. The logs that are in dir belong to earlier runs. The
+// folder need not exist yet.
+func NewRun(dir string) *Run {
+	return &Run{
+		dir: dir, earlier: List(dir), over: make(chan struct{}), last: nil,
+	}
+}
+
+// End ends the run. Call it once, when nothing writes to its logs any more
+// and before the next run starts.
+func (r *Run) End() {
+	r.last = List(r.dir)
+	close(r.over)
+}
+
+// list returns the logs of the run, and those of earlier ones.
+func (r *Run) list() map[string]bool {
+	logs := List(r.dir)
+
+	select {
+	case <-r.over: // logs may have those of the next run
+		return r.last
+	default:
+		return logs
+	}
+}
+
+// Follow calls emit for each message of a run, from the first, and for each
+// new one, until ctx ends or emit returns false. After the end of the run it
+// emits what is left and returns.
+func Follow(ctx context.Context, run *Run, emit func(Message) bool) {
 	follower := follower{
-		dir: dir, skip: maps.Clone(skip), emit: emit, logs: nil,
+		run: run, seen: maps.Clone(run.earlier), emit: emit, logs: nil,
 	}
 	defer follower.close()
 
@@ -53,14 +87,18 @@ func Follow(
 		select {
 		case <-ctx.Done():
 			return
+		case <-run.over:
+			_ = follower.read() // the last time in any case
+
+			return
 		case <-tick.C:
 		}
 	}
 }
 
 type follower struct {
-	dir  string
-	skip map[string]bool // also the logs in logs
+	run  *Run
+	seen map[string]bool // the logs to skip, and those in logs
 	emit func(Message) bool
 	logs []*openLog
 }
@@ -87,8 +125,8 @@ func (f *follower) read() bool {
 
 // open opens the logs that are new, by age.
 func (f *follower) open() {
-	for _, name := range slices.Sorted(maps.Keys(List(f.dir))) {
-		if f.skip[name] {
+	for _, name := range slices.Sorted(maps.Keys(f.run.list())) {
+		if f.seen[name] {
 			continue
 		}
 
@@ -97,7 +135,7 @@ func (f *follower) open() {
 			continue // the next round tries again
 		}
 
-		f.skip[name] = true
+		f.seen[name] = true
 		f.logs = append(f.logs, &openLog{
 			file: file, rest: nil, split: NewSplitter(),
 		})
