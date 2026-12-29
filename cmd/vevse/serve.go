@@ -26,11 +26,13 @@ import (
 // wrapServe wraps errFailed and an error of serve.
 const wrapServe = "%w: serve: %w"
 
-// stopWait bounds how long serve waits for its stations to stop, and
-// callsWait how long it waits for running calls, such as an open event
-// stream, before it ends them.
+// stopWait bounds how long serve waits for its stations to stop, sweepWait
+// how long it then takes to remove containers that are left, and callsWait
+// how long it waits for running calls, such as an open event stream, before
+// it ends them.
 const (
 	stopWait  = 2 * time.Minute
+	sweepWait = 30 * time.Second
 	callsWait = 5 * time.Second
 )
 
@@ -50,7 +52,7 @@ type serveFlags struct {
 	image   string
 }
 
-func newServe() *cobra.Command {
+func newServe(opts *options) *cobra.Command {
 	flags := &serveFlags{
 		grpc: "", dataDir: "", prefix: "", broker: "", backend: "", image: "",
 	}
@@ -65,7 +67,7 @@ func newServe() *cobra.Command {
 			"own, many at a time; its data folder belongs to one server.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return serve(cmd.Context(), flags, cmd)
+			return serve(cmd.Context(), flags, opts)
 		},
 	}
 
@@ -76,7 +78,7 @@ func newServe() *cobra.Command {
 	cmd.Flags().StringVar(&flags.dataDir, "data-dir", "/var/lib/vevse",
 		"folder that holds one folder per station")
 	cmd.Flags().StringVar(&flags.prefix, "everest-prefix",
-		backend.DefaultPrefix, "EVerest installation")
+		backend.DefaultPrefix, "EVerest installation of the process backend")
 	cmd.Flags().StringVar(&flags.broker, "broker", backend.DefaultBroker,
 		"MQTT broker program of the process backend")
 	cmd.Flags().StringVar(&flags.backend, "backend", backendProcess,
@@ -107,7 +109,7 @@ func (f *serveFlags) check(ctx context.Context) error {
 	return nil
 }
 
-func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
+func serve(ctx context.Context, flags *serveFlags, opts *options) error {
 	err := flags.check(ctx)
 	if err != nil {
 		return err
@@ -136,7 +138,10 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 	vevseapi.RegisterStationServiceServer(grpcServer, srv)
 	vevseapi.RegisterFleetServiceServer(grpcServer, srv)
 
-	_, _ = fmt.Fprintln(cmd.OutOrStdout(), "serving", listener.Addr())
+	address := listener.Addr().String()
+	_ = opts.print("serving "+address, map[string]string{ // nobody reads it
+		resultKey: resultOK, resultAction: "serving", "address": address,
+	})
 
 	go stopServer(ctx, grpcServer)
 
@@ -145,22 +150,42 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 		return fmt.Errorf(wrapServe, errFailed, err)
 	}
 
-	// Stop the stations even though ctx has ended.
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx),
-		stopWait)
-	defer cancel()
-
-	err = srv.StopAll(stopCtx)
-	if flags.backend == backendDocker { // the container of the meter
-		err = errors.Join(err,
-			container.Sweep(stopCtx, container.Exec, flags.dataDir))
-	}
-
+	err = cleanUp(ctx, srv.StopAll, flags.sweep)
 	if err != nil {
 		return fmt.Errorf(wrapServe, errFailed, err)
 	}
 
 	return nil
+}
+
+// cleanUp stops the stations even though ctx has ended, and then removes the
+// containers that are left. The second part has a time of its own, because a
+// station that hangs uses up all the time of the first.
+func cleanUp(
+	ctx context.Context,
+	stop, sweep func(context.Context) error,
+) error {
+	ctx = context.WithoutCancel(ctx)
+
+	stopCtx, cancelStop := context.WithTimeout(ctx, stopWait)
+	defer cancelStop()
+
+	err := stop(stopCtx)
+
+	sweepCtx, cancelSweep := context.WithTimeout(ctx, sweepWait)
+	defer cancelSweep()
+
+	return errors.Join(err, sweep(sweepCtx))
+}
+
+// sweep removes the containers of the docker backend, also that of the meter.
+func (f *serveFlags) sweep(ctx context.Context) error {
+	if f.backend != backendDocker {
+		return nil
+	}
+
+	//nolint:wrapcheck // serve wraps it
+	return container.Sweep(ctx, container.Exec, f.dataDir)
 }
 
 // listen opens the gRPC address. With the docker backend it then removes
@@ -170,15 +195,15 @@ func (f *serveFlags) listen(ctx context.Context) (net.Listener, error) {
 	var config net.ListenConfig
 
 	listener, err := config.Listen(ctx, "tcp", f.grpc)
-	if err != nil || f.backend != backendDocker {
-		return listener, err //nolint:wrapcheck // serve wraps it
+	if err != nil {
+		return nil, err //nolint:wrapcheck // serve wraps it
 	}
 
-	err = container.Sweep(ctx, container.Exec, f.dataDir)
+	err = f.sweep(ctx)
 	if err != nil {
 		_ = listener.Close() // the sweep error is reported
 
-		return nil, err //nolint:wrapcheck // serve wraps it
+		return nil, err
 	}
 
 	return listener, nil

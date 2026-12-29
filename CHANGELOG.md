@@ -23,7 +23,67 @@ with the section names of Conventional Changelog. The project follows
   and an end inside a packet were not.
 - `mqtt`: a client refuses a packet over 1 MiB, and `Match` follows MQTT 3.1.1
   for topics that start with `$`.
+- `vevse run` stops at once when it is cancelled. Before, it went on with the
+  steps that do not wait, and could end with exit code 0.
+- A `wait-for` step fails at once with "the station sends no events any more"
+  when the station stops. Before, it waited for its full time.
+- A script with a line above 64 KiB gives an error with the line number.
+- `station`: a `SetDemand` that fails does not change the demand of the next
+  car.
+- `station`: parallel calls of `Start`, `Reboot` and `Stop` never run two
+  EVerests in one folder.
+- `vevse fleet run` with an empty `--script` and no cars is a wrong command
+  line. Before, it never ended.
+- A wrong subcommand, such as `vevse fleet stpo`, ends with exit code 2. Before,
+  `vevse` printed the help and ended with 0.
+- `vevse serve` stops its stations when its terminal closes, and has time to
+  remove its containers also when a station does not stop.
+- `vevse serve` follows `--output json`.
+- `vevse fleet list` refuses an identity that the server refuses, and takes
+  `count: 0`, as `fleet run` does.
+- `vevse fleet run` reports once that another client has stopped the fleet.
+- A station in a container can start again when an earlier start failed and
+  docker could not remove its container. Before, its name stayed in use until
+  `vevse serve` started again.
+- `vevse serve` finds the containers of an earlier run also when `--data-dir`
+  was written in another way, for example with a slash at the end.
+- A failed start of the container that reads the load of the machine leaves no
+  container behind.
+- A docker command that runs out of time says so, and does not wait for the
+  children of a docker script. Before, the error was `signal: killed`.
+- `localhost.` with a dot at the end is refused as the address of the CSMS of a
+  station in a container, like `localhost`.
+- `rig/session.sh` no longer passes on the logs of a run before in the same
+  folder, and stops the target also when `vevse serve` ends with an error.
+- `rig/fleet.sh` looks for containers that are left also when it has no usage
+  samples.
+- The job that publishes the image fails when `git ls-remote` fails. Before, the
+  tag `latest` stayed behind and the job was green.
+- The commands in the README, `docs/design.md` and `docs/ci.md` work as
+  written.
 - A late `StopFleet` leaves the stations of the next fleet alone.
+- A random event also ends the session when the charge is short. Before,
+  `car-fault` counted as completed when the script unplugged the car within
+  10 s, and a `car-pause` or `network-loss` moved the next event past the end.
+  Now they end when the next event comes.
+- On a busy machine the fleet does not stop stations that had stopped by
+  themselves. Before, each of them cost a turn.
+- A station of a fleet that stops before its first BootNotification is
+  accepted fails with "the station stopped", not with the CSMS as the reason.
+- The log of the fleet has the reason when the network of a station does not
+  come back after the end of a session. It has no failed reboot any more when
+  the fleet stops during one.
+- `fleet`: the stations do not fail when the context of `Run` has a deadline.
+- After a `StopFleet` that failed, a client can try again. Before, the server
+  had no fleet any more, but kept the stations that still ran.
+- `StopFleet` waits for a station that reboots. Before, the next fleet could
+  not start a station with that identity.
+- The server forgets a station of a fleet that does not come back from a
+  reboot, as `RebootStation` does. Before, nobody could stop or start it.
+- `StartFleet` answers `AlreadyExists` when a fleet runs, also when the
+  machine has no room for another station.
+- A call that runs out of time or is cancelled ends with `DeadlineExceeded`
+  or `Canceled`, not with `Internal`.
 - The fleet screen also sees that a station has a new history when its first
   message has no time.
 - The Home key keeps the fleet screen at the first message while the messages

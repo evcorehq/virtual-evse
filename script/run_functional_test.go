@@ -22,11 +22,13 @@ import (
 )
 
 const (
+	first    = 0
 	evse1    = 1
 	evse2    = 2
 	ownCard  = "EC000001"
 	fast     = 10
 	doPlugIn = "plug-in"
+	doReboot = "reboot"
 	doPause  = "pause"
 	doResume = "resume"
 	gotWant  = "got %q, want %q"
@@ -67,10 +69,16 @@ func (f *fakeStation) PresentToken(evse int, token station.Token) error {
 	return f.at(evse, "token "+token.Value)
 }
 
-func (f *fakeStation) Reboot(context.Context) error {
+// Reboot takes a second.
+func (f *fakeStation) Reboot(ctx context.Context) error {
 	f.endStreams()
 
-	return f.do("reboot")
+	select {
+	case <-time.After(time.Second):
+		return f.do(doReboot)
+	case <-ctx.Done():
+		return ctx.Err() //nolint:wrapcheck // a fake
+	}
 }
 
 func (f *fakeStation) Events(context.Context) (<-chan station.Event, error) {
@@ -161,6 +169,19 @@ func runAt(
 ) error {
 	t.Helper()
 
+	return runWith(t.Context(), t, evse, fake, speed, card, text)
+}
+
+func runWith(
+	ctx context.Context,
+	t *testing.T,
+	evse int,
+	fake *fakeStation,
+	speed int,
+	card, text string,
+) error {
+	t.Helper()
+
 	clock, err := pace.New(speed)
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +190,7 @@ func runAt(
 	defer fake.endStreams()
 
 	//nolint:wrapcheck // the test reads the error
-	return parseScript(t, text).Run(t.Context(), script.Config{
+	return parseScript(t, text).Run(ctx, script.Config{
 		Station: fake, EVSE: evse, Card: card, Clock: clock,
 		Before: func(script.Step) {},
 	})
@@ -192,14 +213,15 @@ func TestRun_actionsInOrder(t *testing.T) {
 		want := []string{
 			doPlugIn, "token " + ownCard, "token OTHER", "demand 6 1",
 			doPause, doResume, "car-fault", "network-down", "network-up",
-			"reboot", "unplug",
+			doReboot, "unplug",
 		}
 		if !slices.Equal(fake.did, want) {
 			t.Errorf(gotWant, fake.did, want)
 		}
 
-		if got := time.Since(began); got != time.Minute {
-			t.Errorf("10 minutes at speed 10 took %s, want 1m", got)
+		const want10 = time.Minute + time.Second // with the reboot
+		if got := time.Since(began); got != want10 {
+			t.Errorf("10 minutes at speed 10 took %s, want %s", got, want10)
 		}
 	})
 }
@@ -290,6 +312,89 @@ func TestRun_waitForAfterAReboot(t *testing.T) {
 			"reboot\nwait-for ChargingStarted 2m")
 		if err != nil {
 			t.Error(err)
+		}
+	})
+}
+
+// A cancelled run ends in the step that waits, and does no other step.
+func TestRun_cancelled(t *testing.T) {
+	t.Parallel()
+
+	for _, step := range []string{
+		"wait 1h", "wait-for ChargingStarted 1h", doReboot,
+	} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) { cancelDuring(t, step) })
+		})
+	}
+}
+
+func cancelDuring(t *testing.T, step string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+	defer cancel()
+
+	fake := newFake()
+
+	err := runWith(ctx, t, evse1, fake, evse1, ownCard, step+"\nplug-in")
+	if !errors.Is(err, context.DeadlineExceeded) || len(fake.did) > first {
+		t.Errorf("got %v after %q", err, fake.did)
+	}
+}
+
+// A step that does not wait can end the run too.
+func TestRun_cancelledBetweenSteps(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	clock, err := pace.New(evse1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fake := newFake()
+	defer fake.endStreams()
+
+	err = parseScript(t, "plug-in\npause").Run(ctx, script.Config{
+		Station: fake, EVSE: evse1, Card: ownCard, Clock: clock,
+		Before: func(script.Step) { cancel() },
+	})
+	if !errors.Is(err, context.Canceled) ||
+		!strings.HasPrefix(err.Error(), "line 2: pause") {
+		t.Errorf("got %v, want Canceled on line 2", err)
+	}
+
+	if want := []string{doPlugIn}; !slices.Equal(fake.did, want) {
+		t.Errorf(gotWant, fake.did, want)
+	}
+}
+
+// The station stops during a script. An event that came before still counts.
+func TestRun_waitForAfterTheLastEvent(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		fake := newFake()
+		began := time.Now()
+
+		go func() {
+			fake.send(evse1, station.Authorized)
+			fake.endStreams()
+		}()
+
+		err := run(t, fake, evse1, ownCard,
+			"wait-for Authorized 1h\nwait-for ChargingStarted 1h")
+		if !errors.Is(err, script.ErrEventsEnded) ||
+			!strings.HasPrefix(err.Error(), "line 2") {
+			t.Errorf("got %v, want ErrEventsEnded on line 2", err)
+		}
+
+		if got := time.Since(began); got != time.Second {
+			t.Errorf("the script took %s, want 1s", got)
 		}
 	})
 }
