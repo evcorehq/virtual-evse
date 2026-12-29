@@ -545,6 +545,10 @@ func TestSweep(t *testing.T) {
 
 	wantFilter(t, docker.calls[one], container.LabelDataDir, dataDir)
 
+	// A container of v0.3.0 has the folder as it was written.
+	wantFilter(t, docker.calls[len(docker.calls)-two], container.LabelDataDir,
+		dataDir+"/")
+
 	want := []string{cmdRemove, force, "aaa", "bbb"}
 	if got := docker.last(); !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
