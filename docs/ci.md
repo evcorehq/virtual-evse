@@ -24,7 +24,7 @@ Then change two things:
 jobs:
   session:
     runs-on: ubuntu-latest
-    container: ghcr.io/evcorehq/virtual-evse:0.2.0
+    container: ghcr.io/evcorehq/virtual-evse:0.3.0
     services:
       csms:
         image: ghcr.io/your-company/your-csms:latest
@@ -42,7 +42,7 @@ There is no separate Action to install: the image has everything.
 ```yaml
 charging-session:
   image:
-    name: ghcr.io/evcorehq/virtual-evse:0.2.0
+    name: ghcr.io/evcorehq/virtual-evse:0.3.0
     entrypoint: [""]
   services:
     - name: registry.gitlab.com/your-company/your-csms:latest
@@ -96,7 +96,7 @@ port 9000 of the machine first:
       - uses: actions/setup-go@v7
         with:
           go-version: stable
-      - run: go install github.com/evcorehq/virtual-evse/cmd/vevse@v0.2.0
+      - run: go install github.com/evcorehq/virtual-evse/cmd/vevse@v0.3.0
       - run: |
           vevse serve --backend docker --data-dir "$RUNNER_TEMP/vevse" &
           until vevse version; do sleep 1; done
