@@ -167,9 +167,9 @@ func TestResult_String(t *testing.T) {
 func TestVersionWithoutACheck(t *testing.T) {
 	t.Parallel()
 
-	const unknown = profile.Version("3")
+	const unknown, second = profile.Version("3"), 1
 
-	msg := message(true, 1, heartbeat)
+	msg := message(true, second, heartbeat)
 
 	_, parseErr := ocpplog.Parse(strings.NewReader(boot), unknown)
 	_, checkErr := ocpplog.Check(nil, unknown, nil)
@@ -358,6 +358,10 @@ func TestExchanges_transactionEvent(t *testing.T) {
 		accepted = `[3,"1",{"idTokenInfo":{"status":"Accepted"}}]`
 		blocked  = `[3,"1",{"idTokenInfo":{"status":"Blocked"}}]`
 		broken   = `[4,"1","InternalError","",{}]`
+
+		started, updated, ended = "Started", "Updated", "Ended"
+
+		second = 1
 	)
 
 	for _, test := range []struct {
@@ -365,26 +369,26 @@ func TestExchanges_transactionEvent(t *testing.T) {
 		passed        bool
 		phase         ocpplog.Phase
 	}{
-		{"Started", accepted, true, ocpplog.PhaseStarted},
-		{"Started", blocked, false, ocpplog.PhaseStarted},
-		{"Updated", emptyResult, true, ocpplog.PhaseNone},
-		{"Updated", blocked, false, ocpplog.PhaseRefused},
-		{"Updated", broken, false, ocpplog.PhaseNone},
-		{"Ended", emptyResult, true, ocpplog.PhaseEnded},
-		{"Ended", blocked, true, ocpplog.PhaseEnded},
-		{"Ended", broken, false, ocpplog.PhaseEnded},
+		{started, accepted, true, ocpplog.PhaseStarted},
+		{started, blocked, false, ocpplog.PhaseStarted},
+		{updated, emptyResult, true, ocpplog.PhaseNone},
+		{updated, blocked, false, ocpplog.PhaseRefused},
+		{updated, broken, false, ocpplog.PhaseNone},
+		{ended, emptyResult, true, ocpplog.PhaseEnded},
+		{ended, blocked, true, ocpplog.PhaseEnded},
+		{ended, broken, false, ocpplog.PhaseEnded},
 	} {
 		for _, version := range []profile.Version{
 			profile.OCPP201, profile.OCPP21,
 		} {
 			pairs := ocpplog.NewExchanges(version)
-			_, _, _ = pairs.Next(message(true, 1, `[2,"1",`+
+			_, _, _ = pairs.Next(message(true, second, `[2,"1",`+
 				`"TransactionEvent",{"eventType":"`+test.event+`",`+
 				`"timestamp":"2026-12-25T18:00:00Z","seqNo":0,`+
 				`"triggerReason":"Authorized",`+
 				`"transactionInfo":{"transactionId":"T1"}}]`))
 
-			got, _, err := pairs.Next(message(false, 1, test.answer))
+			got, _, err := pairs.Next(message(false, second, test.answer))
 			if err != nil || got.Passed != test.passed ||
 				got.Phase != test.phase || got.TransactionID != "T1" ||
 				got.Action != ocpplog.ActionTransactionEvent {

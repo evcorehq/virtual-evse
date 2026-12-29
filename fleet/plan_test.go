@@ -94,7 +94,7 @@ func TestPlan_validate(t *testing.T) {
 func TestPlan_randomVersions(t *testing.T) {
 	t.Parallel()
 
-	const seed, other, least, most = 7, 8, 20, 47
+	const seed, other = 7, 8
 
 	plan := validPlan()
 	plan.Profile.OCPPVersion = "" // the list wins
@@ -114,20 +114,31 @@ func TestPlan_randomVersions(t *testing.T) {
 		t.Error("the same seed gives other versions")
 	}
 
+	checkShares(t, plan.Versions, drawn)
+
+	plan.Seed = other
+	if slices.Equal(drawn, plan.Identities()) {
+		t.Error("another seed gives the same versions")
+	}
+}
+
+// checkShares checks that the 100 stations are shared out about evenly.
+func checkShares(
+	t *testing.T, versions []profile.Version, drawn []fleet.Identity,
+) {
+	t.Helper()
+
+	const least, most = 20, 47
+
 	counts := map[profile.Version]int{}
 	for _, one := range drawn {
 		counts[one.OCPPVersion]++
 	}
 
-	for _, version := range plan.Versions {
+	for _, version := range versions {
 		if counts[version] < least || counts[version] > most {
 			t.Errorf("%d of 100 stations speak %s", counts[version], version)
 		}
-	}
-
-	plan.Seed = other
-	if slices.Equal(drawn, plan.Identities()) {
-		t.Error("another seed gives the same versions")
 	}
 }
 

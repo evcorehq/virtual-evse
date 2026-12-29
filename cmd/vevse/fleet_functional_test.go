@@ -17,19 +17,20 @@ import (
 )
 
 const (
-	cmdFleet   = "fleet"
-	argOCPP    = "--ocpp"
-	cmdStatus  = "status"
-	argCount   = "--count"
-	argScript  = "--script"
-	argRamp    = "--ramp"
-	countOne   = "1"
-	cmdDo      = "do"
-	cmdList    = "list"
-	noRamp     = "0s"
-	poll       = 10 * time.Millisecond
-	waitLimit  = 10 * time.Second
-	fleetSteps = "plug-in\ntoken\nunplug"
+	cmdFleet    = "fleet"
+	errorAndRun = "%v: %+v"
+	argOCPP     = "--ocpp"
+	cmdStatus   = "status"
+	argCount    = "--count"
+	argScript   = "--script"
+	argRamp     = "--ramp"
+	countOne    = "1"
+	cmdDo       = "do"
+	cmdList     = "list"
+	noRamp      = "0s"
+	poll        = 10 * time.Millisecond
+	waitLimit   = 10 * time.Second
+	fleetSteps  = "plug-in\ntoken\nunplug"
 )
 
 // fleetProfile writes the profile of a fleet, whose stations are cp001 and
@@ -136,7 +137,7 @@ func TestFleet_byHand(t *testing.T) {
 	} {
 		got = fleet(args...)
 		if got.code != exitOK {
-			t.Errorf("%v: %+v", args, got)
+			t.Errorf(errorAndRun, args, got)
 		}
 	}
 
@@ -149,7 +150,7 @@ func TestFleet_byHand(t *testing.T) {
 
 	err := json.Unmarshal([]byte(got.stdout), &state)
 	if err != nil {
-		t.Fatalf("%v: %+v", err, got)
+		t.Fatalf(errorAndRun, err, got)
 	}
 
 	const fastest = 10
@@ -194,12 +195,12 @@ func TestFleetList_versions(t *testing.T) {
 
 		err := json.Unmarshal([]byte(got.stdout), &list)
 		if err != nil {
-			t.Fatalf("%v: %+v", err, got)
+			t.Fatalf(errorAndRun, err, got)
 		}
 
-		var text []string
-		for _, one := range list {
-			text = append(text, one.Version)
+		text := make([]string, len(list))
+		for index, one := range list {
+			text[index] = one.Version
 		}
 
 		return strings.Join(text, " ")

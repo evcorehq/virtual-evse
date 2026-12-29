@@ -156,8 +156,9 @@ func (m *Model) stationRow(one *vevseapi.FleetStation) table.Row {
 	return table.Row{
 		space + space + mark, m.stateText(one),
 		name.Render(clean(one.GetStationId())),
-		clean(one.GetOcppVersion()), count(one.GetSession()), count(one.GetCompleted()),
-		count(one.GetFailed()), count(one.GetEnded()), m.stepText(one),
+		clean(one.GetOcppVersion()), count(one.GetSession()),
+		count(one.GetCompleted()), count(one.GetFailed()),
+		count(one.GetEnded()), m.stepText(one),
 	}
 }
 

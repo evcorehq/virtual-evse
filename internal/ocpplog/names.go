@@ -69,7 +69,9 @@ func (n *Names) Next(msg station.Message) (Named, error) {
 		// The request is no longer known: its answer came before.
 		named.Content = "CALLRESULTERROR " + message.ErrorCode + " " +
 			message.ErrorText
-	case KindOther: // a SEND, which has no answer
+	case KindOther:
+		fallthrough
+	default: // a SEND, which has no answer
 	}
 
 	return named, nil

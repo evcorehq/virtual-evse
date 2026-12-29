@@ -273,7 +273,7 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 
 	plan := fleet.Plan{
 		Profile:  profileOf(req.GetProfile()),
-		Versions: nil, RandomVersions: req.GetRandomVersions(),
+		Versions: versionsOf(req), RandomVersions: req.GetRandomVersions(),
 		Count:    int(req.GetCount()),
 		Script:   nil,
 		Sessions: int(req.GetSessions()),
@@ -281,10 +281,6 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 		Speed:    speed,
 		Random:   nil,
 		Seed:     unsetSeed,
-	}
-
-	for _, version := range req.GetOcppVersions() {
-		plan.Versions = append(plan.Versions, profile.Version(version))
 	}
 
 	if req.GetRandom() != "" || plan.RandomVersions {
@@ -307,6 +303,17 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 	plan.Random, err = chance.Parse(strings.NewReader(req.GetRandom()))
 
 	return plan, err //nolint:wrapcheck // it names the line
+}
+
+func versionsOf(req *vevseapi.StartFleetRequest) []profile.Version {
+	names := req.GetOcppVersions()
+	versions := make([]profile.Version, len(names))
+
+	for index, name := range names {
+		versions[index] = profile.Version(name)
+	}
+
+	return versions
 }
 
 // seedOf returns the seed, or a new one when there is none. A new one is

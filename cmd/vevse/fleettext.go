@@ -113,11 +113,14 @@ func summaryText(state *vevseapi.Fleet) string {
 		return text
 	}
 
-	lines := []string{"ANSWERS OF THE CSMS\tOCPP\tCOUNT\tREFUSED\tAVERAGE\tLONGEST"}
+	lines := []string{
+		"ANSWERS OF THE CSMS\tOCPP\tCOUNT\tREFUSED\tAVERAGE\tLONGEST",
+	}
 
 	for _, one := range state.GetAnswers() {
 		lines = append(lines, fmt.Sprintf("%s\t%s\t%d\t%d\t%s\t%s",
-			one.GetAction(), one.GetOcppVersion(), one.GetCount(), one.GetRefused(),
+			one.GetAction(), one.GetOcppVersion(),
+			one.GetCount(), one.GetRefused(),
 			one.GetAverage().AsDuration().Round(roundTime),
 			one.GetLongest().AsDuration().Round(roundTime)))
 	}

@@ -65,9 +65,7 @@ func (e *Exchanges) Next(msg station.Message) (Exchange, bool, error) {
 	}
 
 	if msg.Sent {
-		if message.Kind == KindCall {
-			e.waiting[message.ID] = request{call: message, sent: msg.Time}
-		}
+		e.keep(message, msg.Time)
 
 		return noExchange(), false, nil
 	}
@@ -90,6 +88,13 @@ func (e *Exchanges) Next(msg station.Message) (Exchange, bool, error) {
 		TransactionID: found.transactionID,
 		Phase:         found.phase,
 	}, true, nil
+}
+
+// keep remembers a request of the station until its answer comes.
+func (e *Exchanges) keep(message Message, sent time.Time) {
+	if message.Kind == KindCall {
+		e.waiting[message.ID] = request{call: message, sent: sent}
+	}
 }
 
 func noExchange() Exchange {

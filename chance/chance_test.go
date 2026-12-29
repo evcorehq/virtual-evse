@@ -196,13 +196,13 @@ func checkOdds(t *testing.T, table chance.Table) {
 func TestPick(t *testing.T) {
 	t.Parallel()
 
-	const seed, stations, choices, least = 3, 300, 3, 60
+	const seed, first, stations, choices, least = 3, 1, 300, 3, 60
 
 	counts := make([]int, choices)
 
-	for station := range stations {
-		picked := chance.Pick(seed, station+1, choices)
-		if picked != chance.Pick(seed, station+1, choices) {
+	for index := range stations {
+		picked := chance.Pick(seed, first+index, choices)
+		if picked != chance.Pick(seed, first+index, choices) {
 			t.Fatal("the same seed gives another number")
 		}
 

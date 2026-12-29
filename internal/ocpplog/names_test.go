@@ -70,21 +70,23 @@ func TestNames_malformed(t *testing.T) {
 func TestNames_ocpp21(t *testing.T) {
 	t.Parallel()
 
+	const empty = `{}`
+
 	names := ocpplog.NewNames(profile.OCPP21)
 
 	for _, test := range []struct {
 		text, action, content string
 		sent                  bool
 	}{
-		{heartbeat, actionHeartbeat, `{}`, true},
-		{emptyResult, actionHeartbeat, `{}`, false},
+		{heartbeat, actionHeartbeat, empty, true},
+		{emptyResult, actionHeartbeat, empty, false},
 		{
 			`[5,"1","InternalError","broken",{}]`, "",
 			"CALLRESULTERROR InternalError broken", true,
 		},
 		{
 			`[6,"2","NotifyPeriodicEventStream",{}]`,
-			"NotifyPeriodicEventStream", `{}`, true,
+			"NotifyPeriodicEventStream", empty, true,
 		},
 	} {
 		got, err := names.Next(station.Message{
