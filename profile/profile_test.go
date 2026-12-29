@@ -284,6 +284,25 @@ func TestValidate_invalidText(t *testing.T) {
 	}
 }
 
+// An error can go to a log, so it must not have the password.
+func TestValidate_hidesPassword(t *testing.T) {
+	t.Parallel()
+
+	for _, csms := range []string{
+		"ws://user:secret@csms/", "ws://user:secret@csms/?a=b",
+		"ws://user:secret@csms:bad/", "ws://user:secret@:80/",
+	} {
+		prof := valid()
+		prof.CSMSURL = csms
+
+		err := prof.Validate()
+		if err == nil || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%q: got %v, want an error without the password",
+				csms, err)
+		}
+	}
+}
+
 func TestValidate_invalid(t *testing.T) {
 	t.Parallel()
 

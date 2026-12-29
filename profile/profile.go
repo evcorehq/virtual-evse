@@ -214,8 +214,8 @@ func (p Profile) checkSecurityProfile() error {
 // profile: ws for 0 and 1, wss for 2 and 3.
 func (p Profile) checkURL() error {
 	parsed, err := url.Parse(p.CSMSURL)
-	if err != nil || parsed.Hostname() == "" {
-		return invalid(fieldCSMSURL, "%q is not a URL", p.CSMSURL)
+	if err != nil || parsed.Hostname() == "" { // it can have a password
+		return invalid(fieldCSMSURL, "it is not a URL with a host")
 	}
 
 	err = checkParts(p.CSMSURL, parsed)
@@ -241,10 +241,10 @@ func (p Profile) checkURL() error {
 // URL before it was parsed.
 func checkParts(text string, parsed *url.URL) error {
 	switch {
-	case strings.ContainsAny(text, "?#"):
-		return invalid(fieldCSMSURL, "%q has a query or a fragment", text)
 	case parsed.User != nil: // the text can have a password
 		return invalid(fieldCSMSURL, "it has a user")
+	case strings.ContainsAny(text, "?#"):
+		return invalid(fieldCSMSURL, "%q has a query or a fragment", text)
 	case strings.ContainsFunc(text, unicode.IsSpace):
 		return invalid(fieldCSMSURL, "%q has a space", text)
 	case parsed.Port() == "":
