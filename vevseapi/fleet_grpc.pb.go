@@ -51,7 +51,9 @@ type FleetServiceClient interface {
 	SetFleetSpeed(ctx context.Context, in *SetFleetSpeedRequest, opts ...grpc.CallOption) (*SetFleetSpeedResponse, error)
 	// StopFleet stops the scripts and the stations, and returns the last
 	// state of the fleet. It waits for a station that reboots. After an error
-	// the server still knows the fleet, so call it again.
+	// the server still knows the fleet, so call it again. The server goes on
+	// when the client gives up: ask GetFleet first, since another fleet can
+	// run by then.
 	StopFleet(ctx context.Context, in *StopFleetRequest, opts ...grpc.CallOption) (*StopFleetResponse, error)
 }
 
@@ -145,7 +147,9 @@ type FleetServiceServer interface {
 	SetFleetSpeed(context.Context, *SetFleetSpeedRequest) (*SetFleetSpeedResponse, error)
 	// StopFleet stops the scripts and the stations, and returns the last
 	// state of the fleet. It waits for a station that reboots. After an error
-	// the server still knows the fleet, so call it again.
+	// the server still knows the fleet, so call it again. The server goes on
+	// when the client gives up: ask GetFleet first, since another fleet can
+	// run by then.
 	StopFleet(context.Context, *StopFleetRequest) (*StopFleetResponse, error)
 	mustEmbedUnimplementedFleetServiceServer()
 }

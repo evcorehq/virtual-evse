@@ -48,7 +48,9 @@ service FleetService {
 
   // StopFleet stops the scripts and the stations, and returns the last
   // state of the fleet. It waits for a station that reboots. After an error
-  // the server still knows the fleet, so call it again.
+  // the server still knows the fleet, so call it again. The server goes on
+  // when the client gives up: ask GetFleet first, since another fleet can
+  // run by then.
   rpc StopFleet(StopFleetRequest) returns (StopFleetResponse);
 }
 
@@ -56,8 +58,8 @@ service FleetService {
 message StartFleetRequest {
   // The profile that every station shares. Its station_id is the start of
   // each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
-  // needs one EVSE, and security profile 0 or 1. Without a meter_interval
-  // its stations take 60 seconds.
+  // needs one EVSE, and security profile 0 or 1. Without a meter_interval,
+  // or with 0, its stations take 60 seconds.
   Profile profile = 1;
   // The power a newly plugged-in car draws.
   Demand demand = 2;

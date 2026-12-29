@@ -240,7 +240,10 @@ func (s *Server) StopFleet(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
 	defer cancel()
 
-	members := s.takeStations(run, run.stationIDs)
+	members, isCurrent := s.takeStations(run, run.stationIDs)
+	if !isCurrent { // another call stopped it
+		return nil, errNoFleet //nolint:wrapcheck // the status
+	}
 
 	err = s.stopEach(ctx, members)
 	if err != nil {
@@ -305,20 +308,21 @@ func (s *Server) currentFleet() (*fleetRun, error) {
 	return s.fleet, nil
 }
 
-// takeStations returns the named stations of the fleet, or none when another
-// fleet runs by now: its stations can have the same identities. A client can
+// takeStations returns the named stations of the fleet, or false when it does
+// not run any more: the next one can have the same identities. A client can
 // have started a station with such an identity before the fleet. That one is
 // not taken either.
 func (s *Server) takeStations(
 	run *fleetRun, stationIDs []string,
-) map[string]*entry {
+) (map[string]*entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	taken := map[string]*entry{}
 	if s.fleet != run {
-		return taken
+		return nil, false
 	}
+
+	taken := map[string]*entry{}
 
 	for _, stationID := range stationIDs {
 		found, ok := s.stations[stationID]
@@ -327,7 +331,7 @@ func (s *Server) takeStations(
 		}
 	}
 
-	return taken
+	return taken, true
 }
 
 func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
