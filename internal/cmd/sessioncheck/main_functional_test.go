@@ -16,6 +16,8 @@ import (
 const (
 	filePerm = 0o600
 	dirPerm  = 0o700
+
+	argWant = "-want"
 )
 
 func TestRun_session(t *testing.T) {
@@ -61,18 +63,49 @@ func TestRun_missingStep(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 
-	code := run([]string{"-want", "Authorize", t.TempDir()}, &stdout, &stderr)
+	code := run([]string{argWant, "Authorize", t.TempDir()}, &stdout, &stderr)
 	if code != exitFail || !strings.Contains(stdout.String(), "not sent") {
 		t.Errorf("exit %d, stdout %q", code, stdout.String())
+	}
+}
+
+// A text that is no OCPP-J message fails the check, and hides nothing.
+func TestRun_malformed(t *testing.T) {
+	t.Parallel()
+
+	const log = "t0: CentralSystem>ChargePoint Reset\n[2,\n\n" +
+		"t1: ChargePoint>CentralSystem Heartbeat\n" +
+		"[2,\"1\",\"StopTransaction\",{}]\n\n" +
+		"t2: CentralSystem>ChargePoint  Response\n[3,\"1\",{}]\n\n"
+
+	dir := t.TempDir()
+
+	err := os.WriteFile(filepath.Join(dir, "1.log"), []byte(log), filePerm)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{argWant, "StopTransaction", dir}, &stdout, &stderr)
+	if code != exitFail || !strings.Contains(stdout.String(), " pass ") ||
+		!strings.Contains(stderr.String(), "malformed frame at t0") {
+		t.Errorf("exit %d: %s%s", code, stdout.String(), stderr.String())
 	}
 }
 
 func TestRun_usage(t *testing.T) {
 	t.Parallel()
 
-	var stdout, stderr bytes.Buffer
+	for _, args := range [][]string{
+		nil,
+		{argWant, "Authorise", t.TempDir()},
+		{"-ocpp", "3", t.TempDir()},
+	} {
+		var stdout, stderr bytes.Buffer
 
-	if code := run(nil, &stdout, &stderr); code != exitUsage {
-		t.Errorf("exit %d, want %d", code, exitUsage)
+		if code := run(args, &stdout, &stderr); code != exitUsage {
+			t.Errorf("%q: exit %d, want %d", args, code, exitUsage)
+		}
 	}
 }

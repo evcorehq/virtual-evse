@@ -12,6 +12,8 @@ with the section names of Conventional Changelog. The project follows
 
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
+- A client that watches the messages of a station keeps one log open, not one
+  for each reboot. A long run could reach the limit of open files.
 - A late `StopFleet` leaves the stations of the next fleet alone.
 - The fleet screen also sees that a station has a new history when its first
   message has no time.

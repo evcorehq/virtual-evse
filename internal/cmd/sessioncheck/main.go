@@ -68,20 +68,35 @@ func run(args []string, stdout, stderr io.Writer) int {
 	dir := flags.Arg(dirArg)
 	version := profile.Version(*ocpp)
 
-	steps, err := ocpplog.Steps(version)
+	steps, err := stepsOf(version, *want)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 
 		return exitUsage
 	}
 
-	if *want != "" {
-		steps = strings.Split(*want, ",")
-	}
-
 	results, err := await(dir, version, steps, time.Now().Add(*timeout))
 
 	return report(stdout, stderr, results, err)
+}
+
+// stepsOf returns the steps in want, or all of them. A name that is no step of
+// the version is a mistake in the command, not a fault of the station.
+func stepsOf(version profile.Version, want string) ([]string, error) {
+	known, err := ocpplog.Steps(version)
+	if err != nil || want == "" {
+		return known, err //nolint:wrapcheck // it names the version
+	}
+
+	steps := strings.Split(want, ",")
+	for _, step := range steps {
+		if !slices.Contains(known, step) {
+			return nil, fmt.Errorf("%w\nunknown step %q, OCPP %s has %s",
+				errUsage, step, version, strings.Join(known, ","))
+		}
+	}
+
+	return steps, nil
 }
 
 // await checks the steps until all pass or the deadline is over.
@@ -104,14 +119,14 @@ func await(
 	}
 }
 
+// report prints the results, also when there is an error too.
 func report(stdout, stderr io.Writer, results []ocpplog.Result, err error) int {
+	code := exitPass
+
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "sessioncheck:", err)
-
-		return exitFail
+		code = exitFail
 	}
-
-	code := exitPass
 
 	for _, result := range results {
 		_, _ = fmt.Fprintln(stdout, result)
@@ -125,7 +140,8 @@ func report(stdout, stderr io.Writer, results []ocpplog.Result, err error) int {
 }
 
 // check parses every log file in dir, in name order (EVerest names them
-// by time stamp), and checks the steps.
+// by time stamp), and checks the steps. The results come with the error of a
+// log that has a wrong part.
 func check(
 	dir string,
 	version profile.Version,
@@ -133,13 +149,14 @@ func check(
 ) ([]ocpplog.Result, error) {
 	var frames []ocpplog.Frame
 
-	for _, name := range slices.Sorted(maps.Keys(ocppfile.List(dir))) {
+	names := slices.Sorted(maps.Keys(ocppfile.List(dir)))
+	wrong := make([]error, len(names))
+
+	for index, name := range names {
 		more, err := parseFile(name, version)
-		if err != nil {
-			return nil, err
-		}
 
 		frames = append(frames, more...)
+		wrong[index] = err
 	}
 
 	results, err := ocpplog.Check(frames, version, steps)
@@ -147,7 +164,7 @@ func check(
 		return nil, fmt.Errorf("check the session: %w", err)
 	}
 
-	return results, nil
+	return results, errors.Join(wrong...)
 }
 
 func parseFile(
@@ -163,7 +180,7 @@ func parseFile(
 
 	frames, err := ocpplog.Parse(file, version)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return frames, fmt.Errorf("%s: %w", name, err)
 	}
 
 	return frames, nil

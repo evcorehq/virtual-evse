@@ -55,6 +55,8 @@ const (
 `
 )
 
+const oneTime = 1
+
 const callError = `[4,"1","InternalError","",{}]`
 
 // session checks the whole session of a version.
@@ -144,14 +146,41 @@ func TestCheck_invalidConfirmation(t *testing.T) {
 	}
 }
 
+// A step needs a request of the station and an answer of the CSMS. The same
+// messages the other way round are not a session.
+func TestCheck_directions(t *testing.T) {
+	t.Parallel()
+
+	const (
+		toCSMS    = "ChargePoint>CentralSystem"
+		toStation = "CentralSystem>ChargePoint"
+	)
+
+	turn := func(log, from, to string) string {
+		return strings.Replace(log, from, to, oneTime)
+	}
+
+	for log, want := range map[string]string{
+		turn(stop, toCSMS, toStation) + stopAnswer: notSent,
+		stop + turn(stopAnswer, toStation, toCSMS): "sent, no answer",
+	} {
+		got := check(t, log)[ocpplog.StepStop]
+		if got.Passed || got.Detail != want {
+			t.Errorf("got %v, want %q", got, want)
+		}
+	}
+}
+
+// The frames that are valid come with the error.
 func TestParse_malformed(t *testing.T) {
 	t.Parallel()
 
-	_, err := ocpplog.Parse(strings.NewReader(
-		"t1: ChargePoint>CentralSystem Heartbeat\n[2, \"h\"\n"),
+	frames, err := ocpplog.Parse(strings.NewReader(
+		"t1: ChargePoint>CentralSystem Heartbeat\n[2, \"h\"\n\n"+stop),
 		profile.OCPP16)
-	if !errors.Is(err, ocpplog.ErrMalformed) {
-		t.Errorf("got %v, want ErrMalformed", err)
+	if !errors.Is(err, ocpplog.ErrMalformed) || len(frames) != oneTime {
+		t.Errorf("got %v and %v, want ErrMalformed and one frame", err,
+			frames)
 	}
 }
 

@@ -87,6 +87,59 @@ func TestFollow(t *testing.T) {
 	})
 }
 
+// A run with many reboots has as many logs. Follow keeps only the newest open.
+func TestFollow_closesOldLogs(t *testing.T) {
+	t.Parallel()
+
+	const opened = "/proc/self/fd"
+
+	_, err := os.Stat(opened)
+	if err != nil {
+		t.Skip("the open files of this process are not in /proc")
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		got := ""
+
+		go ocppfile.Follow(t.Context(), ocppfile.NewRun(dir),
+			func(msg ocppfile.Message) bool {
+				got += string(msg.Text)
+
+				return true
+			})
+
+		for _, boot := range []string{"1", "2", "3"} {
+			write(t, filepath.Join(dir, boot+".log"),
+				header+boot+"\n\n")
+			time.Sleep(settle)
+		}
+
+		synctest.Wait()
+
+		want := []string{filepath.Join(dir, "3.log")}
+		if left := openIn(opened, dir); got != "123" ||
+			!slices.Equal(left, want) {
+			t.Errorf("messages %q, open logs %q, want %q", got, left, want)
+		}
+	})
+}
+
+// openIn returns the open files of this process that are in a folder.
+func openIn(opened, dir string) []string {
+	var names []string
+
+	links, _ := filepath.Glob(opened + "/*") // the pattern is right
+	for _, link := range links {
+		name, _ := os.Readlink(link) // a file can close meanwhile
+		if filepath.Dir(name) == dir {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
 // Follow reads what is left when the station is over, also in a folder whose
 // name looks like a pattern.
 func TestFollow_over(t *testing.T) {
