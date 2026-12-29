@@ -15,7 +15,8 @@ with the section names of Conventional Changelog. The project follows
 - The relay lets go of the CSMS when a station goes away, and when the CSMS
   refuses the handshake. Before, a CSMS that did not react kept a connection
   for each reconnect of the station.
-- `mqtt`: a client notices a broker that hangs, within `KeepAlive`.
+- `mqtt`: a client notices a broker that hangs, within `KeepAlive`, also when
+  the broker does not read.
 - `mqtt`: a `Subscribe` that fails does not block the client when many messages
   came for it.
 - `mqtt`: any lost connection is an `ErrClosed`, as documented. Before, a reset

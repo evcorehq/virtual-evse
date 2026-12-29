@@ -41,6 +41,10 @@ const subscriptionBuffer = 64
 // pingsPerKeepAlive is how many PINGREQ the client sends per KeepAlive.
 const pingsPerKeepAlive = 2
 
+// pingEvery is the time between two PINGREQ. A broker that does not take a
+// packet for as long is lost.
+const pingEvery = KeepAlive / pingsPerKeepAlive
+
 // The highest granted QoS in a SUBACK (MQTT 3.1.1 section 3.9.3).
 const maxGrantedQoS = 2
 
@@ -260,7 +264,10 @@ const closeWait = time.Second
 // connection closes whether DISCONNECT was sent or not. Close does not wait
 // for the read loop; wait on [Client.Done] for that.
 func (c *Client) Close() error {
-	_ = c.conn.SetWriteDeadline(time.Now().Add(closeWait))
+	// It also ends a write that holds DISCONNECT up.
+	limit := time.AfterFunc(closeWait, func() { c.shutdown(ErrClosed) })
+	defer limit.Stop()
+
 	_ = c.write(encodeDisconnect()) // best effort: the socket closes anyway
 	c.shutdown(ErrClosed)
 
@@ -326,16 +333,24 @@ func (c *Client) awaitSuback(ctx context.Context, ack chan []byte) error {
 	}
 }
 
+// write sends a packet. The client ends when that fails, since the broker can
+// have a part of the packet, and when the broker does not take it.
 func (c *Client) write(packet []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 
+	limit := time.AfterFunc(pingEvery, func() {
+		c.shutdown(fmt.Errorf("%w: the broker does not read", ErrClosed))
+	})
+	defer limit.Stop()
+
 	_, err := c.conn.Write(packet)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrClosed, err)
+		err = fmt.Errorf("%w: %w", ErrClosed, err)
+		c.shutdown(err)
 	}
 
-	return nil
+	return err
 }
 
 // shutdown records why the client stops, closes the connection and Done.
@@ -460,7 +475,7 @@ func (c *Client) deliver(msg Message) {
 
 // pingLoop sends PINGREQ, and ends the client when the broker is silent.
 func (c *Client) pingLoop() {
-	ticker := time.NewTicker(KeepAlive / pingsPerKeepAlive)
+	ticker := time.NewTicker(pingEvery)
 	defer ticker.Stop()
 
 	for {
@@ -472,6 +487,9 @@ func (c *Client) pingLoop() {
 
 				return
 			}
+
+			// The broker has the whole interval, also after a slow write.
+			ticker.Reset(pingEvery)
 		case <-c.done:
 			return
 		}

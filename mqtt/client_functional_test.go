@@ -354,6 +354,59 @@ func TestClientSilentBroker(t *testing.T) {
 	})
 }
 
+// A broker that does not read holds up a ping, or a message before it.
+func TestClientBrokerDoesNotRead(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, _ := connected(t)
+		begin := time.Now()
+
+		<-client.Done() // nobody takes the first ping
+
+		if took := time.Since(begin); took != KeepAlive {
+			t.Errorf("a ping: noticed after %s, want %s", took, KeepAlive)
+		}
+
+		client, _ = connected(t)
+		begin = time.Now()
+
+		err := client.Publish(topicA, nil)
+		if !errors.Is(err, ErrClosed) {
+			t.Errorf("Publish: got %v, want ErrClosed", err)
+		}
+
+		<-client.Done()
+
+		if took := time.Since(begin); took != pingEvery {
+			t.Errorf("a message: noticed after %s, want %s", took, pingEvery)
+		}
+	})
+}
+
+// The time that a slow broker needs to take a ping does not count as silence.
+func TestClientSlowPing(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const slow = pingEvery - time.Second
+
+		client, far := connected(t)
+
+		time.Sleep(pingEvery + slow)
+		far.expect(packetPingreq)
+		time.Sleep(pingEvery - time.Second)
+		far.send(packet(packetPingresp, noFlags, nil))
+		far.expect(packetPingreq)
+
+		if client.Err() != nil {
+			t.Errorf("Err() = %v, want a client that runs", client.Err())
+		}
+
+		endBoth(client, far)
+	})
+}
+
 // A reader that is slow holds the answers to the pings back. That is no
 // reason to give the broker up.
 func TestClientSlowReader(t *testing.T) {

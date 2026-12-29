@@ -299,6 +299,12 @@ type stationWriter struct {
 	end context.CancelFunc
 }
 
+// Unwrap gives [http.ResponseController] the methods that stationWriter lacks,
+// such as Flush.
+func (w *stationWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 // Hijack takes the connection over for a WebSocket.
 func (w *stationWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	conn, both, err := http.NewResponseController(w.ResponseWriter).Hijack()
@@ -324,6 +330,17 @@ func (c *stationConn) Read(data []byte) (int, error) {
 	}
 
 	return count, err //nolint:wrapcheck // the proxy looks for io.EOF
+}
+
+// CloseWrite ends only what the CSMS sends: the proxy calls it when the CSMS
+// has closed its side.
+func (c *stationConn) CloseWrite() error {
+	half, isHalf := c.Conn.(interface{ CloseWrite() error })
+	if !isHalf {
+		return c.Close() //nolint:wrapcheck // the proxy reports it
+	}
+
+	return half.CloseWrite() //nolint:wrapcheck // the proxy reports it
 }
 
 func (g *gate) keep(conn net.Conn) bool {
