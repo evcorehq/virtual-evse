@@ -24,9 +24,9 @@ import (
 const (
 	limit = 5 * time.Second
 	// pause is how long a test waits for something that must not happen.
-	pause = 50 * time.Millisecond
+	pause   = 50 * time.Millisecond
+	oneFile = 1
 	// oneRequest is what a test reads at most.
-	oneFile    = 1
 	oneRequest = 1
 	hello      = "hello\n"
 	// tooLong is more than a file name can have.
@@ -36,6 +36,7 @@ const (
 	// csmsName is the name of the CSMS in its URL. Its Host and Origin
 	// must arrive as this name, also without the port.
 	csmsName = "localhost"
+	root     = "/"
 )
 
 // serveCSMS serves a CSMS that echoes each line after the handshake, and
@@ -279,7 +280,7 @@ func TestRelay_downDuringTheHandshake(t *testing.T) {
 		}))
 	t.Cleanup(csms.Close)
 
-	started := startRelay(t, "ws"+strings.TrimPrefix(csms.URL, "http")+"/",
+	started := startRelay(t, "ws"+strings.TrimPrefix(csms.URL, "http")+root,
 		filepath.Join(t.TempDir(), addressFile))
 
 	go func() {
@@ -290,6 +291,39 @@ func TestRelay_downDuringTheHandshake(t *testing.T) {
 	_, err := connect(t, started.URL())
 	if !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("got %v, want the end of the connection", err)
+	}
+}
+
+// A CSMS that refuses the handshake keeps no connection.
+func TestRelay_refused(t *testing.T) {
+	t.Parallel()
+
+	closed := make(chan struct{})
+	csms := httptest.NewUnstartedServer(http.HandlerFunc(
+		func(writer http.ResponseWriter, _ *http.Request) {
+			writer.WriteHeader(http.StatusUnauthorized)
+		}))
+	csms.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			close(closed) // there is only one connection
+		}
+	}
+
+	csms.Start()
+	t.Cleanup(csms.Close)
+
+	started := startRelay(t, "ws"+strings.TrimPrefix(csms.URL, "http")+root,
+		filepath.Join(t.TempDir(), addressFile))
+
+	_, err := connect(t, started.URL())
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Errorf("got %v, want 401", err)
+	}
+
+	select {
+	case <-closed:
+	case <-time.After(limit):
+		t.Error("the connection to the CSMS stays open")
 	}
 }
 

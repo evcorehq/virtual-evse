@@ -11,6 +11,7 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -20,7 +21,7 @@ var (
 	// code (MQTT 3.1.1 section 3.2.2.3).
 	ErrRefused = errors.New("mqtt: connection refused by the broker")
 	// ErrProtocol means the broker sent bytes that are not a valid MQTT
-	// 3.1.1 packet, or a packet the client did not expect.
+	// 3.1.1 packet, a packet over 1 MiB, or one the client did not expect.
 	ErrProtocol = errors.New("mqtt: protocol error")
 	// ErrClosed means the client is closed or its connection was lost.
 	ErrClosed = errors.New("mqtt: client closed")
@@ -30,7 +31,8 @@ var (
 )
 
 // KeepAlive is the keep alive interval the client announces in CONNECT. It
-// sends PINGREQ at half this interval (MQTT 3.1.1 section 3.1.2.10).
+// sends PINGREQ at half this interval (MQTT 3.1.1 section 3.1.2.10). A broker
+// that sends nothing until the next one counts as lost.
 const KeepAlive = 30 * time.Second
 
 // subscriptionBuffer is the channel size of one subscription.
@@ -59,10 +61,11 @@ type Message struct {
 }
 
 // subscription is one topic filter and the channel that receives its
-// messages.
+// messages. gone closes when nobody will read them.
 type subscription struct {
 	filter string
 	out    chan Message
+	gone   chan struct{}
 }
 
 // Client is an MQTT 3.1.1 client with QoS 0 only: it publishes at most
@@ -79,6 +82,11 @@ type Client struct {
 	acks     map[uint16]chan []byte
 	nextID   uint16
 	closeErr error
+
+	// heard tells that the broker sent a packet since the last PINGREQ, and
+	// busy that the read loop handles one, which can wait for a reader.
+	heard atomic.Bool
+	busy  atomic.Bool
 
 	done chan struct{}
 	once sync.Once
@@ -107,9 +115,9 @@ func Dial(ctx context.Context, address, clientID string) (*Client, error) {
 
 // Connect runs the MQTT handshake on an open connection and returns the
 // client that owns it. It clears a deadline that conn has. The client closes
-// conn when it is closed. When
-// Connect returns an error, conn stays open and the caller closes it. The
-// client id has at most 65535 bytes (MQTT 3.1.1 section 1.5.3).
+// conn when it is closed. When Connect returns an error, conn stays open and
+// the caller closes it. The client id has at most 65535 bytes (MQTT 3.1.1
+// section 1.5.3).
 func Connect(
 	ctx context.Context,
 	conn net.Conn,
@@ -146,9 +154,13 @@ func Connect(
 		acks:     map[uint16]chan []byte{},
 		nextID:   noPacketID,
 		closeErr: nil,
+		heard:    atomic.Bool{},
+		busy:     atomic.Bool{},
 		done:     make(chan struct{}),
 		once:     sync.Once{},
 	}
+
+	client.heard.Store(true) // the broker sent CONNACK
 
 	go client.readLoop(reader)
 	go client.pingLoop()
@@ -201,9 +213,12 @@ func (c *Client) Subscribe(
 		return nil, err
 	}
 
-	out := make(chan Message, subscriptionBuffer)
+	sub := subscription{
+		filter: filter, out: make(chan Message, subscriptionBuffer),
+		gone: make(chan struct{}),
+	}
 
-	packetID, ack, err := c.register(subscription{filter: filter, out: out})
+	packetID, ack, err := c.register(sub)
 	if err != nil {
 		return nil, err
 	}
@@ -214,12 +229,12 @@ func (c *Client) Subscribe(
 	}
 
 	if err != nil {
-		c.unregister(packetID, out)
+		c.unregister(packetID, sub)
 
 		return nil, fmt.Errorf("mqtt: subscribe %s: %w", filter, err)
 	}
 
-	return out, nil
+	return sub.out, nil
 }
 
 // Done is closed when the client is closed or loses its connection.
@@ -227,8 +242,9 @@ func (c *Client) Done() <-chan struct{} {
 	return c.done
 }
 
-// Err returns why the client stopped: [ErrClosed] after Close, or the
-// read error that ended the connection. It returns nil while it runs.
+// Err returns why the client stopped. The error wraps [ErrClosed] after Close
+// and when the connection was lost, or [ErrProtocol]. It is nil while the
+// client runs.
 func (c *Client) Err() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -273,16 +289,18 @@ func (c *Client) register(sub subscription) (uint16, chan []byte, error) {
 	return c.nextID, ack, nil
 }
 
-// unregister removes a subscription that failed, so no delivery waits on
-// a channel nobody reads.
-func (c *Client) unregister(packetID uint16, out chan Message) {
+// unregister removes a subscription that failed, and ends a delivery that
+// waits on its channel, which nobody reads.
+func (c *Client) unregister(packetID uint16, failed subscription) {
+	close(failed.gone)
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	delete(c.acks, packetID)
 
 	c.subs = slices.DeleteFunc(c.subs, func(sub subscription) bool {
-		return sub.out == out
+		return sub.out == failed.out
 	})
 }
 
@@ -364,18 +382,21 @@ func (c *Client) readLoop(reader *bufio.Reader) {
 	}
 }
 
-// readOne reads and handles one packet. A closed connection reads as
+// readOne reads and handles one packet. A connection that ends in any way is
 // [ErrClosed].
 func (c *Client) readOne(reader *bufio.Reader) error {
 	packet, err := readPacket(reader)
-	if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) ||
-		errors.Is(err, io.ErrClosedPipe) {
-		return ErrClosed
+
+	switch {
+	case errors.Is(err, ErrProtocol):
+		return err
+	case err != nil:
+		return fmt.Errorf("%w: %w", ErrClosed, err)
 	}
 
-	if err != nil {
-		return err
-	}
+	c.busy.Store(true)
+	defer c.busy.Store(false)
+	defer c.heard.Store(true) // before busy ends
 
 	return c.handle(packet)
 }
@@ -418,24 +439,26 @@ func (c *Client) handle(packet rawPacket) error {
 func (c *Client) deliver(msg Message) {
 	c.mu.Lock()
 
-	targets := make([]chan Message, noLength, len(c.subs))
+	targets := make([]subscription, noLength, len(c.subs))
 	for _, sub := range c.subs {
 		if Match(sub.filter, msg.Topic) {
-			targets = append(targets, sub.out)
+			targets = append(targets, sub)
 		}
 	}
 
 	c.mu.Unlock()
 
-	for _, out := range targets {
+	for _, sub := range targets {
 		select {
-		case out <- msg:
+		case sub.out <- msg:
+		case <-sub.gone:
 		case <-c.done:
 			return
 		}
 	}
 }
 
+// pingLoop sends PINGREQ, and ends the client when the broker is silent.
 func (c *Client) pingLoop() {
 	ticker := time.NewTicker(KeepAlive / pingsPerKeepAlive)
 	defer ticker.Stop()
@@ -443,7 +466,7 @@ func (c *Client) pingLoop() {
 	for {
 		select {
 		case <-ticker.C:
-			err := c.write(encodePingreq())
+			err := c.ping()
 			if err != nil {
 				c.shutdown(err)
 
@@ -453,4 +476,14 @@ func (c *Client) pingLoop() {
 			return
 		}
 	}
+}
+
+// ping sends PINGREQ. A silent broker is lost, but not while the read loop
+// waits for a reader: its answer waits behind that packet.
+func (c *Client) ping() error {
+	if !c.busy.Load() && !c.heard.Swap(false) {
+		return fmt.Errorf("%w: the broker does not answer", ErrClosed)
+	}
+
+	return c.write(encodePingreq())
 }

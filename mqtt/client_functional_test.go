@@ -50,10 +50,24 @@ func (b broker) send(wire []byte) {
 	}
 }
 
+// floodSize is more than a subscription and the read loop hold.
+const floodSize = subscriptionBuffer + 2
+
+// flood sends more messages than a client without a reader takes.
+func (b broker) flood() {
+	b.t.Helper()
+
+	for range floodSize {
+		b.send(encodePublish(topicA, nil))
+	}
+}
+
 const (
 	testWait     = 5 * time.Second
 	clientName   = "test"
 	topicA       = "a"
+	topicOther   = "other"
+	wantClosed   = "Err() = %v, want ErrClosed"
 	sessionTopic = "everest_api/1/evse_manager_consumer/evse_1/e2m/" +
 		"session_event"
 	sessionsFilter  = "everest_api/1/evse_manager_consumer/+/e2m/#"
@@ -232,7 +246,7 @@ func TestClientConnectionLost(t *testing.T) {
 	}
 
 	if !errors.Is(client.Err(), ErrClosed) {
-		t.Errorf("Err() = %v, want ErrClosed", client.Err())
+		t.Errorf(wantClosed, client.Err())
 	}
 
 	err := client.Publish(topicA, nil)
@@ -244,6 +258,128 @@ func TestClientConnectionLost(t *testing.T) {
 	if !errors.Is(err, ErrClosed) {
 		t.Errorf("Subscribe after loss: got %v, want ErrClosed", err)
 	}
+}
+
+// A connection that ends in any other way than with a FIN is lost too.
+func TestClientConnectionReset(t *testing.T) {
+	t.Parallel()
+
+	const now = 0 // seconds that the close waits: it sends a RST
+
+	client, conn := dialed(t)
+
+	err := errors.Join(conn.SetLinger(now), conn.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	<-client.Done()
+
+	if !errors.Is(client.Err(), ErrClosed) {
+		t.Errorf(wantClosed, client.Err())
+	}
+}
+
+func TestClientConnectionCutInAPacket(t *testing.T) {
+	t.Parallel()
+
+	client, far := connected(t)
+
+	far.send([]byte("\x30\x05\x00"))
+
+	_ = far.conn.Close()
+
+	<-client.Done()
+
+	if !errors.Is(client.Err(), ErrClosed) {
+		t.Errorf(wantClosed, client.Err())
+	}
+}
+
+// A subscription that fails holds nobody up, also when more messages came for
+// it than its channel holds.
+func TestClientSubscribeFailsWithMessages(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, far := connected(t)
+		other := subscribe(t, client, far, topicOther)
+
+		go func() {
+			far.expect(packetSubscribe)
+			far.flood()
+			far.send(encodePublish(topicOther, nil))
+		}()
+
+		_, err := client.Subscribe(testContext(t), topicA)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("got %v, want DeadlineExceeded", err)
+		}
+
+		if msg := <-other; msg.Topic != topicOther {
+			t.Errorf("got %q, want the message for the other", msg.Topic)
+		}
+
+		endBoth(client, far)
+	})
+}
+
+// endBoth closes both ends of a client. Close needs a broker that reads.
+func endBoth(client *Client, far broker) {
+	_ = far.conn.Close()
+
+	<-client.Done()
+}
+
+// A broker that hangs takes the pings and answers none.
+func TestClientSilentBroker(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, far := connected(t)
+		begin := time.Now()
+
+		go answerSubscribes(far) // it answers no ping
+
+		<-client.Done()
+
+		if took := time.Since(begin); took != KeepAlive {
+			t.Errorf("the client noticed it after %s, want %s", took,
+				KeepAlive)
+		}
+
+		if !errors.Is(client.Err(), ErrClosed) {
+			t.Errorf(wantClosed, client.Err())
+		}
+	})
+}
+
+// A reader that is slow holds the answers to the pings back. That is no
+// reason to give the broker up.
+func TestClientSlowReader(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const intervals = 2
+
+		client, far := connected(t)
+		messages := subscribe(t, client, far, topicA)
+
+		go far.flood()
+		go answerSubscribes(far) // it reads the pings
+
+		time.Sleep(KeepAlive * intervals)
+
+		if client.Err() != nil {
+			t.Errorf("Err() = %v, want a client that waits", client.Err())
+		}
+
+		for range floodSize {
+			<-messages
+		}
+
+		endBoth(client, far)
+	})
 }
 
 // An unexpected packet type is a protocol error and ends the client.
@@ -314,6 +450,15 @@ func TestDialFails(t *testing.T) {
 func TestDialHandshake(t *testing.T) {
 	t.Parallel()
 
+	client, _ := dialed(t)
+
+	_ = client.Close()
+}
+
+// dialed returns a client with a TCP connection, and the end of the broker.
+func dialed(t *testing.T) (*Client, *net.TCPConn) {
+	t.Helper()
+
 	var config net.ListenConfig
 
 	listener, err := config.Listen(t.Context(), "tcp", loopback)
@@ -323,7 +468,11 @@ func TestDialHandshake(t *testing.T) {
 
 	t.Cleanup(func() { _ = listener.Close() })
 
+	conns := make(chan net.Conn, ackBuffer)
+
 	go func() {
+		defer close(conns)
+
 		conn, err := listener.Accept()
 		if err != nil {
 			return
@@ -332,6 +481,8 @@ func TestDialHandshake(t *testing.T) {
 		far := broker{t: t, conn: conn, reader: bufio.NewReader(conn)}
 		far.expect(packetConnect)
 		far.send(packet(packetConnack, noFlags, []byte(connackOK)))
+
+		conns <- conn
 	}()
 
 	client, err := Dial(testContext(t), listener.Addr().String(), clientName)
@@ -339,7 +490,12 @@ func TestDialHandshake(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_ = client.Close()
+	conn, isTCP := (<-conns).(*net.TCPConn)
+	if !isTCP {
+		t.Fatal("no TCP connection")
+	}
+
+	return client, conn
 }
 
 // answerSubscribes plays a broker that grants every SUBSCRIBE until the
