@@ -42,6 +42,7 @@ type charger struct {
 	fleet    *Fleet
 	launch   func(context.Context, profile.Profile) (Station, error)
 	ledger   *ledger
+	car      Car // of the session; only the driver uses it
 
 	mu     sync.Mutex
 	status StationStatus
@@ -65,10 +66,11 @@ func newCharger(
 		fleet:    fleet,
 		launch:   launch,
 		ledger:   newLedger(fleet.records, identity.OCPPVersion),
+		car:      Car{Name: "", Share: none, Script: nil},
 		mu:       sync.Mutex{},
 		status: StationStatus{
 			Identity: identity, State: Waiting, Step: "", Session: none,
-			Completed: none, Failed: none, Ended: none, Error: "",
+			Car: "", Completed: none, Failed: none, Ended: none, Error: "",
 		},
 		bay:   nil,
 		end:   nil,
@@ -181,7 +183,7 @@ func (c *charger) start(ctx context.Context) (context.Context, error) {
 // sessions runs the sessions of the plan. Without a script the station
 // stays idle until ctx ends.
 func (c *charger) sessions(ctx context.Context) error {
-	if len(c.plan.Script) == none {
+	if c.plan.isIdle() {
 		c.update(func(s *StationStatus) { s.State = Idle })
 		<-ctx.Done()
 
@@ -210,12 +212,19 @@ func (c *charger) goesOn(ctx context.Context, number int) bool {
 		(c.plan.Sessions == none || number <= c.plan.Sessions)
 }
 
-// session runs the script once and waits for its messages.
+// session runs the script of its car once and waits for its messages.
 func (c *charger) session(ctx context.Context, number int) error {
-	c.update(func(s *StationStatus) { s.State, s.Session = Charging, number })
+	c.car = c.plan.carOf(c.number, number)
+	c.update(func(s *StationStatus) {
+		s.State, s.Session, s.Car = Charging, number, c.car.Name
+	})
 	c.ledger.begin()
 
-	err := c.play(ctx, c.plan.Random.Draw(c.plan.Seed, c.number, number))
+	err := c.bringCar()
+	if err == nil {
+		err = c.play(ctx, c.plan.Random.Draw(c.plan.Seed, c.number, number))
+	}
+
 	ended := errors.Is(err, errEnded)
 
 	switch {
@@ -234,6 +243,16 @@ func (c *charger) session(ctx context.Context, number int) error {
 	return err
 }
 
+// bringCar gives the next car its demand, so that it does not have the one
+// of the car before.
+func (c *charger) bringCar() error {
+	if len(c.plan.Cars) == none {
+		return nil
+	}
+
+	return c.bay.SetDemand(onlyEVSE, c.plan.Demand)
+}
+
 // play runs the script and the random events. Its error is errEnded when an
 // event ended the script.
 func (c *charger) play(outer context.Context, events []chance.Event) error {
@@ -246,7 +265,7 @@ func (c *charger) play(outer context.Context, events []chance.Event) error {
 
 	disturbing := c.disturb(outer, ctx, events)
 
-	err := c.plan.Script.Run(ctx, script.Config{
+	err := c.car.Script.Run(ctx, script.Config{
 		Station: c.reader(ctx, events), EVSE: onlyEVSE, Card: c.identity.Card,
 		Clock: c.fleet.clock,
 		Before: func(step script.Step) {
@@ -282,16 +301,29 @@ func (c *charger) finish(ctx context.Context, least int) error {
 }
 
 func (c *charger) count(ended bool, err error) {
+	if err != nil && c.car.Name != "" {
+		err = fmt.Errorf("%s: %w", c.car.Name, err)
+	}
+
 	c.update(func(status *StationStatus) {
+		result := CarStatus{
+			Name: c.car.Name, Completed: none, Failed: none, Ended: none,
+		}
+
 		switch {
 		case err != nil:
-			status.Failed++
+			result.Failed = one
 			status.Error = err.Error()
 		case ended:
-			status.Ended++
+			result.Ended = one
 		default:
-			status.Completed++
+			result.Completed = one
 		}
+
+		status.Completed += result.Completed
+		status.Failed += result.Failed
+		status.Ended += result.Ended
+		c.fleet.records.charged(result)
 	})
 
 	if err != nil {

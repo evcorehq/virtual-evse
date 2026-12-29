@@ -82,7 +82,8 @@ func New(cfg Config) (*Fleet, error) {
 	fleet := &Fleet{
 		plan: cfg.Plan, clock: clock, chargers: nil,
 		records: &records{
-			mu: sync.Mutex{}, answers: map[answersKey]Answers{}, log: nil,
+			mu: sync.Mutex{}, answers: map[answersKey]Answers{},
+			cars: map[string]CarStatus{}, log: nil,
 		},
 		guard: nil,
 		mu:    sync.Mutex{}, started: time.Time{}, finished: false,
@@ -152,6 +153,7 @@ func (f *Fleet) Status() Status {
 		Machine:  f.guard.snapshot(),
 		Stations: make([]StationStatus, len(f.chargers)),
 		Answers:  answers,
+		Cars:     f.records.carsOf(f.plan.Cars),
 		Log:      log,
 	}
 

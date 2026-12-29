@@ -236,8 +236,8 @@ CI runs the same commands. Run `make check` before pushing.
   curl and `vevse`.
 - Fleets: `fleet` runs on hand-written stations that write the messages of
   EVerest and of a CSMS. `rig/fleet.sh` runs 3 real stations, one
-  of each OCPP version, on a pull request,
-  and 100 every week ([load-run.md](load-run.md)).
+  of each OCPP version, with the cars of `rig/cars.yml` on a pull request, and
+  100 with one script every week ([load-run.md](load-run.md)).
 - Guard of the machine: the tests of `fleet` change the load of a machine that
   does not exist, on a fake clock. `machine` reads hand-written `/proc` text.
 - Network cut: `internal/relay` runs between a client and an echo server,

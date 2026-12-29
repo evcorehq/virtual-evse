@@ -1,0 +1,72 @@
+# Four cars for a fleet: vevse fleet run --cars rig/cars.yml (ADR 0019).
+# The times are those at --speed 1. The fleet of a pull request uses this file
+# at --speed 10.
+
+- name: commuter # 11 kW, less when the battery is nearly full
+  share: 40%
+  script:
+    - wait 1m # the bay is empty
+    - demand 16 3 # 11 kW
+    - plug-in
+    - wait 20s
+    - token
+    - wait-for ChargingStarted 60s
+    - wait 5m
+    - demand 10 3 # 6.9 kW
+    - wait 3m
+    - demand 6 3 # 4.1 kW
+    - wait 2m
+    - pause # full, but the driver is still at work
+    - wait 2m
+    - unplug
+
+- name: fast-stop # 22 kW, and the driver shows the wrong card first
+  share: 25%
+  script:
+    - demand 32 3 # 22 kW
+    - plug-in
+    - wait 20s
+    - token DEADBEEF # the CSMS refuses it
+    - wait 50s
+    - token
+    - wait-for ChargingStarted 60s
+    - wait 6m
+    - unplug
+
+- name: plug-in-hybrid # one phase, and it heats before it leaves
+  share: 20%
+  script:
+    - demand 16 1 # 3.7 kW
+    - plug-in
+    - wait 20s
+    - token
+    - wait-for ChargingStarted 60s
+    - wait 5m
+    - pause
+    - wait 2m
+    - resume
+    - demand 10 1 # 2.3 kW
+    - wait 3m
+    - unplug
+
+- name: bad-signal # the connection breaks twice
+  share: 15%
+  script:
+    - demand 20 3 # 13.8 kW
+    - plug-in
+    - wait 20s
+    - token
+    - wait-for ChargingStarted 60s
+    - wait 3m
+    - network-down
+    - wait 1m
+    - network-up
+    - wait 3m
+    - network-down
+    - wait 2m
+    - demand 8 3 # 5.5 kW
+    - wait 2m
+    - unplug # the car leaves while the station is offline
+    - wait 1m
+    - network-up # the station sends what it kept
+    - wait 2m

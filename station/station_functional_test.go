@@ -612,6 +612,12 @@ func carSteps(vevse *station.Station) []carStep {
 			},
 		},
 		{
+			"plug in at 2", func() error { return vevse.PlugIn(evse2) },
+			func() (carsim.Command, error) {
+				return carsim.PlugIn(evse2, fullDemand())
+			},
+		},
+		{
 			"set demand", func() error { return vevse.SetDemand(evse2, half) },
 			func() (carsim.Command, error) {
 				return carsim.SetDemand(evse2, half)
@@ -627,12 +633,6 @@ func carSteps(vevse *station.Station) []carStep {
 			"resume", func() error { return vevse.Resume(evse2) },
 			func() (carsim.Command, error) {
 				return carsim.SetDemand(evse2, half)
-			},
-		},
-		{
-			"plug in at 2", func() error { return vevse.PlugIn(evse2) },
-			func() (carsim.Command, error) {
-				return carsim.PlugIn(evse2, half)
 			},
 		},
 		{
@@ -658,6 +658,76 @@ func TestCarCommands(t *testing.T) {
 				got.Topic, got.Payload, want.Topic, want.Payload)
 		}
 	}
+}
+
+// Without a car the demand waits for the next one, also after a reboot.
+func TestSetDemand_beforeTheCar(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, bus := started(t)
+
+	err := errors.Join(
+		vevse.PlugIn(evse1),
+		vevse.Unplug(evse1),
+		vevse.SetDemand(evse1, halfDemand()),
+		vevse.PlugIn(evse1),
+		vevse.Reboot(t.Context()),
+		vevse.SetDemand(evse1, fullDemand()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want, err := carsim.PlugIn(evse1, halfDemand())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const sent = 3 // plug in, unplug, plug in
+
+	got := bus.messages()
+	if len(got) != sent || string(got[sent-one].Payload) != want.Payload {
+		t.Errorf("sent %q, want %d messages with %q last", got, sent,
+			want.Payload)
+	}
+}
+
+// The station remembers the car as its last command left it, also when two
+// callers move the car at the same time.
+func TestSetDemand_afterConcurrentMoves(t *testing.T) {
+	t.Parallel()
+
+	const rounds = 200
+
+	vevse, _, bus := started(t)
+
+	for range rounds {
+		err := moveTwice(vevse)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		before := bus.messages()
+		hasCar := string(before[len(before)-one].Payload) !=
+			carsim.Unplug(evse1).Payload
+
+		err = vevse.SetDemand(evse1, halfDemand())
+		isSent := len(bus.messages()) > len(before)
+
+		if err != nil || isSent != hasCar {
+			t.Fatalf("a car is there: %t, demand sent: %t, %v", hasCar,
+				isSent, err)
+		}
+	}
+}
+
+// moveTwice plugs a car in and out at the same time.
+func moveTwice(vevse *station.Station) error {
+	plugged := make(chan error)
+
+	go func() { plugged <- vevse.PlugIn(evse1) }()
+
+	return errors.Join(vevse.Unplug(evse1), <-plugged)
 }
 
 // runStep runs the station call and returns the command it must publish.

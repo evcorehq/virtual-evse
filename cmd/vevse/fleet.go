@@ -49,6 +49,7 @@ type planFlags struct {
 	csmsURLs string
 	count    int32
 	script   string
+	cars     string
 	sessions int32
 	ramp     time.Duration
 	speed    int32
@@ -72,7 +73,7 @@ func (p *planFlags) who(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&p.shuffle, "ocpp-random", false,
 		"give each station one of the --ocpp versions at random")
 	cmd.Flags().Uint64Var(&p.seed, "seed", noSeed,
-		"seed of the random versions and events, to repeat a run; "+
+		"seed of the random versions, cars and events, to repeat a run; "+
 			"0 chooses one")
 }
 
@@ -136,6 +137,9 @@ func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 		"allow more stations than the safe number")
 	cmd.Flags().StringVar(&p.script, flagScript, "",
 		"script that each station runs once per session")
+	cmd.Flags().StringVar(&p.cars, flagCars, "",
+		"YAML file with cars, in place of --script: each session draws "+
+			"one car and runs its script")
 	cmd.Flags().StringVar(&p.csmsURLs, flagCSMS, "",
 		"address of the CSMS, in place of the one in the profile: "+
 			"URL for all stations, or VERSION=URL,VERSION=URL")
@@ -159,7 +163,7 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		Ramp: durationpb.New(p.ramp), Speed: p.speed,
 		Random: "", Seed: p.seed, Force: p.force,
 		OcppVersions: p.versions(), RandomVersions: p.shuffle,
-		CsmsUrls: map[string]string{},
+		CsmsUrls: map[string]string{}, Cars: nil,
 	}
 
 	err := p.readProfile(req.GetProfile())
@@ -172,12 +176,13 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		return nil, err
 	}
 
-	// The server parses the files again. Here an error names the file.
-	req.Script, err = p.readChecked(p.script, func(text io.Reader) error {
-		_, err := script.Parse(text)
+	req.Cars, err = p.readCars()
+	if err != nil {
+		return nil, err
+	}
 
-		return err //nolint:wrapcheck // readChecked wraps it
-	})
+	// The server parses the files again. Here an error names the file.
+	req.Script, err = p.readChecked(p.script, checkScript)
 	if err != nil {
 		return nil, err
 	}
@@ -189,6 +194,12 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 	})
 
 	return req, err
+}
+
+func checkScript(text io.Reader) error {
+	_, err := script.Parse(text)
+
+	return err //nolint:wrapcheck // readChecked wraps it
 }
 
 // readChecked returns the content of a file that check accepts, or nothing
@@ -216,10 +227,11 @@ func (p *planFlags) readChecked(
 func newFleetCmd(opts *options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "fleet",
-		Short: "Run up to 100 stations with the same script",
+		Short: "Run up to 100 stations with a script, or with cars",
 		Long: "fleet runs up to 100 stations that share a profile and a " +
-			"script. With --ocpp they speak several OCPP versions. More " +
-			"than one station needs vevse serve --backend docker. " +
+			"script. With --cars each session has one of several cars, " +
+			"and with --ocpp the stations speak several OCPP versions. " +
+			"More than one station needs vevse serve --backend docker. " +
 			"The CSMS must know the stations and cards of fleet list.",
 	}
 
@@ -294,7 +306,7 @@ func newFleetRun(opts *options) *cobra.Command {
 	}
 	plan.all(cmd, oneSession)
 	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
-	_ = cmd.MarkFlagRequired(flagScript)  // the flag exists
+	cmd.MarkFlagsOneRequired(flagScript, flagCars)
 	cmd.RunE = fleetAction(opts, func(
 		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
 	) error {

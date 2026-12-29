@@ -21,6 +21,7 @@ const (
 	flagConfig = "config"
 	flagScript = "script"
 	flagRandom = "random"
+	flagCars   = "cars"
 	wrapValue  = "%w: %w"
 )
 
@@ -39,6 +40,13 @@ func (p *planFlags) loadConfig(cmd *cobra.Command, _ []string) error {
 	values, err := readConfig(p.config)
 	if err != nil {
 		return fmt.Errorf("%w: %s: %w", errUsage, p.config, err)
+	}
+
+	// A script and cars exclude each other, so one of them on the command
+	// line wins over both.
+	if cmd.Flags().Changed(flagScript) || cmd.Flags().Changed(flagCars) {
+		delete(values, flagScript)
+		delete(values, flagCars)
 	}
 
 	for name, value := range values {
@@ -99,14 +107,12 @@ func (p *planFlags) setFlag(
 
 // flagText returns a value of the file as the command line has it.
 func (p *planFlags) flagText(name string, value *yaml.Node) (string, error) {
-	if value.Kind == yaml.AliasNode {
-		value = value.Alias
-	}
+	value = meant(value)
 
 	switch value.Kind { //nolint:exhaustive // the others are wrong
 	case yaml.ScalarNode:
-		if name == flagProfile || isLines(name) {
-			return p.besideConfig(value.Value), nil
+		if name == flagProfile || name == flagCars || isLines(name) {
+			return beside(p.config, value.Value), nil
 		}
 
 		return value.Value, nil
@@ -119,6 +125,29 @@ func (p *planFlags) flagText(name string, value *yaml.Node) (string, error) {
 	}
 }
 
+// meant returns the value that a YAML alias stands for, or the value itself.
+func meant(value *yaml.Node) *yaml.Node {
+	if value.Kind == yaml.AliasNode {
+		return value.Alias
+	}
+
+	return value
+}
+
+// withoutAliases returns a copy of value with the values that its aliases
+// stand for.
+func withoutAliases(value *yaml.Node) *yaml.Node {
+	plain := *meant(value)
+	plain.Anchor = ""
+	plain.Content = make([]*yaml.Node, len(plain.Content))
+
+	for index, part := range meant(value).Content {
+		plain.Content[index] = withoutAliases(part)
+	}
+
+	return &plain
+}
+
 // isLines says whether the option is a file whose lines can stand in the
 // config file.
 func isLines(name string) bool {
@@ -126,6 +155,23 @@ func isLines(name string) bool {
 }
 
 func (p *planFlags) listText(name string, value *yaml.Node) (string, error) {
+	if name == flagCars {
+		var probe any
+
+		err := value.Decode(&probe) // it refuses an alias of itself
+		if err != nil {
+			return "", fmt.Errorf(wrapValue, errValue, err)
+		}
+
+		// The anchor of an alias can be outside the cars.
+		data, err := yaml.Marshal(withoutAliases(value))
+		if err != nil {
+			return "", fmt.Errorf(wrapValue, errValue, err)
+		}
+
+		return p.keep(name, string(data)), nil
+	}
+
 	var items []string
 
 	err := value.Decode(&items)
@@ -151,13 +197,13 @@ func (p *planFlags) mapText(name string, value *yaml.Node) (string, error) {
 	}
 }
 
-// besideConfig returns a path of the file, which starts at its folder.
-func (p *planFlags) besideConfig(path string) string {
+// beside returns a path that stands in a file, and starts at its folder.
+func beside(file, path string) string {
 	if path == "" || filepath.IsAbs(path) {
 		return path
 	}
 
-	return filepath.Join(filepath.Dir(p.config), path)
+	return filepath.Join(filepath.Dir(file), path)
 }
 
 // keep holds a text that is in the file itself, and returns the name that

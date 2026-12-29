@@ -193,6 +193,27 @@ func checkOdds(t *testing.T, table chance.Table) {
 	}
 }
 
+func TestShare(t *testing.T) {
+	t.Parallel()
+
+	const (
+		draws, least, most = 1000, 700, 800
+		large, small       = 75, 25
+	)
+
+	// A share of 0 is never drawn.
+	shares := []int{large, none, small}
+	counts := make([]int, len(shares))
+
+	for index := range draws {
+		counts[chance.Share(seed, first, first+index, shares)]++
+	}
+
+	if counts[none] < least || counts[none] > most || counts[first] > none {
+		t.Errorf("drawn %v times, want about 750, 0 and 250", counts)
+	}
+}
+
 func TestPick(t *testing.T) {
 	t.Parallel()
 

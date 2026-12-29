@@ -172,6 +172,7 @@ type Station struct {
 	starting bool
 	bus      Bus
 	demand   map[int]carsim.Demand
+	cars     map[int]bool // the EVSEs with a car
 	stop     context.CancelFunc
 	done     chan struct{}
 	relay    *relay.Relay
@@ -201,6 +202,7 @@ func New(cfg Config) (*Station, error) {
 		starting: false,
 		bus:      nil,
 		demand:   map[int]carsim.Demand{},
+		cars:     map[int]bool{},
 		stop:     nil,
 		done:     nil,
 		relay:    nil,
@@ -297,12 +299,15 @@ func (s *Station) PlugIn(evse int) error {
 		return err
 	}
 
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	cmd, err := carsim.PlugIn(evse, s.currentDemand(evse))
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
 
-	return s.publish(cmd.Topic, []byte(cmd.Payload))
+	return s.moveCar(evse, cmd, true)
 }
 
 // Unplug disconnects the car from the EVSE.
@@ -312,13 +317,15 @@ func (s *Station) Unplug(evse int) error {
 		return err
 	}
 
-	cmd := carsim.Unplug(evse)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	return s.publish(cmd.Topic, []byte(cmd.Payload))
+	return s.moveCar(evse, carsim.Unplug(evse), false)
 }
 
 // SetDemand changes the power the car at the EVSE draws. A car plugged in
-// later at that EVSE draws it too.
+// later at that EVSE draws it too. Without a car it is only for that later
+// one: the simulated car would take the command for a car that is there.
 func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 	err := s.checkEVSE(evse)
 	if err != nil {
@@ -331,10 +338,15 @@ func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 	}
 
 	s.mu.Lock()
-	s.demand[evse] = demand
-	s.mu.Unlock()
+	defer s.mu.Unlock()
 
-	return s.publish(cmd.Topic, []byte(cmd.Payload))
+	s.demand[evse] = demand
+
+	if s.bus != nil && !s.cars[evse] {
+		return nil
+	}
+
+	return s.command(cmd.Topic, []byte(cmd.Payload))
 }
 
 // Pause makes the car at the EVSE stop drawing power while it stays
@@ -357,12 +369,15 @@ func (s *Station) Resume(evse int) error {
 		return err
 	}
 
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	cmd, err := carsim.SetDemand(evse, s.currentDemand(evse))
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
 
-	return s.publish(cmd.Topic, []byte(cmd.Payload))
+	return s.command(cmd.Topic, []byte(cmd.Payload))
 }
 
 // CarFault makes the car at the EVSE leak current to earth, so the residual
@@ -404,6 +419,19 @@ func (s *Station) PresentToken(evse int, token Token) error {
 
 	return s.publish(mqtt.APITopic(mqtt.AuthTokenProviderAPI, tokenModule,
 		mqtt.ModuleToEverest, providedToken), payload)
+}
+
+// moveCar plugs a car in or out, and remembers whether one is there. The
+// caller holds mu.
+func (s *Station) moveCar(evse int, cmd carsim.Command, isThere bool) error {
+	err := s.command(cmd.Topic, []byte(cmd.Payload))
+	if err != nil {
+		return err
+	}
+
+	s.cars[evse] = isThere
+
+	return nil
 }
 
 // finishStart ends the start or the reboot that gave err.
@@ -459,6 +487,7 @@ func (s *Station) endMessages() {
 func (s *Station) halt(ctx context.Context) error {
 	_ = s.bus.Close() // the runtime stop below is what matters
 	s.bus = nil
+	clear(s.cars) // the simulated car restarts too
 	s.stop()
 	<-s.done
 
@@ -634,6 +663,11 @@ func (s *Station) publish(topic string, payload []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	return s.command(topic, payload)
+}
+
+// command publishes a message. The caller holds mu.
+func (s *Station) command(topic string, payload []byte) error {
 	if s.bus == nil {
 		return ErrNotRunning
 	}
@@ -655,11 +689,8 @@ func (s *Station) checkEVSE(evse int) error {
 }
 
 // currentDemand returns what the car at an EVSE draws: the last SetDemand,
-// or the configured demand.
+// or the configured demand. The caller holds mu.
 func (s *Station) currentDemand(evse int) carsim.Demand {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	demand, ok := s.demand[evse]
 	if !ok {
 		return s.cfg.Demand

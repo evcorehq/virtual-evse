@@ -124,6 +124,10 @@ func (m *Model) detailPanel() panel {
 		session += " of " + count(m.fleet.GetSessions())
 	}
 
+	if one.GetCar() != "" {
+		session += ", " + clean(one.GetCar())
+	}
+
 	return panel{
 		title: clean(one.GetStationId()),
 		note: "OCPP " + clean(one.GetOcppVersion()) + ", card " +

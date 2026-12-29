@@ -30,6 +30,7 @@ const (
 	fast          = 5
 	tooFast       = 11
 	dance         = "dance"
+	van           = "van"
 )
 
 func fleetPlan() *vevseapi.StartFleetRequest {
@@ -41,7 +42,7 @@ func fleetPlan() *vevseapi.StartFleetRequest {
 		Profile: prof, Demand: testDemand(), Count: twoStations,
 		Script: fleetScript, Sessions: one, Ramp: durationpb.New(none),
 		Speed: none, Random: "", Seed: none, Force: true,
-		OcppVersions: nil, RandomVersions: false, CsmsUrls: nil,
+		OcppVersions: nil, RandomVersions: false, CsmsUrls: nil, Cars: nil,
 	}
 }
 
@@ -52,8 +53,19 @@ func startFleet(
 	stations *testutil.Stations,
 ) {
 	t.Helper()
+	startPlan(t, client, stations, fleetPlan())
+}
 
-	_, err := client.StartFleet(t.Context(), fleetPlan())
+// startPlan starts the fleet of a plan and boots its two stations.
+func startPlan(
+	t *testing.T,
+	client vevseapi.FleetServiceClient,
+	stations *testutil.Stations,
+	req *vevseapi.StartFleetRequest,
+) {
+	t.Helper()
+
+	_, err := client.StartFleet(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,6 +276,46 @@ func seedOf(t *testing.T, seed uint64) uint64 {
 	return now.GetFleet().GetSeed()
 }
 
+func oneCar(text string) []*vevseapi.Car {
+	const share = 100
+
+	return []*vevseapi.Car{{Name: van, SharePercent: share, Script: text}}
+}
+
+// The API shows the car of a station, and the counts of each car.
+func TestStartFleet_cars(t *testing.T) {
+	t.Parallel()
+
+	conn, stations, _ := dial(t)
+	client := vevseapi.NewFleetServiceClient(conn)
+
+	req := fleetPlan()
+	req.Script, req.Cars = "", oneCar(fleetScript)
+
+	startPlan(t, client, stations, req)
+	awaitFleet(t, client, allCharging)
+
+	now, err := client.GetFleet(t.Context(), &vevseapi.GetFleetRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := now.GetFleet()
+
+	if got := state.GetStations()[first].GetCar(); got != van {
+		t.Errorf("car = %q", got)
+	}
+
+	if len(state.GetCars()) != one ||
+		state.GetCars()[first].GetName() != van {
+		t.Errorf("cars = %v", state.GetCars())
+	}
+
+	if state.GetSeed() == none {
+		t.Error("the draw of the cars has no seed")
+	}
+}
+
 func TestStartFleet_versions(t *testing.T) {
 	t.Parallel()
 
@@ -346,6 +398,12 @@ func TestStartFleet_invalid(t *testing.T) {
 		"random": func(r *vevseapi.StartFleetRequest) { r.Random = dance },
 		"version": func(r *vevseapi.StartFleetRequest) {
 			r.OcppVersions = []string{dance}
+		},
+		"script of a car": func(r *vevseapi.StartFleetRequest) {
+			r.Script, r.Cars = "", oneCar(dance)
+		},
+		"cars and script": func(r *vevseapi.StartFleetRequest) {
+			r.Cars = oneCar(fleetScript)
 		},
 		"demand": func(r *vevseapi.StartFleetRequest) { r.Demand = nil },
 	} {

@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"strings"
@@ -29,6 +30,7 @@ const (
 	folderForm  = "fleet-20060102-150405"
 	unsetSpeed  = 0
 	unsetSeed   = 0
+	noCars      = 0
 	firstSeed   = 1
 	seeds       = 1_000_000
 	normalSpeed = 1
@@ -72,7 +74,7 @@ func (s *Server) StartFleet(
 
 	setup := Setup{
 		Profile: plan.Profile,
-		Demand:  demandOf(req.GetDemand()),
+		Demand:  plan.Demand,
 		Folder:  time.Now().UTC().Format(folderForm),
 		Relay:   true,
 	}
@@ -295,7 +297,8 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 		Versions: versionsOf(req), RandomVersions: req.GetRandomVersions(),
 		CSMSURLs: csmsURLsOf(req),
 		Count:    int(req.GetCount()),
-		Script:   nil,
+		Script:   nil, Cars: nil,
+		Demand:   demandOf(req.GetDemand()),
 		Sessions: int(req.GetSessions()),
 		Ramp:     req.GetRamp().AsDuration(),
 		Speed:    speed,
@@ -303,26 +306,54 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 		Seed:     unsetSeed,
 	}
 
-	if req.GetRandom() != "" || plan.RandomVersions {
+	if req.GetRandom() != "" || plan.RandomVersions ||
+		len(req.GetCars()) > noCars {
 		plan.Seed = seedOf(req)
 	}
 
 	var err error
 
-	if req.GetScript() != "" {
-		plan.Script, err = script.Parse(strings.NewReader(req.GetScript()))
-		if err != nil {
-			return plan, err //nolint:wrapcheck // it names the line
-		}
+	plan.Script, err = scriptOf(req)
+	if err != nil {
+		return plan, err
 	}
 
-	if req.GetRandom() == "" {
-		return plan, nil
+	plan.Cars, err = carsOf(req)
+	if err != nil || req.GetRandom() == "" {
+		return plan, err
 	}
 
 	plan.Random, err = chance.Parse(strings.NewReader(req.GetRandom()))
 
 	return plan, err //nolint:wrapcheck // it names the line
+}
+
+// scriptOf returns the script, or none for a fleet that is idle or has cars.
+func scriptOf(req *vevseapi.StartFleetRequest) (script.Script, error) {
+	if req.GetScript() == "" {
+		return nil, nil
+	}
+
+	//nolint:wrapcheck // it names the line
+	return script.Parse(strings.NewReader(req.GetScript()))
+}
+
+func carsOf(req *vevseapi.StartFleetRequest) ([]fleet.Car, error) {
+	cars := make([]fleet.Car, len(req.GetCars()))
+
+	for index, car := range req.GetCars() {
+		steps, err := script.Parse(strings.NewReader(car.GetScript()))
+		if err != nil {
+			return nil, fmt.Errorf("car %q: %w", car.GetName(), err)
+		}
+
+		cars[index] = fleet.Car{
+			Name: car.GetName(), Share: int(car.GetSharePercent()),
+			Script: steps,
+		}
+	}
+
+	return cars, nil
 }
 
 func versionsOf(req *vevseapi.StartFleetRequest) []profile.Version {
@@ -366,7 +397,7 @@ func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
 		Sessions: number(now.Sessions),
 		Seed:     now.Seed,
 		Machine:  machineOf(now.Machine),
-		Stations: nil, Answers: nil, Log: nil,
+		Stations: nil, Answers: nil, Log: nil, Cars: nil,
 	}
 
 	for _, member := range now.Stations {
@@ -382,6 +413,7 @@ func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
 			Error:     member.Error,
 
 			OcppVersion: string(member.OCPPVersion),
+			Car:         member.Car,
 		})
 	}
 
@@ -394,6 +426,15 @@ func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
 			Longest: durationpb.New(answers.Longest),
 
 			OcppVersion: string(answers.OCPPVersion),
+		})
+	}
+
+	for _, car := range now.Cars {
+		state.Cars = append(state.Cars, &vevseapi.FleetCar{
+			Name:      car.Name,
+			Completed: number(car.Completed),
+			Failed:    number(car.Failed),
+			Ended:     number(car.Ended),
 		})
 	}
 
