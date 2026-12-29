@@ -53,8 +53,12 @@ func ExampleSetDemand() {
 func ExamplePause() {
 	const connectorID = 1
 
-	fmt.Println(carsim.Pause(connectorID).Payload)
+	cmd := carsim.Pause(connectorID)
+
+	fmt.Println(cmd.Topic)
+	fmt.Println(cmd.Payload)
 	// Output:
+	// everest_external/nodered/1/carsim/cmd/modify_charging_session
 	// pause;sleep 36000
 }
 

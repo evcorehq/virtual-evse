@@ -6,6 +6,7 @@ package profile_test
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +84,12 @@ func TestValidate_securityProfiles(t *testing.T) {
 func TestValidate_limits(t *testing.T) {
 	t.Parallel()
 
-	const longestPassword = 40
+	const (
+		longestPassword = 40
+		longestName     = 20
+		longestFirmware = 50
+		leastCurrentA   = 0.1
+	)
 
 	changes := map[string]func(*profile.Profile){
 		"every identity character": func(p *profile.Profile) {
@@ -91,6 +97,14 @@ func TestValidate_limits(t *testing.T) {
 		},
 		"longest identity": func(p *profile.Profile) {
 			p.StationID = strings.Repeat(letter, longestID)
+		},
+		"longest boot fields": func(p *profile.Profile) {
+			p.Vendor = strings.Repeat(letter, longestName)
+			p.Model = strings.Repeat(letter, longestName)
+			p.FirmwareVersion = strings.Repeat(letter, longestFirmware)
+		},
+		"least current": func(p *profile.Profile) {
+			p.MaxCurrentA = leastCurrentA
 		},
 		"longest password": func(p *profile.Profile) {
 			p.BasicAuthPassword = strings.Repeat(letter, longestPassword)
@@ -168,16 +182,85 @@ func invalidCases() []invalidCase {
 		}},
 		{"EVSEs", func(p *profile.Profile) { p.EVSEs = zero }},
 		{"ConnectorType", func(p *profile.Profile) { p.ConnectorType = "" }},
-		{"MaxCurrentA", func(p *profile.Profile) { p.MaxCurrentA = zero }},
-		{"Vendor", func(p *profile.Profile) { p.Vendor = "" }},
-		{"Model", func(p *profile.Profile) { p.Model = "" }},
+	}
+}
+
+func invalidBootFields() []invalidCase {
+	const (
+		vendor          = "Vendor"
+		model           = "Model"
+		tooLongName     = 21
+		tooLongFirmware = 51
+	)
+
+	return []invalidCase{
+		{vendor, func(p *profile.Profile) { p.Vendor = "" }},
+		{vendor, func(p *profile.Profile) {
+			p.Vendor = strings.Repeat(letter, tooLongName)
+		}},
+		{vendor, func(p *profile.Profile) {
+			p.Vendor = "ééééééééééé" // 11 characters, 22 bytes
+		}},
+		{model, func(p *profile.Profile) { p.Model = "" }},
+		{model, func(p *profile.Profile) {
+			p.Model = strings.Repeat(letter, tooLongName)
+		}},
+		{"FirmwareVersion", func(p *profile.Profile) {
+			p.FirmwareVersion = strings.Repeat(letter, tooLongFirmware)
+		}},
+	}
+}
+
+func TestValidate_invalidCurrent(t *testing.T) {
+	t.Parallel()
+
+	const roundsToNothing = 0.04
+
+	for _, current := range []float64{
+		zero, negative, roundsToNothing, math.NaN(), math.Inf(oneEVSE),
+	} {
+		prof := valid()
+		prof.MaxCurrentA = current
+
+		err := prof.Validate()
+		if !errors.Is(err, profile.ErrInvalidProfile) {
+			t.Errorf("%g: got %v, want ErrInvalidProfile", current, err)
+		}
+	}
+}
+
+// Each of these would change the meaning of a file that EVerest reads, or the
+// address that it connects to.
+func TestValidate_invalidText(t *testing.T) {
+	t.Parallel()
+
+	for _, connector := range []string{`c"Type2`, `cType2\`, "cType2\n"} {
+		prof := valid()
+		prof.ConnectorType = connector
+
+		err := prof.Validate()
+		if !errors.Is(err, profile.ErrInvalidProfile) {
+			t.Errorf("%q: got %v, want ErrInvalidProfile", connector, err)
+		}
+	}
+
+	for _, csms := range []string{
+		"ws://:8081/", "ws://csms/?a=b", "ws://csms/?", "ws://csms/#a",
+	} {
+		prof := valid()
+		prof.CSMSURL = csms
+
+		err := prof.Validate()
+		if !errors.Is(err, profile.ErrInvalidProfile) {
+			t.Errorf("%q: got %v, want ErrInvalidProfile", csms, err)
+		}
 	}
 }
 
 func TestValidate_invalid(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range invalidCases() {
+	for _, test := range append(invalidCases(), invalidBootFields()...) {
 		prof := valid()
 		test.change(&prof)
 

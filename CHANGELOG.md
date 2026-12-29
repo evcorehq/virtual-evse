@@ -17,6 +17,11 @@ with the section names of Conventional Changelog. The project follows
   example when `vevse serve` cannot use its address. That was 2, which is only
   for a wrong command line now.
 - Every command refuses an `--output` that is not `text` or `json`.
+- `profile`: `Validate` refuses a `Vendor` or `Model` above 20 bytes, a
+  `FirmwareVersion` above 50, a `CSMSURL` without a host name or with a query
+  or a fragment, a `ConnectorType` with a quote, a backslash or a control
+  character, and a `MaxCurrentA` that is infinite or below 0.1. Before, such a
+  station started but could not connect or boot.
 
 ### Features
 
@@ -69,6 +74,9 @@ with the section names of Conventional Changelog. The project follows
 - A station with another OCPP version than before in the same folder starts
   without the old settings files.
 - A file name with `[` or `]` in the folder no longer hides the OCPP log.
+- A station with an identity above 25 characters can boot: its serial number
+  is the first 25 characters of the identity.
+- `carsim` refuses an infinite current.
 
 ### Documentation
 
