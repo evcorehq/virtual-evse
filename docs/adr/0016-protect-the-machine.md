@@ -4,6 +4,7 @@
 - **Date:** 2026-12-26
 
 Adds to [ADR 0015](0015-fleets.md).
+[ADR 0021](0021-stop-failed-chargers-first.md) adds to this one.
 
 ## Context
 

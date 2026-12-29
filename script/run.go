@@ -61,7 +61,7 @@ type Config struct {
 }
 
 // Run runs the steps in order and stops at the first that fails. Its error
-// names the line.
+// names the line, if the step has one.
 //
 // A "wait-for" step looks at the events of this run in order. It takes the
 // first one with its name that came after the event of the "wait-for"
@@ -87,11 +87,20 @@ func (s Script) Run(ctx context.Context, cfg Config) error {
 
 		err = run.do(ctx, step)
 		if err != nil {
-			return fmt.Errorf("line %d: %s: %w", step.Line, step, err)
+			return step.failed(err)
 		}
 	}
 
 	return nil
+}
+
+// failed names the step and its line. A step of [ParseStep] has no line.
+func (s Step) failed(err error) error {
+	if s.Line == none {
+		return fmt.Errorf("%s: %w", s, err)
+	}
+
+	return fmt.Errorf("line %d: %s: %w", s.Line, s, err)
 }
 
 type runner struct {

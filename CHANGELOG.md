@@ -8,6 +8,20 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- An overloaded machine stops the failed stations of a fleet first ([ADR
+  0021](docs/adr/0021-stop-failed-chargers-first.md)). Before, their
+  containers kept running and the guard stopped a station that worked.
+- A station that waits for its turn does not start when the machine became
+  busy in the meantime.
+- A session whose transaction the CSMS refused fails at once, not after 60 s.
+- An action by hand on a station that still starts returns `ErrNotUp`. It
+  could stop the server before.
+- The log of the fleet says when a reboot at the end of a session failed.
+- After a failed reading, `machine` reports no old load.
+- The error of an action by hand no longer names a `line 0`.
+
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version

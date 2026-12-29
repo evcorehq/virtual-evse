@@ -7,6 +7,7 @@ package script_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -45,21 +46,25 @@ func newFake() *fakeStation {
 	return &fakeStation{mu: sync.Mutex{}, did: nil, fail: "", streams: nil}
 }
 
-func (f *fakeStation) PlugIn(int) error   { return f.do(doPlugIn) }
-func (f *fakeStation) Unplug(int) error   { return f.do("unplug") }
-func (f *fakeStation) Pause(int) error    { return f.do(doPause) }
-func (f *fakeStation) Resume(int) error   { return f.do(doResume) }
-func (f *fakeStation) CarFault(int) error { return f.do("car-fault") }
+func (f *fakeStation) PlugIn(evse int) error { return f.at(evse, doPlugIn) }
+func (f *fakeStation) Unplug(evse int) error { return f.at(evse, "unplug") }
+func (f *fakeStation) Pause(evse int) error  { return f.at(evse, doPause) }
+func (f *fakeStation) Resume(evse int) error { return f.at(evse, doResume) }
+
+func (f *fakeStation) CarFault(evse int) error {
+	return f.at(evse, "car-fault")
+}
 
 func (f *fakeStation) NetworkDown() error { return f.do("network-down") }
 func (f *fakeStation) NetworkUp() error   { return f.do("network-up") }
 
-func (f *fakeStation) SetDemand(int, carsim.Demand) error {
-	return f.do("demand")
+func (f *fakeStation) SetDemand(evse int, demand carsim.Demand) error {
+	return f.at(evse, fmt.Sprintf("demand %v %d", demand.CurrentA,
+		demand.Phases))
 }
 
-func (f *fakeStation) PresentToken(_ int, token station.Token) error {
-	return f.do("token " + token.Value)
+func (f *fakeStation) PresentToken(evse int, token station.Token) error {
+	return f.at(evse, "token "+token.Value)
 }
 
 func (f *fakeStation) Reboot(context.Context) error {
@@ -93,6 +98,15 @@ func parseScript(t *testing.T, text string) script.Script {
 	}
 
 	return steps
+}
+
+// at records an action at an EVSE. EVSE 1 is not named.
+func (f *fakeStation) at(evse int, action string) error {
+	if evse != evse1 {
+		action = fmt.Sprintf("%s at %d", action, evse)
+	}
+
+	return f.do(action)
 }
 
 func (f *fakeStation) do(action string) error {
@@ -129,6 +143,18 @@ func run(
 ) error {
 	t.Helper()
 
+	return runAt(t, evse1, fake, speed, card, text)
+}
+
+func runAt(
+	t *testing.T,
+	evse int,
+	fake *fakeStation,
+	speed int,
+	card, text string,
+) error {
+	t.Helper()
+
 	clock, err := pace.New(speed)
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +171,7 @@ func run(
 
 	//nolint:wrapcheck // the test reads the error
 	return parseScript(t, text).Run(t.Context(), script.Config{
-		Station: fake, EVSE: evse1, Card: card, Clock: clock,
+		Station: fake, EVSE: evse, Card: card, Clock: clock,
 		Before: func(script.Step) {},
 	})
 }
@@ -159,14 +185,15 @@ func TestRun_actionsInOrder(t *testing.T) {
 
 		err := run(t, fake, fast, ownCard, "plug-in\nwait 9m\ntoken\n"+
 			"token OTHER\ndemand 6 1\npause\nresume\ncar-fault\nwait 1m\n"+
-			"reboot\nunplug")
+			"network-down\nnetwork-up\nreboot\nunplug")
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		want := []string{
-			doPlugIn, "token " + ownCard, "token OTHER", "demand", doPause,
-			doResume, "car-fault", "reboot", "unplug",
+			doPlugIn, "token " + ownCard, "token OTHER", "demand 6 1",
+			doPause, doResume, "car-fault", "network-down", "network-up",
+			"reboot", "unplug",
 		}
 		if !slices.Equal(fake.did, want) {
 			t.Errorf(gotWant, fake.did, want)
@@ -176,6 +203,52 @@ func TestRun_actionsInOrder(t *testing.T) {
 			t.Errorf("10 minutes at speed 10 took %s, want 1m", got)
 		}
 	})
+}
+
+func TestRun_onAnotherEVSE(t *testing.T) {
+	t.Parallel()
+
+	fake := newFake()
+
+	err := runAt(t, evse2, fake, evse1, ownCard, "plug-in\ntoken A\n"+
+		"demand 6 1\npause\nresume\ncar-fault\nunplug")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"plug-in at 2", "token A at 2", "demand 6 1 at 2", "pause at 2",
+		"resume at 2", "car-fault at 2", "unplug at 2",
+	}
+	if !slices.Equal(fake.did, want) {
+		t.Errorf(gotWant, fake.did, want)
+	}
+}
+
+// A step that did not come from a script has no line.
+func TestRun_stepWithoutALine(t *testing.T) {
+	t.Parallel()
+
+	step, err := script.ParseStep(doPause)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fake := newFake()
+	fake.fail = doPause
+
+	clock, err := pace.New(evse1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = script.Script{step}.Run(t.Context(), script.Config{
+		Station: fake, EVSE: evse1, Card: ownCard, Clock: clock,
+		Before: func(script.Step) {},
+	})
+	if err == nil || err.Error() != "pause: fake" {
+		t.Errorf("got %v, want pause: fake", err)
+	}
 }
 
 func TestRun_waitForTakesEventsInOrder(t *testing.T) {
