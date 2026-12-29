@@ -43,8 +43,11 @@ type traffic struct {
 	ended bool
 	// isOld tells that the messages are those of the stream before.
 	isOld bool
-	// place is the line that the user reads, while the new stream has not
-	// brought it again. Otherwise it is noPlace.
+	// dropped is the number of old messages that the screen let go.
+	dropped int
+	// place is the line that the user reads, counted from the start of the
+	// stream, while the new stream has not brought it again. Otherwise it
+	// is noPlace.
 	place int
 }
 
@@ -117,7 +120,7 @@ func (m *Model) follow(stationID string) tea.Cmd {
 		arrived:  make(chan message, maxBatch),
 		names:    ocpplog.NewNames(version),
 		messages: nil, lines: nil, view: viewport.New(), ended: false,
-		isOld: false, place: noPlace,
+		isOld: false, dropped: none, place: noPlace,
 	}
 	opened.view.KeyMap = m.keys.view()
 	m.traffic = opened
@@ -210,17 +213,17 @@ func (t *traffic) next() tea.Msg {
 // stream comes: a stream starts with all messages of the station.
 func (t *traffic) keep(before *traffic) {
 	t.messages, t.lines, t.view = before.messages, before.lines, before.view
-	t.isOld, t.place = true, before.place
+	t.isOld, t.dropped, t.place = true, before.dropped, before.place
 }
 
 // forget drops the messages of the stream before. A user who reads older
 // ones gets their place back once the new stream has brought it.
 func (t *traffic) forget() {
 	if t.place == noPlace && !t.view.AtBottom() {
-		t.place = t.view.YOffset()
+		t.place = t.dropped + t.view.YOffset()
 	}
 
-	t.messages, t.lines, t.isOld = nil, nil, false
+	t.messages, t.lines, t.isOld, t.dropped = nil, nil, false, none
 }
 
 // add appends messages. A user who reads older ones keeps their place.
@@ -229,7 +232,7 @@ func (t *traffic) add(colors *theme, batch []message) {
 		t.forget()
 	}
 
-	isLive, place := t.view.AtBottom(), t.view.YOffset()
+	isLive, place := t.view.AtBottom(), t.dropped+t.view.YOffset()
 	if t.place != noPlace {
 		isLive, place = false, t.place
 	}
@@ -242,6 +245,7 @@ func (t *traffic) add(colors *theme, batch []message) {
 	surplus := max(none, len(t.messages)-maxMessages)
 	t.messages = slices.Delete(t.messages, none, surplus)
 	t.lines = slices.Delete(t.lines, none, surplus)
+	t.dropped += surplus
 	t.view.SetContentLines(t.lines)
 
 	if isLive {
@@ -250,13 +254,14 @@ func (t *traffic) add(colors *theme, batch []message) {
 		return
 	}
 
-	t.moveTo(max(none, place-surplus))
+	t.moveTo(place)
 }
 
-// moveTo shows a line. When there are not that many yet, the view stays at
-// the bottom, and the next messages bring it closer.
+// moveTo shows a line, counted from the start of the stream. When there are
+// not that many yet, the view stays at the bottom, and the next messages
+// bring it closer.
 func (t *traffic) moveTo(place int) {
-	t.view.SetYOffset(place)
+	t.view.SetYOffset(max(none, place-t.dropped))
 
 	t.place = noPlace
 	if t.view.AtBottom() {
