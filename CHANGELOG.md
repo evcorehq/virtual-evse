@@ -12,6 +12,14 @@ with the section names of Conventional Changelog. The project follows
 
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
+- `rig/session.sh` no longer passes on the logs of a run before in the same
+  folder, and stops the target also when `vevse serve` ends with an error.
+- `rig/fleet.sh` looks for containers that are left also when it has no usage
+  samples.
+- The job that publishes the image fails when `git ls-remote` fails. Before, the
+  tag `latest` stayed behind and the job was green.
+- The commands in the README, `docs/design.md` and `docs/ci.md` work as
+  written.
 - A late `StopFleet` leaves the stations of the next fleet alone.
 - After a `StopFleet` that failed, a client can try again. Before, the server
   had no fleet any more, but kept the stations that still ran.

@@ -99,8 +99,8 @@ retries, reconnects or reacts to faults. virtual-evse closes that gap:
 One binary, `vevse`, with several surfaces
 ([ADR 0013](docs/adr/0013-user-surfaces.md)):
 
-- **CLI** (the main one): `vevse evse plug-in --evse 1`, scripts with
-  `vevse run`.
+- **CLI** (the main one): `vevse evse plug-in --station cp001 --evse 1`,
+  scripts with `vevse run`.
 - **TUI** for interactive work in a terminal, built with the
   [Charm](https://github.com/charmbracelet) libraries.
 - **Native or Docker**: the binary on the host, or the
@@ -508,7 +508,7 @@ safe number of stations: 74
 `vevse serve`, as every other command:
 
 ```sh
-vevse serve --backend docker &
+vevse serve --backend docker --data-dir "$HOME/vevse" &
 vevse tui --profile fleet.json --count 20 --script session.txt --speed 10
 ```
 
@@ -554,8 +554,8 @@ Every package uses only the standard library, except these:
 
 | Module | Used by | Reason |
 | --- | --- | --- |
-| `google.golang.org/grpc` | `vevseapi`, `server`, `container`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
-| `google.golang.org/protobuf` | `vevseapi`, `server`, `container`, `cmd/vevse` | The runtime of the generated code |
+| `google.golang.org/grpc` | `vevseapi`, `server`, `container`, `internal/remote`, `internal/tui`, `cmd/vevse` | The gRPC API is the contract with Octane ([ADR 0008](docs/adr/0008-octane-integration.md)) |
+| `google.golang.org/protobuf` | `vevseapi`, `server`, `container`, `internal/remote`, `internal/tui`, `cmd/vevse` | The runtime of the generated code |
 | `github.com/spf13/cobra` | `cmd/vevse` | The CLI, as in Octane ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 | `github.com/spf13/pflag` | `cmd/vevse` | The flags of cobra, which `vevse tui` shows as a form |
 | `charm.land/fang/v2` | `cmd/vevse` | Styles the help and the errors of the CLI, and adds `vevse man` ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
