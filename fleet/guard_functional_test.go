@@ -334,6 +334,30 @@ func TestGuard_skipsStoppedStations(t *testing.T) {
 		})
 }
 
+// The same goes for a station that the CSMS did not accept before.
+func TestGuard_skipsFailedStationsThatStopped(t *testing.T) {
+	t.Parallel()
+
+	const allFail = 3 * time.Minute
+
+	answers := friendly()
+	answers.boot = ""
+
+	runFleet(t, guardPlan(t, never), answers, nil,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(allFail)
+			group.fake(thirdID).stop()
+			after(time.Second)
+			group.set(fullCPU, memory)
+			after(patience)
+
+			if !group.fake(secondID).isStopped() {
+				t.Error("the guard stopped a station that had stopped")
+			}
+		})
+}
+
 // A station that did not start has nothing to stop: halt would panic.
 func TestGuard_skipsFailedLaunches(t *testing.T) {
 	t.Parallel()

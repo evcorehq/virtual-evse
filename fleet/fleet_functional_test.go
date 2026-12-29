@@ -166,6 +166,9 @@ func tokenAnswer(status string) string {
 func (f *fakeStation) Reboot(ctx context.Context) error {
 	err := f.act(reboot, f.stopTransaction)
 	if err != nil {
+		f.stop() // the station stays off, and its messages end first
+		time.Sleep(time.Second)
+
 		return err
 	}
 

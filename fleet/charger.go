@@ -166,6 +166,11 @@ func (c *charger) start(ctx context.Context) (context.Context, error) {
 
 	go func() {
 		c.ledger.follow(messages)
+
+		c.mu.Lock()
+		c.launched = false
+		c.mu.Unlock()
+
 		cancel(errStopped)
 	}()
 
@@ -380,7 +385,6 @@ func (c *charger) endWith(reason error) {
 func (c *charger) fail(err error) {
 	c.mu.Lock()
 	c.bay = nil
-	c.launched = c.launched && !errors.Is(err, errStopped)
 	c.status.State = Failed
 	c.status.Step = ""
 	c.status.Error = err.Error()

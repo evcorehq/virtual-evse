@@ -4,6 +4,7 @@ package fleet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -203,7 +204,7 @@ func (c *charger) loseNetwork(
 
 	err = c.bay.NetworkUp()
 	if err != nil {
-		if waitErr != nil {
+		if ctx.Err() != nil {
 			c.noteFailure(outer, "network-up", err)
 		}
 
@@ -266,9 +267,10 @@ func (c *charger) breakCar(outer context.Context) error {
 }
 
 // noteFailure logs an error that comes after the end of the session, which
-// cannot have it any more. The end of the fleet is no failure.
+// cannot have it any more. The end of the fleet is no failure, but a station
+// can stop because of the error.
 func (c *charger) noteFailure(outer context.Context, what string, err error) {
-	if outer.Err() == nil {
+	if outer.Err() == nil || errors.Is(context.Cause(outer), errStopped) {
 		c.note(what + " failed: " + err.Error())
 	}
 }
