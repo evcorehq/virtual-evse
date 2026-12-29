@@ -8,6 +8,19 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- The container of a station with a character that Docker does not allow has a
+  checksum at the end of its name: `cp+1` runs in `vevse-cp-1-7b8812f2`.
+  Before, `cp+1` and `cp-1` had the same name. Other names stay as they were.
+
+### Bug Fixes
+
+- `Station.Stop` tries again when Docker could not remove the container
+  before.
+- A station in a container refuses the relay with a TLS security profile, and
+  the CSMS addresses `0.0.0.0` and `[::]`, before it starts.
+
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version
