@@ -1,0 +1,8 @@
+# One charging session: vevse run examples/session.txt --station cp001 --id CARD
+demand 16 3
+plug-in
+wait 10s
+token
+wait-for ChargingStarted 60s
+wait 5m
+unplug

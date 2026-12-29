@@ -1,0 +1,17 @@
+# Three stations, one of each OCPP version:
+# vevse fleet run --config examples/fleet.yml
+profile:
+  stationId: cp
+  evses: 1
+  connectorType: cType2
+  maxCurrentA: 32
+  vendor: evcore
+  model: virtual-evse
+  firmwareVersion: 0.1
+# A CSMS on this machine. For an address per version, see the README.
+csms-url: ws://host.docker.internal:9000/
+ocpp: [1.6, 2.0.1, 2.1]
+count: 3
+script: session.txt
+sessions: 2
+speed: 10

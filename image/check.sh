@@ -46,6 +46,8 @@ echo "ok: device model of OCPP 2.x"
 docker run --rm --entrypoint sh "$IMAGE" -c 'mosquitto -h | head -1' | grep -q mosquitto
 echo "ok: mosquitto runs"
 
+docker run --rm --entrypoint vevse "$IMAGE" --version
+
 # vevse serve, the default command, answers the API: vevse version (a
 # client) checks the server's API version.
 name="vevse-check-$$"

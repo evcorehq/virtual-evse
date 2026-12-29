@@ -35,6 +35,14 @@ with the section names of Conventional Changelog. The project follows
   count the sessions per car. The gRPC API has the new fields
   `StartFleetRequest.cars`, `Fleet.cars` and `FleetStation.car`, and
   `fleet.Plan` has `Cars` and `Demand`.
+- `vevse --version` prints the version.
+- Each release has an image with its version, such as
+  `ghcr.io/evcorehq/virtual-evse:0.2.0`, and `latest` is the newest one. `vevse
+  serve --backend docker` of a release starts the image of the same release.
+  Before, it started `:main`, which changes.
+- A guide to run a charging session in GitHub Actions and GitLab CI
+  ([docs/ci.md](docs/ci.md)), and the folder [examples](examples/README.md)
+  with a station, a script, a fleet and the CI files.
 - `chance.Share` draws one of several choices with a chance each.
 - `fleet status`, the summary and `vevse tui` show the version of each station,
   and count the sessions and the answers of the CSMS per version. The JSON of
@@ -63,6 +71,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Documentation
 
+- The README has a quick start. It no longer names a GitHub Action and a web page,
+  which do not exist.
 - `tcsms` and `tcsms-load` replace `reference-csms` and `reference-csms-load`.
 
 ### Build System

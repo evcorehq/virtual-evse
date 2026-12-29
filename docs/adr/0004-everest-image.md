@@ -1,6 +1,7 @@
 # ADR 0004: Our own container image, built from an EVerest release tag
 
-- **Status:** Accepted
+- **Status:** Accepted. The image tag is superseded by
+  [ADR 0020](0020-release-images-and-ci-jobs.md)
 - **Date:** 2026-12-02
 
 ## Context

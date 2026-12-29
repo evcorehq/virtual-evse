@@ -1,0 +1,22 @@
+# A charging session against your CSMS, on GitLab CI. Copy this job to
+# .gitlab-ci.yml, and session.sh to the path of the script (docs/ci.md).
+charging-session:
+  timeout: 15 minutes
+  # The job runs in the image, next to EVerest and vevse.
+  image:
+    name: ghcr.io/evcorehq/virtual-evse:0.2.0
+    entrypoint: [""]
+  services:
+    # Your CSMS. The job reaches it by the alias, on the port that it listens
+    # on inside its container.
+    - name: registry.gitlab.com/your-company/your-csms:latest
+      alias: csms
+  parallel:
+    matrix:
+      - OCPP_VERSION: ["1.6", "2.0.1", "2.1"]
+  variables:
+    CSMS_URL: ws://csms:9000/
+  # The CSMS must know the station cp001 and accept the card AABBCCDD. Create
+  # both before this line if it does not.
+  script:
+    - bash charging/session.sh

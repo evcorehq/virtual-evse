@@ -9,7 +9,7 @@ mark the old one "Superseded by ADR NNNN".
 | [0001](0001-licence.md) | Licence: AGPL-3.0-only (superseded by 0014) |
 | [0002](0002-upstream-everest-unchanged.md) | Run upstream EVerest unchanged; contract is config files and MQTT |
 | [0003](0003-go.md) | Go for the station API and tools |
-| [0004](0004-everest-image.md) | One image with EVerest, the broker and `vevse`, built from a release tag |
+| [0004](0004-everest-image.md) | One image with EVerest, the broker and `vevse`, built from a release tag (image tag superseded by 0020) |
 | [0005](0005-runtime.md) | Runtime: native processes on Linux, or one container per station |
 | [0006](0006-hardware-simulation.md) | Upstream hardware simulators first, own hardware layer later |
 | [0007](0007-ocpp-recorder.md) | OCPP recorder as a WebSocket proxy outside EVerest |
@@ -18,10 +18,11 @@ mark the old one "Superseded by ADR NNNN".
 | [0010](0010-load-testing-out-of-scope.md) | Load testing is out of scope (superseded by 0015) |
 | [0011](0011-ocpp-version-order.md) | OCPP 1.6, 2.0.1 and 2.1 from the start |
 | [0012](0012-following-upstream.md) | Follow EVerest releases with a weekly bump pull request |
-| [0013](0013-user-surfaces.md) | One binary: CLI first, TUI, basic web page, gRPC; Docker image and GitHub Action |
+| [0013](0013-user-surfaces.md) | One binary: CLI first, TUI, basic web page, gRPC; Docker image and GitHub Action (Action superseded by 0020) |
 | [0014](0014-licence-mit.md) | Licence: MIT with a CLA |
 | [0015](0015-fleets.md) | Fleets of up to 100 chargers with full EVerest, one container each |
 | [0016](0016-protect-the-machine.md) | A fleet has a safe number of chargers, and stops chargers when the machine is overloaded |
 | [0017](0017-fleets-of-several-versions.md) | A fleet can speak several OCPP versions, in sequence or at random |
 | [0018](0018-config-file-of-a-fleet.md) | A YAML file can hold the options of a fleet |
 | [0019](0019-cars-of-a-fleet.md) | Each session of a fleet can have another car, with a script of its own |
+| [0020](0020-release-images-and-ci-jobs.md) | An image per release, and CI jobs in place of an Action |

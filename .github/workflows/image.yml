@@ -4,7 +4,9 @@
 # each on a native runner, and checks that EVerest, the broker and vevse run
 # in it.
 # On main it then publishes the image as ghcr.io/evcorehq/virtual-evse, with
-# the tags main and sha-<commit>, for both platforms.
+# the tags main and sha-<commit>, for both platforms. For a release tag it
+# publishes the image with its version, such as 0.2.0, and as latest. vevse of
+# a release starts the image of the same release.
 # The EVerest layer is cached, so it is rebuilt only when image/Dockerfile or
 # its build arguments change.
 name: Image
@@ -13,6 +15,9 @@ on:
   push:
     branches:
       - main
+    # GitHub does not apply the paths to a tag.
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
     paths:
       - "image/**"
       - ".github/workflows/image.yml"
@@ -83,20 +88,28 @@ jobs:
       - name: Check the image
         run: image/check.sh virtual-evse:ci
 
+      # Without its version, vevse would start the image of main.
+      - name: Check the version of a release
+        if: github.ref_type == 'tag'
+        run: |
+          reported="$(docker run --rm --entrypoint vevse virtual-evse:ci --version)"
+          echo "$reported"
+          [ "$reported" = "vevse version $GITHUB_REF_NAME" ]
+
       # A tag per platform, which the publish job joins.
       - name: Push the image of this platform
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
         env:
           TOKEN: ${{ github.token }}
-          TAG: sha-${{ github.sha }}-${{ matrix.arch }}
+          ARCH: ${{ matrix.arch }}
         run: |
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker tag virtual-evse:ci "$IMAGE:$TAG"
-          docker push "$IMAGE:$TAG"
+          docker tag virtual-evse:ci "$IMAGE:sha-$GITHUB_SHA-$ARCH"
+          docker push "$IMAGE:sha-$GITHUB_SHA-$ARCH"
 
   publish:
     name: Publish
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -104,13 +117,22 @@ jobs:
       packages: write
     env:
       IMAGE: ghcr.io/evcorehq/virtual-evse
-      TAG: sha-${{ github.sha }}
     steps:
       - name: Join both platforms under one tag
         env:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create \
-            --tag "$IMAGE:main" --tag "$IMAGE:$TAG" \
-            "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tags=(--tag "$IMAGE:${GITHUB_REF_NAME#v}")
+            highest="$(git ls-remote --tags --refs --sort=-v:refname \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' |
+              sed -nE 's|.*/(v[0-9]+\.[0-9]+\.[0-9]+)$|\1|p' | awk 'NR == 1')"
+            if [ "$GITHUB_REF_NAME" = "$highest" ]; then
+              tags+=(--tag "$IMAGE:latest")
+            fi
+          else
+            tags=(--tag "$IMAGE:main" --tag "$IMAGE:sha-$GITHUB_SHA")
+          fi
+          docker buildx imagetools create "${tags[@]}" \
+            "$IMAGE:sha-$GITHUB_SHA-amd64" "$IMAGE:sha-$GITHUB_SHA-arm64"

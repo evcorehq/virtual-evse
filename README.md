@@ -5,14 +5,79 @@ the real [EVerest](https://github.com/EVerest/everest-core) charging stack with
 simulated hardware, so the OCPP traffic comes from production charger code, not
 from a script.
 
-Status: roadmap phase 3. The packages `profile`, `render`, `backend`,
-`mqtt`, `carsim` and the station API `station` exist, and the `vevse`
-command serves that API over gRPC. The image runs `vevse serve`.
-The phase 1 spike in [spike/](spike/README.md) runs EVerest against
-CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6, 2.0.1 or 2.1 session
-of a station in the image against CitrineOS v2.1.0 and the evcore engine,
-with the compose files of the conformance rig. `vevse fleet` runs up to 100
-stations at once ([ADR 0015](docs/adr/0015-fleets.md)).
+- **One station or a hundred.** `vevse fleet` runs up to 100 of them, with OCPP
+  1.6, 2.0.1 and 2.1 side by side.
+- **Like a real car park.** Different cars and power, pauses, lost connections,
+  power cuts and wrong cards, from a script or at random.
+- **For people and for CI.** A command line, a terminal interface, a gRPC API,
+  and a job for [GitHub Actions and GitLab CI](docs/ci.md).
+
+It works with any CSMS that speaks OCPP-J over WebSocket. CI runs it against
+CitrineOS v2.1.0 and the [evcore engine](https://github.com/evcorehq/ocpp).
+
+## Quick start
+
+You need Docker, [Go](https://go.dev/dl/) 1.26 or later, and a CSMS. EVerest
+runs in a container, so this works on Linux and on a Mac, also with Apple
+silicon.
+
+1. Install `vevse` and get the examples:
+
+   ```sh
+   go install github.com/evcorehq/virtual-evse/cmd/vevse@latest
+   git clone https://github.com/evcorehq/virtual-evse
+   cd virtual-evse
+   ```
+
+   `go install` writes to `$(go env GOPATH)/bin`, or to `GOBIN` if you set it.
+   That folder must be in your `PATH`.
+
+2. Set the address of your CSMS in [examples/station.json](examples/station.json).
+   `ws://host.docker.internal:9000/` is port 9000 of your own machine. On Linux
+   the CSMS must then listen on all interfaces, or on the Docker bridge, and not
+   only on `127.0.0.1`. Tell your CSMS about the station `cp001` and a card such
+   as `AABBCCDD`.
+
+3. Start the server, and leave it running:
+
+   ```sh
+   vevse serve --backend docker --data-dir "$HOME/vevse"
+   ```
+
+4. In a second terminal, start the station and follow its OCPP messages. The
+   first start downloads the image:
+
+   ```sh
+   vevse station start --profile examples/station.json
+   vevse messages --station cp001
+   ```
+
+5. When the CSMS has accepted the BootNotification, charge a car from a third
+   terminal:
+
+   ```sh
+   vevse run examples/session.txt --station cp001 --id AABBCCDD --speed 10
+   ```
+
+6. When the messages show the answer to StopTransaction, stop the station:
+
+   ```sh
+   vevse station stop --station cp001
+   ```
+
+Then try three stations, one of each OCPP version. Set the address of your CSMS
+in [examples/fleet.yml](examples/fleet.yml) too. `fleet list` prints the
+stations and the cards that your CSMS must know:
+
+```sh
+vevse fleet list --config examples/fleet.yml
+vevse fleet run --config examples/fleet.yml
+```
+
+`vevse tui` shows the same fleet on the screen while it runs.
+
+`vevse serve` starts the image of its own release, so a later version does not
+change your tests. `vevse --version` prints the release.
 
 ## Why
 
@@ -38,9 +103,8 @@ One binary, `vevse`, with several surfaces
   [Charm](https://github.com/charmbracelet) libraries.
 - **Native or Docker**: the binary on the host, or the
   `ghcr.io/evcorehq/virtual-evse` image with EVerest inside.
-- **GitHub Action** to start a station in CI.
-- **A very basic web page** with the station state and buttons, built with
-  templ, htmx and Alpine.js.
+- **CI**: a job for GitHub Actions and one for GitLab CI
+  ([docs/ci.md](docs/ci.md)).
 - **gRPC API** for Octane and other programs.
 
 ## Where it fits
@@ -131,7 +195,7 @@ installed (the server and the client can also run in different places):
 
 ```sh
 vevse serve --data-dir /var/lib/vevse &
-vevse station start --profile cp001.json   # fields of vevse.v1.Profile
+vevse station start --profile examples/station.json
 vevse events --station cp001 &
 vevse evse plug-in --station cp001 --evse 1
 vevse token present --station cp001 --evse 1 --id AABBCCDD
@@ -197,9 +261,13 @@ vevse station start --profile cp001.json
 vevse station start --profile cp002.json
 ```
 
+[examples/station.json](examples/station.json) is a profile to start from: copy
+it, and give each station its own `stationId`.
+
 - The station commands are the same as above.
-- `--image` names the virtual-evse image. The default is
-  `ghcr.io/evcorehq/virtual-evse:main`, which CI builds from `main`.
+- `--image` names the virtual-evse image. The default is the image of the same
+  release, such as `ghcr.io/evcorehq/virtual-evse:0.2.0`. A `vevse` that is not
+  a release takes `:main`, which CI builds from `main`.
 - In a container, `localhost` is the container itself. For a CSMS on this
   machine, write `ws://host.docker.internal:9000/` in the profile. `serve`
   refuses a loopback address (InvalidArgument). On Linux the CSMS must
@@ -221,9 +289,10 @@ vevse fleet run --profile fleet.json --count 100 --script session.txt --sessions
 Without `--count` the fleet has the safe number of stations for your machine
 ([below](#safe-number-of-stations)).
 
-The `stationId` of the profile is the start of each identity: `cp` gives
-`cp001` to `cp100`. Their cards are `EC000001` to `EC000064`. A fleet needs
-one EVSE per station, and security profile 0 or 1.
+`fleet.json` is a profile like [examples/station.json](examples/station.json),
+with `"stationId": "cp"`. The `stationId` of the profile is the start of each
+identity: `cp` gives `cp001` to `cp100`. Their cards are `EC000001` to
+`EC000064`. A fleet needs one EVSE per station, and security profile 0 or 1.
 
 `--ocpp` runs several OCPP versions in one fleet
 ([ADR 0017](docs/adr/0017-fleets-of-several-versions.md)):
@@ -535,6 +604,8 @@ runner, and caches the EVerest layer.
 
 | Document | Content |
 | --- | --- |
+| [docs/ci.md](docs/ci.md) | How to test a CSMS in GitHub Actions and GitLab CI |
+| [examples/](examples/README.md) | A station, a script, a fleet and the CI files |
 | [docs/design.md](docs/design.md) | Architecture, parts, test flow and limits |
 | [docs/roadmap.md](docs/roadmap.md) | Phases, deliverables and exit criteria |
 | [docs/upstream.md](docs/upstream.md) | How we follow EVerest releases, and the facts we rely on |
