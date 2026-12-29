@@ -158,7 +158,7 @@ vevse fleet run --config "$OUT/fleet.yml" "${DRAWS[@]}" |
 # The transactions of the first stations that failed, as the CSMS saw them,
 # and what EVerest logged about the connection.
 if [ "$failed" != 0 ]; then
-	sed -n '/LAST ERROR/,$p' "$OUT/summary.txt" | sed 1d | head -n 4 |
+	awk 'seen && n++ < 4; /LAST ERROR/ { seen = 1 }' "$OUT/summary.txt" |
 		while read -r station _; do
 			log "messages of $station"
 			find "$DATA" -path "*/$station/ocpp-logs/*.log" -print0 | sort -z |

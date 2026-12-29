@@ -50,6 +50,8 @@ type charger struct {
 	end    context.CancelCauseFunc // ends the script; nil without one
 	leave  context.CancelCauseFunc // ends the part in the fleet
 	left   bool                    // the guard stopped the station
+	// launched says that the station runs, also after it has failed.
+	launched bool
 }
 
 func newCharger(
@@ -74,7 +76,7 @@ func newCharger(
 		},
 		bay:   nil,
 		end:   nil,
-		leave: nil, left: false,
+		leave: nil, left: false, launched: false,
 	}
 }
 
@@ -93,13 +95,15 @@ func (c *charger) run(
 	hasLeft := c.left
 	c.mu.Unlock()
 
-	if hasLeft || !pause(ctx, delay) || !c.fleet.guard.admit(ctx) {
+	if hasLeft || !pause(ctx, delay) {
 		return
 	}
 
 	turns <- struct{}{}
 
-	if ctx.Err() != nil { // the guard gave up while it waited
+	// The guard has the last word after the wait for a turn, which can be
+	// long.
+	if !c.fleet.guard.admit(ctx) {
 		<-turns
 
 		return
@@ -126,13 +130,13 @@ func (*charger) isOver(ctx context.Context) bool {
 	return errors.Is(cause, context.Canceled) || errors.Is(cause, errShed)
 }
 
-// shed ends the station's part in the fleet. A station that is done keeps
-// its state.
+// shed ends the station's part in the fleet. A station that is done or has
+// failed keeps its state.
 func (c *charger) shed(reason string) {
 	c.mu.Lock()
 	c.left = true
 
-	if c.status.State != Done {
+	if c.status.State != Done && c.status.State != Failed {
 		c.status.State, c.status.Step = Stopped, ""
 		c.status.Error = reason
 	}
@@ -154,6 +158,10 @@ func (c *charger) start(ctx context.Context) (context.Context, error) {
 	if err != nil {
 		return ctx, err
 	}
+
+	c.mu.Lock()
+	c.launched = true
+	c.mu.Unlock()
 
 	messages, err := vevse.Messages(ctx)
 	if err != nil {
@@ -333,11 +341,8 @@ func (c *charger) count(ended bool, err error) {
 
 // do does an action by hand.
 func (c *charger) do(ctx context.Context, step script.Step) error {
-	c.mu.Lock()
-	where := c.bay
-	c.mu.Unlock()
-
-	if !c.isUp() {
+	where, isUp := c.running()
+	if !isUp {
 		return fmt.Errorf("%w: %s", ErrNotUp, c.identity.StationID)
 	}
 
@@ -407,11 +412,26 @@ func (c *charger) snapshot() StationStatus {
 	return c.status
 }
 
-func (c *charger) isUp() bool {
+// running returns the bay of the station, and whether the station is up.
+func (c *charger) running() (*bay, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	return c.bay != nil && !c.left
+	return c.bay, c.bay != nil && !c.left
+}
+
+func (c *charger) isUp() bool {
+	_, isUp := c.running()
+
+	return isUp
+}
+
+// isLeftOver reports whether the station has failed but still runs.
+func (c *charger) isLeftOver() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.status.State == Failed && c.launched && !c.left
 }
 
 // pause waits in real time. It returns false when ctx ended.

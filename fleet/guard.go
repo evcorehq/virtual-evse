@@ -28,7 +28,7 @@ const (
 
 // guard keeps the machine usable (ADR 0016). While it is busy, no station
 // starts. When it stays busy, the stations that wait never start, and then
-// the newest ones stop, one at a time.
+// the others stop, one at a time, in the order of surplus.
 type guard struct {
 	fleet *Fleet
 	look  func(ctx context.Context) (machine.Load, error)
@@ -113,17 +113,15 @@ func (g *guard) set(load machine.Load) {
 
 // admit waits until a station may start. It returns false when ctx ended.
 func (g *guard) admit(ctx context.Context) bool {
-	for {
-		g.mu.Lock()
-		ready := g.ready
-		g.mu.Unlock()
+	g.mu.Lock()
+	ready := g.ready
+	g.mu.Unlock()
 
-		select {
-		case <-ready:
-			return ctx.Err() == nil
-		case <-ctx.Done():
-			return false
-		}
+	select {
+	case <-ready:
+		return ctx.Err() == nil
+	case <-ctx.Done():
+		return false
 	}
 }
 
@@ -144,23 +142,23 @@ func (g *guard) mustShed(load machine.Load) bool {
 	}
 }
 
-// shed gives up the stations that wait, or stops the newest one.
+// shed gives up the stations that wait, or stops one that runs.
 func (g *guard) shed(ctx context.Context, load machine.Load) {
 	g.strike = none
 	reason := fmt.Sprintf("the machine is busy: CPU at %d%%, %.1f GB free",
 		load.Percent(), float64(load.Free)/gigabyte)
 
-	waiting, newest := g.fleet.surplus()
+	waiting, next := g.fleet.surplus()
 	for _, one := range waiting {
 		one.shed("not started, " + reason)
 	}
 
-	if len(waiting) > none || newest == nil {
+	if len(waiting) > none || next == nil {
 		return
 	}
 
-	newest.shed("stopped, " + reason)
-	g.stop(ctx, newest.identity.StationID)
+	next.shed("stopped, " + reason)
+	g.stop(ctx, next.identity.StationID)
 }
 
 func (g *guard) snapshot() machine.Load {
@@ -182,15 +180,17 @@ func (f *Fleet) isStarting() bool {
 }
 
 // surplus returns the stations that have not started, and the one to stop
-// next: a station that is done, or else the newest one. The last station
-// that works never stops.
+// next: a station that has failed, then one that is done, or else the newest
+// one (ADR 0021). The last station that works never stops.
 func (f *Fleet) surplus() ([]*charger, *charger) {
-	var waiting, working, done []*charger
+	var waiting, working, done, failed []*charger
 
 	for _, member := range f.chargers {
 		switch now := member.snapshot(); {
 		case now.State == Waiting:
 			waiting = append(waiting, member)
+		case member.isLeftOver():
+			failed = append(failed, member)
 		case !member.isUp():
 		case now.State == Done:
 			done = append(done, member)
@@ -199,12 +199,15 @@ func (f *Fleet) surplus() ([]*charger, *charger) {
 		}
 	}
 
-	switch {
-	case len(done) > none:
-		return waiting, done[len(done)-one]
-	case len(working) > one:
-		return waiting, working[len(working)-one]
-	default:
-		return waiting, nil
+	if len(working) == one {
+		working = nil
 	}
+
+	for _, members := range [][]*charger{failed, done, working} {
+		if len(members) > none {
+			return waiting, members[len(members)-one]
+		}
+	}
+
+	return waiting, nil
 }

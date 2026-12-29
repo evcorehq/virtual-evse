@@ -493,9 +493,9 @@ safe number of stations: 74
   busy, or less than 10 % of the memory is free, no station starts.
 - When that lasts 15 s with no station starting, the stations that still wait
   never start. After that, one station stops every 15 s until the load drops:
-  first those that are done, then the newest one. With less than 5 % of the
-  memory free this goes on every 5 s, without the wait. The last station that
-  works stays.
+  first those that have failed, then those that are done, then the newest one.
+  With less than 5 % of the memory free this goes on every 5 s, without the
+  wait. The last station that works stays.
 - A stopped station has the state `stopped` with the reason. The session it
   ran counts neither as completed nor as failed.
 - With Docker Desktop the machine is its virtual machine: the limits are the
@@ -563,7 +563,6 @@ Every package uses only the standard library, except these:
 | `go.yaml.in/yaml/v3` | `cmd/vevse` | Reads the config file of a fleet ([ADR 0018](docs/adr/0018-config-file-of-a-fleet.md)) |
 | `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J messages of a station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
-| `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |
 | `github.com/evcorehq/ocpp201j` | `internal/ocpplog` | Reads the OCPP-J frames of an OCPP 2.0.1 station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp201messages` | `internal/ocpplog` | Decodes the messages of the 2.0.1 session |
 | `github.com/evcorehq/ocpp201types` | `internal/ocpplog` | The 2.0.1 event types the session checks |

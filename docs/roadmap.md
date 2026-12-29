@@ -5,7 +5,7 @@ Last reviewed: 2026-12-29.
 Each phase ends with a check that anyone can repeat. Each phase is one or more
 small pull requests. Work in Octane is marked "(Octane)".
 
-## Phase 0: Design (this pull request)
+## Phase 0: Design
 
 - README, design, roadmap, upstream facts, ADRs 0001 to 0013, agent rules.
 
@@ -27,7 +27,8 @@ Done when: the pull request is merged.
   ([ADR 0004](adr/0004-everest-image.md)).
 
 Done when: the station boots and completes one session with OCPP 1.6, 2.0.1
-and 2.1, from our own image, and the steps are written in `docs/spike.md`.
+and 2.1, from our own image, and the steps are written in
+[spike/README.md](../spike/README.md).
 
 ## Phase 2: Go module skeleton
 

@@ -3,7 +3,8 @@
 #
 # Checks a built virtual-evse image: the EVerest manager runs, every module
 # that the rendered manager YAML uses is installed and finds all its shared
-# libraries, the device model of OCPP 2.x is there, the broker runs, and vevse serve answers the gRPC API.
+# libraries, the device model of OCPP 2.x is there, the broker runs, and
+# vevse serve answers the gRPC API.
 #
 # Usage: image/check.sh <image>
 
@@ -27,8 +28,10 @@ for module in "${MODULES[@]}"; do
 	binary="/opt/everest/libexec/everest/modules/$module/$module"
 	docker run --rm --entrypoint test "$IMAGE" -x "$binary"
 	# The run-env-base entry point prints a banner on some architectures, so
-	# bypass it: only ldd's output is checked.
-	missing="$(docker run --rm --entrypoint ldd "$IMAGE" "$binary" | grep 'not found' || true)"
+	# bypass it: only ldd's output is checked. An ldd that fails ends this
+	# script.
+	libraries="$(docker run --rm --entrypoint ldd "$IMAGE" "$binary")"
+	missing="$(grep 'not found' <<<"$libraries" || true)"
 	if [ -n "$missing" ]; then
 		echo "FAIL: module $module misses shared libraries:" >&2
 		echo "$missing" >&2

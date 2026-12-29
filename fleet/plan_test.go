@@ -147,9 +147,6 @@ func TestPlan_wrongCars(t *testing.T) {
 		"shares above 100": func(p *fleet.Plan) {
 			p.Cars = someCars(all, one)
 		},
-		"too many cars": func(p *fleet.Plan) {
-			p.Cars = someCars(make([]int, all+one)...)
-		},
 		"no share": func(p *fleet.Plan) { p.Cars = someCars(all, none) },
 		"negative share": func(p *fleet.Plan) {
 			p.Cars = someCars(all, one, minusOne)

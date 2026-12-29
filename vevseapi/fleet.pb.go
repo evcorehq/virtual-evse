@@ -838,7 +838,8 @@ type Fleet struct {
 	// The seed of the random events, versions and cars, 0 when nothing is random.
 	Seed uint64 `protobuf:"varint,8,opt,name=seed,proto3" json:"seed,omitempty"`
 	// The last known load of the machine. While it is busy no station starts,
-	// and when it stays busy the server stops the newest stations one by one.
+	// and when it stays busy the server stops stations one by one: those that
+	// have failed, then those that are done, then the newest.
 	Machine *Machine `protobuf:"bytes,9,opt,name=machine,proto3" json:"machine,omitempty"`
 	// How the sessions of each car ended, in the order of the plan. Empty
 	// without cars.
