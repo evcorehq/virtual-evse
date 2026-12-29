@@ -17,6 +17,6 @@
 // The package reads the OCPP messages of the stations to count the sessions:
 // a session is completed when the CSMS accepted the start of its transaction
 // and answered the end. That is StartTransaction and StopTransaction in OCPP
-// 1.6, and TransactionEvent in OCPP 2.0.1 and 2.1. The package sends no message and holds no verdict on
-// OCPP rules.
+// 1.6, and TransactionEvent in OCPP 2.0.1 and 2.1. The package sends no
+// message and holds no verdict on OCPP rules.
 package fleet

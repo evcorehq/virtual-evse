@@ -61,7 +61,7 @@ func event21(payload []byte) (event, error) {
 		return event{}, err
 	}
 
-	step := stepUpdated
+	var step string
 
 	switch sent.EventType() {
 	case types.TransactionEventEnumTypeStarted:
@@ -69,6 +69,9 @@ func event21(payload []byte) (event, error) {
 	case types.TransactionEventEnumTypeEnded:
 		step = StepEnded
 	case types.TransactionEventEnumTypeUpdated:
+		fallthrough
+	default:
+		step = stepUpdated
 	}
 
 	return event{

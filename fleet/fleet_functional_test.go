@@ -26,6 +26,8 @@ import (
 // stations, which write the OCPP messages that EVerest and a CSMS would.
 
 const (
+	bothDone  = "done: 2 completed, 0 failed, 0 ended"
+	comma     = ", "
 	csmsDelay = 100 * time.Millisecond
 	firstID   = "cp001"
 	secondID  = "cp002"
@@ -248,7 +250,7 @@ func (f *fakeStation) actions() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	return strings.Join(f.done, ", ")
+	return strings.Join(f.done, comma)
 }
 
 // bench is a fleet on fake stations.
@@ -457,7 +459,7 @@ func TestRun_everyStationRunsItsSessions(t *testing.T) {
 
 			for _, stationID := range []string{firstID, secondID} {
 				group.want(t, stationID,
-					"done: 2 completed, 0 failed, 0 ended")
+					bothDone)
 			}
 
 			group.wantActions(t, secondID, "plug-in, token EC000002, "+
@@ -487,7 +489,7 @@ func checkAnswers(t *testing.T, answers []fleet.Answers) {
 
 	const want = "BootNotification 2, StartTransaction 4, StopTransaction 4"
 
-	if got := strings.Join(counts, ", "); got != want {
+	if got := strings.Join(counts, comma); got != want {
 		t.Errorf("answers = %s, want %s", got, want)
 	}
 }
@@ -555,14 +557,15 @@ func TestRun_mixedVersions(t *testing.T) {
 
 			for _, one := range group.Status().Stations {
 				group.want(t, one.StationID,
-					"done: 2 completed, 0 failed, 0 ended")
+					bothDone)
 			}
 
-			var answers []string
+			now := group.Status()
+			answers := make([]string, len(now.Answers))
 
-			for _, one := range group.Status().Answers {
-				answers = append(answers, fmt.Sprintf("%s %s %d",
-					one.OCPPVersion, one.Action, one.Count))
+			for index, one := range now.Answers {
+				answers[index] = fmt.Sprintf("%s %s %d",
+					one.OCPPVersion, one.Action, one.Count)
 			}
 
 			const want = "1.6 BootNotification 1, 1.6 StartTransaction 2, " +
@@ -570,7 +573,7 @@ func TestRun_mixedVersions(t *testing.T) {
 				"2.0.1 TransactionEvent 6, 2.1 BootNotification 1, " +
 				"2.1 TransactionEvent 6"
 
-			if got := strings.Join(answers, ", "); got != want {
+			if got := strings.Join(answers, comma); got != want {
 				t.Errorf("answers = %s\nwant %s", got, want)
 			}
 		})
@@ -720,7 +723,7 @@ func TestDo_rebootEndsTheSession(t *testing.T) {
 			after(time.Hour)
 
 			group.want(t, firstID, "done: 1 completed, 0 failed, 1 ended")
-			group.want(t, secondID, "done: 2 completed, 0 failed, 0 ended")
+			group.want(t, secondID, bothDone)
 		})
 }
 
