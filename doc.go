@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // Package virtualevse runs a virtual charging station: the upstream EVerest
 // stack with simulated hardware, driven through a Go station API.
 //

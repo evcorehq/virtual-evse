@@ -222,14 +222,17 @@ CI runs the same commands. Run `make check` before pushing.
   stories. The phase 1 spike (`spike/`, workflow `spike.yml`) runs EVerest
   against CitrineOS; it is a manual experiment, not a test level.
 - Unit tests: `profile` (profile validation), `render` (the EVerest files
-  of a profile, from the embedded template), `mqtt` (topic names),
-  `container/container_test.go` (the checks of a configuration, the docker
-  names and mounts) and the `Example` functions.
+  of a profile, from the embedded template), `carsim` (the commands of the
+  car), `mqtt` (packets and topic names), `script`, `chance`, `pace` and
+  `machine` (parsers and sums), `internal/ocppfile` and `internal/ocpplog`
+  (the message log), `container/container_test.go` (the checks of a
+  configuration, the docker names and mounts) and the `Example` functions.
 - Functional tests: `container/container_functional_test.go` replaces the
   docker CLI with a recording `Runner`, a hand-written fake, and the
   container with a `server` on the fakes of `internal/testutil`.
   `rig/fleet.sh` runs the real containers in the `Session` workflow.
-- Fuzz targets: `script.FuzzParse`, the script parser,
+- Fuzz targets: `mqtt.FuzzReadPacket`, the packets of the broker,
+  `script.FuzzParse`, the script parser,
   `chance.FuzzParse`, the parser of the random events, and
   `ocpplog.FuzzExchanges`, the OCPP messages of each version.
 - Script tests: `rig/*.bats` run the rig scripts with stand-ins for docker,
@@ -250,4 +253,6 @@ CI runs the same commands. Run `make check` before pushing.
 - Time: tests of waits run in `testing/synctest`, on a fake clock.
 - Benchmarks: none. No path of this module is on the section 7.3 list.
 - Race tests: every level runs under `-race` in CI.
-- Exceptions: the `spike/*.sh` scripts have logic and no bats test yet.
+- Exceptions: the `spike/*.sh` scripts, `rig/session.sh`, `image/check.sh`
+  and `scripts/proto-check.sh` have logic and no bats test yet. The `Session`,
+  `Image` and `CI` workflows run the last three.

@@ -38,7 +38,7 @@ Read first:
 | `script` | Read and run the scripts of `vevse run`; no OCPP, no verdicts |
 | `pace` | The clock of the waits of a script: speed 1 to 10 |
 | `server` | The station API over gRPC (implements `vevseapi`) |
-| `vevseapi` | Generated from `proto/vevse/v1/station.proto` by `make proto`; never edit by hand |
+| `vevseapi` | Generated from `proto/vevse/v1/*.proto` by `make proto`; never edit by hand |
 | `cmd/vevse` | The `vevse` command: `serve` and its client commands |
 | `internal/testutil` | Fakes of EVerest (runtime and bus) for the server and CLI tests |
 | `internal/remote` | A station of another `vevse serve`, over `vevseapi`, with the methods of `station` |
@@ -47,9 +47,6 @@ Read first:
 | `internal/relay` | Stands between a station and its CSMS, to cut the network; it reads no OCPP |
 | `internal/tui` | The terminal interface of `vevse tui`: a client of `vevseapi`, no state of its own |
 | `internal/cmd/sessioncheck` | The check of [rig/session.sh](rig/README.md); not part of the public API |
-
-The station API (`station`), `vevse serve` and the CLI come in roadmap
-phase 3.
 
 ## Prerequisites
 
