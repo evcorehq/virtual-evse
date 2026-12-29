@@ -70,7 +70,7 @@ func (o *options) printProto(answer proto.Message, text string) error {
 		UseProtoNames: true, EmitDefaultValues: true,
 	}.Marshal(answer)
 	if err != nil {
-		return fmt.Errorf("encode output: %w", err)
+		return fmt.Errorf(wrapEncode, errFailed, err)
 	}
 
 	return o.print(text, json.RawMessage(data))

@@ -24,6 +24,7 @@ const (
 	// maxBatch is the number of messages that one update takes at most, so
 	// the screen stays alive while a long history arrives.
 	maxBatch = 256
+	noPlace  = -1
 )
 
 // traffic follows the OCPP messages of one station.
@@ -40,6 +41,17 @@ type traffic struct {
 	// ended tells that the stream ended, for example because the station
 	// is not up yet.
 	ended bool
+	// isOld tells that the messages are those of the stream before.
+	isOld bool
+	// start is the time of the first message of the stream. A station that
+	// started again has a new history, so it differs there.
+	start time.Time
+	// dropped is the number of old messages that the screen let go.
+	dropped int
+	// place is the line that the user reads, counted from the start of the
+	// stream, while the new stream has not brought it again. Otherwise it
+	// is noPlace.
+	place int
 }
 
 // message is an OCPP message with its action.
@@ -111,6 +123,7 @@ func (m *Model) follow(stationID string) tea.Cmd {
 		arrived:  make(chan message, maxBatch),
 		names:    ocpplog.NewNames(version),
 		messages: nil, lines: nil, view: viewport.New(), ended: false,
+		isOld: false, start: time.Time{}, dropped: none, place: noPlace,
 	}
 	opened.view.KeyMap = m.keys.view()
 	m.traffic = opened
@@ -199,9 +212,40 @@ func (t *traffic) next() tea.Msg {
 	return trafficMsg{from: t, messages: batch}
 }
 
+// keep shows the messages of the stream before, until the first one of this
+// stream comes: a stream starts with all messages of the station.
+func (t *traffic) keep(before *traffic) {
+	t.messages, t.lines, t.view = before.messages, before.lines, before.view
+	t.isOld, t.start = true, before.start
+	t.dropped, t.place = before.dropped, before.place
+}
+
+// forget drops the messages of the stream before. A user who reads older
+// ones gets their place back once the new stream has brought it.
+func (t *traffic) forget() {
+	if t.place == noPlace && !t.view.AtBottom() {
+		t.place = t.dropped + t.view.YOffset()
+	}
+
+	t.messages, t.lines, t.isOld, t.dropped = nil, nil, false, none
+}
+
 // add appends messages. A user who reads older ones keeps their place.
 func (t *traffic) add(colors *theme, batch []message) {
-	isLive := t.view.AtBottom()
+	if t.isOld {
+		t.forget()
+	}
+
+	start := batch[none].GetTime().AsTime()
+	if len(t.messages) == none && !start.Equal(t.start) {
+		t.start, t.place = start, noPlace // the line is not in this history
+		t.view.GotoBottom()
+	}
+
+	isLive, place := t.view.AtBottom(), t.dropped+t.view.YOffset()
+	if t.place != noPlace {
+		isLive, place = false, t.place
+	}
 
 	t.messages = append(t.messages, batch...)
 	for _, each := range batch {
@@ -211,13 +255,27 @@ func (t *traffic) add(colors *theme, batch []message) {
 	surplus := max(none, len(t.messages)-maxMessages)
 	t.messages = slices.Delete(t.messages, none, surplus)
 	t.lines = slices.Delete(t.lines, none, surplus)
-	place := t.view.YOffset() - surplus
+	t.dropped += surplus
 	t.view.SetContentLines(t.lines)
 
 	if isLive {
 		t.view.GotoBottom()
-	} else {
-		t.view.SetYOffset(place)
+
+		return
+	}
+
+	t.moveTo(place)
+}
+
+// moveTo shows a line, counted from the start of the stream. When there are
+// not that many yet, the view stays at the bottom, and the next messages
+// bring it closer.
+func (t *traffic) moveTo(place int) {
+	t.view.SetYOffset(max(none, place-t.dropped))
+
+	t.place = noPlace
+	if t.view.AtBottom() {
+		t.place = place
 	}
 }
 
@@ -244,14 +302,29 @@ func (t *traffic) resize(width, height int) {
 
 // scroll takes a key that moves the view.
 func (t *traffic) scroll(msg tea.KeyPressMsg, keys *keyMap) {
+	before := t.view.YOffset()
+
 	switch {
 	case key.Matches(msg, keys.first):
 		t.view.GotoTop()
 	case key.Matches(msg, keys.last):
 		t.view.GotoBottom()
+
+		t.place = noPlace
 	default:
 		t.view, _ = t.view.Update(msg) // it has no commands
 	}
+
+	// Any other key leaves the place that the new stream still has to bring.
+	if t.view.YOffset() != before {
+		t.place = noPlace
+	}
+}
+
+// wheel moves the view, down when lines is above 0.
+func (t *traffic) wheel(lines int) {
+	t.place = noPlace
+	t.view.SetYOffset(t.view.YOffset() + lines)
 }
 
 // panel returns the panel with the messages.
@@ -264,6 +337,8 @@ func (t *traffic) panel(colors *theme) panel {
 			len(t.lines)-t.view.YOffset()-t.view.Height())
 	case t.ended:
 		note = "no connection to the station"
+	case t.isOld:
+		note = "connecting to the station"
 	default:
 	}
 

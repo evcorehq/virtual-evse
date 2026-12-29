@@ -23,6 +23,8 @@ const (
 	flagRandom = "random"
 	flagCars   = "cars"
 	wrapValue  = "%w: %w"
+	// comma stands between the parts of an option.
+	comma = ","
 )
 
 var (
@@ -183,7 +185,7 @@ func (p *planFlags) listText(name string, value *yaml.Node) (string, error) {
 		return p.keep(name, strings.Join(items, "\n")+"\n"), nil
 	}
 
-	return strings.Join(items, ","), nil
+	return strings.Join(items, comma), nil
 }
 
 func (p *planFlags) mapText(name string, value *yaml.Node) (string, error) {
@@ -253,7 +255,8 @@ func (p *planFlags) readFile(path string) ([]byte, error) {
 	return data, nil
 }
 
-// pairs returns a mapping as KEY=VALUE, separated by commas.
+// pairs returns a mapping as KEY=VALUE, separated by commas. So no part can
+// have a comma.
 func pairs(value *yaml.Node) (string, error) {
 	var fields map[string]string
 
@@ -265,8 +268,13 @@ func pairs(value *yaml.Node) (string, error) {
 	list := make([]string, noEnd, len(fields))
 
 	for _, key := range slices.Sorted(maps.Keys(fields)) {
-		list = append(list, key+"="+fields[key])
+		pair := key + "=" + fields[key]
+		if strings.Contains(pair, comma) {
+			return "", fmt.Errorf("%w: %s has a comma", errValue, pair)
+		}
+
+		list = append(list, pair)
 	}
 
-	return strings.Join(list, ","), nil
+	return strings.Join(list, comma), nil
 }

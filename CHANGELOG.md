@@ -10,6 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### BREAKING CHANGES
 
+- `vevse` ends with exit code 1 when a right command fails on this host, for
+  example when `vevse serve` cannot use its address. That was 2, which is only
+  for a wrong command line now.
+- Every command refuses an `--output` that is not `text` or `json`.
 - The container of a station with a character that Docker does not allow has a
   dot and a checksum in its name: `cp+1` runs in `vevse.cp-1-7b8812f2`.
   Before, `cp+1` and `cp-1` had the same name. Other names stay as they were.
@@ -25,16 +29,15 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
-- `Station.Messages` delivers the last messages of a station before the
-  channel closes, and none of the next start.
-- The channel of `Station.Events` always closes, also when the broker is lost.
-  A slow reader no longer holds up the others or a reboot: the station keeps
-  its events until it reads them.
-- `Pause`, `Resume` and `CarFault` without a car do nothing, as `SetDemand`
-  does. Before, EVerest got a command for a car that was not there.
-- A station with another OCPP version than before in the same folder starts
-  without the old settings files.
-- A file name with `[` or `]` in the folder no longer hides the OCPP log.
+- The fleet screen forgets the marks of an old fleet. Before, an action could
+  go to every station of the new one.
+- The fleet screen shows the messages of a station again after it restarted.
+  After a lost connection it stays at the message that the user reads. The
+  list of events stays on the chosen event.
+- `vevse messages --output json` prints valid JSON for a message that is not
+  JSON.
+- A comma in an address of a `csms-url` mapping of the fleet file is an error.
+  Before, it was read as two values.
 - `mqtt.Connect` returns when its context ends. Before, a broker that did not
   answer could hold it for ever.
 - The relay takes a saved address only when it is a loopback address with a
@@ -48,6 +51,27 @@ with the section names of Conventional Changelog. The project follows
 - A station with an identity above 25 characters can boot: its serial number
   is the first 25 characters of the identity.
 - `carsim` refuses an infinite current.
+- An overloaded machine stops the failed stations of a fleet first ([ADR
+  0021](docs/adr/0021-stop-failed-chargers-first.md)). Before, their
+  containers kept running and the guard stopped a station that worked.
+- A station that waits for its turn does not start when the machine became
+  busy in the meantime.
+- A session whose transaction the CSMS refused fails at once, not after 60 s.
+- An action by hand on a station that still starts returns `ErrNotUp`. It
+  could stop the server before.
+- The log of the fleet says when a reboot at the end of a session failed.
+- After a failed reading, `machine` reports no old load.
+- The error of an action by hand no longer names a `line 0`.
+- `Station.Messages` delivers the last messages of a station before the
+  channel closes, and none of the next start.
+- The channel of `Station.Events` always closes, also when the broker is lost.
+  A slow reader no longer holds up the others or a reboot: the station keeps
+  its events until it reads them.
+- `Pause`, `Resume` and `CarFault` without a car do nothing, as `SetDemand`
+  does. Before, EVerest got a command for a car that was not there.
+- A station with another OCPP version than before in the same folder starts
+  without the old settings files.
+- A file name with `[` or `]` in the folder no longer hides the OCPP log.
 - After a failed `StopStation` the server still knows the station, so a client
   can try again. Before, its container kept running and no call could reach
   it.
@@ -60,17 +84,6 @@ with the section names of Conventional Changelog. The project follows
   reboot then returns `Aborted`.
 - `StopFleet` leaves a station alone that a client started before the fleet.
 - The status message of a station in a container has its text once.
-- An overloaded machine stops the failed stations of a fleet first ([ADR
-  0021](docs/adr/0021-stop-failed-chargers-first.md)). Before, their
-  containers kept running and the guard stopped a station that worked.
-- A station that waits for its turn does not start when the machine became
-  busy in the meantime.
-- A session whose transaction the CSMS refused fails at once, not after 60 s.
-- An action by hand on a station that still starts returns `ErrNotUp`. It
-  could stop the server before.
-- The log of the fleet says when a reboot at the end of a session failed.
-- After a failed reading, `machine` reports no old load.
-- The error of an action by hand no longer names a `line 0`.
 
 ### Documentation
 

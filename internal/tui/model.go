@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"charm.land/bubbles/v2/help"
@@ -67,6 +68,8 @@ type Model struct {
 	marked   map[string]bool
 
 	stations, events, answers table.Model
+	// shown are the entries in the table of the events.
+	shown []*vevseapi.FleetEntry
 
 	help help.Model
 	// spinner turns while a station starts.
@@ -104,6 +107,7 @@ func NewModel(ctx context.Context, cfg Config) *Model {
 		focus:  stationsPane, side: stationsPane, isZoomed: false,
 		selected: "", marked: map[string]bool{},
 		stations: newGrid(&colors, &keys), events: newGrid(&colors, &keys),
+		shown:   nil,
 		answers: newGrid(&colors, &keys), help: newHelp(&colors),
 		spinner:   spinner.New(spinner.WithSpinner(spinner.MiniDot)),
 		isTurning: false, watched: "", traffic: nil, form: nil, menu: nil,
@@ -128,7 +132,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // layOut gives the tables and the messages their size and content.
 func (m *Model) layOut() {
-	if m.width < minWidth || m.height < minHeight || m.fleet == nil {
+	if m.isTooSmall() || m.fleet == nil {
 		return
 	}
 
@@ -263,14 +267,18 @@ func (m *Model) passOn(msg tea.Msg) tea.Cmd {
 	return tea.Batch(command, filter)
 }
 
-// retry opens the messages of a station again when it was not up yet.
+// retry opens the messages of a station again when they ended: it was not up
+// yet, or it started again. The old messages stay until the new ones come.
 func (m *Model) retry() tea.Cmd {
-	if m.traffic == nil || !m.traffic.ended ||
-		len(m.traffic.messages) > none {
+	if m.traffic == nil || !m.traffic.ended {
 		return nil
 	}
 
-	return m.follow(m.traffic.stationID)
+	before := m.traffic
+	open := m.follow(before.stationID)
+	m.traffic.keep(before)
+
+	return open
 }
 
 // setFleet takes the state of the fleet.
@@ -284,9 +292,20 @@ func (m *Model) setFleet(msg fleetMsg) {
 	m.asked, m.lost, m.fleet = true, "", msg.fleet
 	m.machine = msg.machine
 
-	if m.fleet == nil {
-		clear(m.marked)
+	m.dropMarks()
+}
+
+// dropMarks forgets the marks of stations that are not in the fleet. An
+// action would count them, and could then go to every station.
+func (m *Model) dropMarks() {
+	known := map[string]bool{}
+	for _, one := range m.fleet.GetStations() {
+		known[one.GetStationId()] = true
 	}
+
+	maps.DeleteFunc(m.marked, func(stationID string, _ bool) bool {
+		return !known[stationID]
+	})
 }
 
 // setNotice tells how a call ended.

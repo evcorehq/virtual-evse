@@ -34,9 +34,14 @@ func (m *Model) View() tea.View {
 	return view
 }
 
+// isTooSmall says whether the panes do not fit the terminal.
+func (m *Model) isTooSmall() bool {
+	return m.width < minWidth || m.height < minHeight
+}
+
 // render returns the whole screen as text.
 func (m *Model) render() string {
-	if m.width < minWidth || m.height < minHeight {
+	if m.isTooSmall() {
 		return fit("Make the terminal 80 by 24 or larger.", m.width)
 	}
 

@@ -127,8 +127,8 @@ func newStationStart(opts *options) *cobra.Command {
 			`{"ocppVersion":"1.6","stationId":"cp001",...}.`,
 		Args: cobra.NoArgs,
 	}
-	start.Flags().StringVar(&profilePath, "profile", "", "profile file")
-	_ = start.MarkFlagRequired("profile") // the flag exists
+	start.Flags().StringVar(&profilePath, flagProfile, "", "profile file")
+	_ = start.MarkFlagRequired(flagProfile) // the flag exists
 	demand.flags(start)
 
 	start.Flags().BoolVar(&relay, "relay", false,

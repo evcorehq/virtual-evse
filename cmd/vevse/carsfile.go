@@ -78,7 +78,7 @@ func parseCars(data []byte) ([]carEntry, error) {
 func (p *planFlags) carOf(entry carEntry) (*vevseapi.Car, error) {
 	digits, isPercent := strings.CutSuffix(entry.Share, "%")
 
-	share, err := strconv.ParseInt(digits, decimal, shareBits)
+	share, err := strconv.ParseInt(digits, decimal, int32Bits)
 	if err != nil || !isPercent {
 		return nil, errShare
 	}
@@ -116,5 +116,5 @@ func (p *planFlags) carScript(value *yaml.Node) (string, error) {
 
 const (
 	decimal   = 10
-	shareBits = 32
+	int32Bits = 32
 )
