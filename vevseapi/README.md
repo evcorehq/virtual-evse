@@ -4,13 +4,14 @@
 import "github.com/evcorehq/virtual-evse/vevseapi"
 ```
 
-Package vevseapi is the Go code that buf generates from
-proto/vevse/v1/station.proto: the messages and the gRPC client and server of the
-station API (ADR 0008). The .proto file is the contract; read it for the meaning
-of each call and field.
+Package vevseapi is the Go code that buf generates from the protos in
+proto/vevse/v1: the messages, and the gRPC clients and servers of the station
+API (station.proto, ADR 0008) and of the fleet API (fleet.proto, ADR 0015). The
+.proto files are the contract; read them for the meaning of each call and field.
 
 A client connects with google.golang.org/grpc and calls
-[NewStationServiceClient]. The server package implements [StationServiceServer].
+[NewStationServiceClient] or [NewFleetServiceClient]. The server package
+implements [StationServiceServer] and [FleetServiceServer].
 
 ## Example
 
@@ -126,5 +127,7 @@ This package is part of [`virtual-evse`](../README.md).
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
+[FleetServiceServer]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/vevseapi#FleetServiceServer
+[NewFleetServiceClient]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/vevseapi#NewFleetServiceClient
 [NewStationServiceClient]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/vevseapi#NewStationServiceClient
 [StationServiceServer]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/vevseapi#StationServiceServer

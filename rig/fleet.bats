@@ -26,6 +26,10 @@ case "$*" in
   [ -n "${FAILS:-}" ] || exit 0
   echo "STATION  LAST ERROR"
   echo "cp002  no answer to the end of the transaction"
+  # More than a pipe holds, for a reader that stops early.
+  awk -v count="${MORE:-0}" 'BEGIN {
+    for (i = 1; i <= count; i++) printf "more%d  %200s\n", i, "no answer"
+  }'
   logs="${0%/*}/data/1/cp002/ocpp-logs"
   mkdir -p "$logs"
   printf 't1: a>b Heartbeat\n[]\n\nt2: a>b TransactionEvent\n[2]\n' \
@@ -109,6 +113,16 @@ stand_in() {
   [[ "${output}" != *Heartbeat* ]]
   [[ "${output}" == *"connection of cp002"*"Closed websocket"* ]]
   [[ "${output}" != *PowerMeter* ]]
+}
+
+@test "many failed stations show the messages of the first four" {
+  FAILS=1 MORE=1000 run bash "${SCRIPT}" "${OUT}"
+  [ "${status}" -eq 1 ]
+  [ "$(grep -c "messages of" <<<"${output}")" -eq 4 ]
+  [[ "${output}" == *"messages of cp002"*"messages of more3"* ]]
+  # The script goes on to the usage of the machine.
+  [ -s "${OUT}/usage.tsv" ]
+  tail -n 1 "${OUT}/summary.txt" | grep -v "no answer"
 }
 
 @test "a container that is left fails the run" {

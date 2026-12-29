@@ -12,6 +12,16 @@ with the section names of Conventional Changelog. The project follows
 
 - The quick start names the folder to work in, and how to see the OCPP version
   of each station.
+- The roadmap, the testing guide and the package overview match the code
+  again.
+
+### Build System
+
+- `rig/fleet.sh` no longer ends early when many stations failed.
+- `rig/session.sh` skips the token step for the target `none`.
+- `make test-fuzz` fails when a package with fuzz tests does not compile.
+- The Session workflow also runs for changes of `internal/relay`, `chance`,
+  `mqtt`, `profile`, `vevseapi` and `go.mod`.
 
 ## [v0.2.0] - 2026-12-29
 

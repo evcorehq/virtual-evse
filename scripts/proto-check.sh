@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+#
 # Checks the protos under proto/:
 #
 #   1. buf lint passes.
-#   2. The committed Go code is what buf generate writes.
+#   2. The Go code is what buf generate writes: it changes nothing.
 #   3. buf breaking finds no breaking change against a base git ref, given as
 #      the first argument. With no argument, or a base that has no protos
 #      yet, this check is skipped.
@@ -20,12 +22,17 @@ fi
 
 buf lint
 
-buf generate
-changes="$(git status --porcelain)"
-if [[ -n "${changes}" ]]; then
-  echo "::error::The generated code is not up to date. Run make proto and commit the result."
-  echo "${changes}"
+# state prints the changes of the working tree, which can have some before.
+state() {
+  git status --porcelain
   git --no-pager diff
+}
+
+before="$(state)"
+buf generate
+if [[ "$(state)" != "${before}" ]]; then
+  echo "::error::The generated code is not up to date. Run make proto and commit the result."
+  state
   exit 1
 fi
 echo "The generated code is up to date."
