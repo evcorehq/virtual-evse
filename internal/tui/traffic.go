@@ -43,6 +43,9 @@ type traffic struct {
 	ended bool
 	// isOld tells that the messages are those of the stream before.
 	isOld bool
+	// start is the time of the first message of the stream. A station that
+	// started again has a new history, so it differs there.
+	start time.Time
 	// dropped is the number of old messages that the screen let go.
 	dropped int
 	// place is the line that the user reads, counted from the start of the
@@ -120,7 +123,7 @@ func (m *Model) follow(stationID string) tea.Cmd {
 		arrived:  make(chan message, maxBatch),
 		names:    ocpplog.NewNames(version),
 		messages: nil, lines: nil, view: viewport.New(), ended: false,
-		isOld: false, dropped: none, place: noPlace,
+		isOld: false, start: time.Time{}, dropped: none, place: noPlace,
 	}
 	opened.view.KeyMap = m.keys.view()
 	m.traffic = opened
@@ -213,7 +216,8 @@ func (t *traffic) next() tea.Msg {
 // stream comes: a stream starts with all messages of the station.
 func (t *traffic) keep(before *traffic) {
 	t.messages, t.lines, t.view = before.messages, before.lines, before.view
-	t.isOld, t.dropped, t.place = true, before.dropped, before.place
+	t.isOld, t.start = true, before.start
+	t.dropped, t.place = before.dropped, before.place
 }
 
 // forget drops the messages of the stream before. A user who reads older
@@ -230,6 +234,12 @@ func (t *traffic) forget() {
 func (t *traffic) add(colors *theme, batch []message) {
 	if t.isOld {
 		t.forget()
+	}
+
+	start := batch[none].GetTime().AsTime()
+	if len(t.messages) == none && !start.Equal(t.start) {
+		t.start, t.place = start, noPlace // the line is not in this history
+		t.view.GotoBottom()
 	}
 
 	isLive, place := t.view.AtBottom(), t.dropped+t.view.YOffset()
