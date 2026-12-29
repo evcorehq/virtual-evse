@@ -26,6 +26,7 @@ const (
 	noFlags   = 0
 	header    = 1
 	oneGroup  = 1
+	emptyLine = "\n\n"
 	roundTime = time.Millisecond
 )
 
@@ -125,7 +126,7 @@ func summaryText(state *vevseapi.Fleet) string {
 			one.GetLongest().AsDuration().Round(roundTime)))
 	}
 
-	return text + "\n\n" + table(lines)
+	return text + emptyLine + table(lines)
 }
 
 // versionsText returns a table with the counts of each OCPP version, or
@@ -151,7 +152,7 @@ func versionsText(state *vevseapi.Fleet) string {
 			len(groups[version]), sum.completed, sum.failed, sum.ended))
 	}
 
-	return "\n\n" + table(lines)
+	return emptyLine + table(lines)
 }
 
 // lastText returns the summary of a fleet that stopped, with the last error of
@@ -170,7 +171,7 @@ func lastText(state *vevseapi.Fleet) string {
 		return summaryText(state)
 	}
 
-	return summaryText(state) + "\n\n" + table(lines)
+	return summaryText(state) + emptyLine + table(lines)
 }
 
 // machineText returns the load of the machine.

@@ -3,7 +3,8 @@
 package machine
 
 // What a station needs, measured with 100 stations of EVerest 2026.10.0 on
-// 4 CPUs (ADR 0016), and rounded up.
+// 4 CPUs (ADR 0016), and rounded up. The OCPP versions differ by 2 MB
+// (docs/load-run.md).
 const (
 	// StationMemory is the memory of one station, in bytes.
 	StationMemory = 100 << 20

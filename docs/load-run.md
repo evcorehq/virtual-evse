@@ -45,6 +45,30 @@ The times are those that the stations saw.
 - In a second run, compilers worked on the same machine. All 300 sessions were
   completed again, but the longest answer took 25 s.
 
+## Every OCPP version
+
+On 2026-12-29 the workflow [session.yml](../.github/workflows/session.yml) ran
+four fleets of 100 stations, one after the other, on a GitHub runner with 4 CPUs
+and 15.3 GB: one fleet per OCPP version, and one with all three. Each station
+ran 3 sessions at 10x. All 1,200 charging sessions were completed.
+
+| OCPP | Memory of a station | CPU of a station |
+| --- | --- | --- |
+| 1.6 | 81 MB | 2.0 % |
+| 2.0.1 | 83 MB | 2.0 % |
+| 2.1 | 83 MB | 2.0 % |
+
+- The memory is that of the container. The machine as a whole gave up 86 to
+  88 MB per station.
+- The three versions need the same in the mixed fleet.
+- So the safe number stays at 100 MB and 20 stations per CPU for every version.
+- The answers took 6 to 16 ms on average, and SecurityEventNotification about
+  50 ms. The fleet of 2.0.1 is the exception: its TransactionEvent took
+  123 ms on average and 2.1 s at most. That fleet ran at 08:45. At each quarter
+  of the hour EVerest sends the clock-aligned meter values (OCPP 2.0.1 and 2.1
+  Part 2, use case J01), so 100 stations sent them in the same second. In an
+  earlier run it was the same at 08:15.
+
 ## Run it again
 
 ```sh
@@ -52,6 +76,6 @@ KEEP_UP=1 rig/session.sh engine ../ocpp-conformance out/engine
 STATIONS=100 SESSIONS=3 RAMP=90s rig/fleet.sh out/engine/fleet
 ```
 
-It takes about 6 minutes. The workflow
+It takes about 6 minutes. To measure one version, add `OCPP=2.1`. The workflow
 [session.yml](../.github/workflows/session.yml) does the same every Monday, and
 shows the summary on the page of the run.
