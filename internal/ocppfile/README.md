@@ -16,7 +16,7 @@ the messages.
 | Name | What it is |
 | --- | --- |
 | [`Follow`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocppfile#Follow) | Follow calls emit for each message in the logs of dir, from the first, and for each new one, until ctx ends or emit returns false. |
-| [`List`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocppfile#List) | List returns the logs in dir. |
+| [`List`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocppfile#List) | List returns the logs in dir, none when there is no dir. |
 | [`Message`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocppfile#Message) | Message is one OCPP-J message in the log. |
 | [`Splitter`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocppfile#Splitter) | Splitter finds the messages in a log, line by line. |
 | [`NewSplitter`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocppfile#NewSplitter) | NewSplitter returns a splitter at the start of a log. |

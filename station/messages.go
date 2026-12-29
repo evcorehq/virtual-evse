@@ -27,9 +27,10 @@ type Message struct {
 
 // Messages streams the OCPP-J messages of the station, all of them since
 // [Station.Start], until ctx ends or the station stops; then the channel
-// closes. A reboot does not end it. The station reads them from the log
-// that EVerest writes, so a message arrives a fraction of a second late;
-// Message.Time is exact.
+// closes. A reboot does not end it. Read the channel until it closes, or end
+// ctx: after a stop it still gives the last messages. The station reads them
+// from the log that EVerest writes, so a message arrives a fraction of a
+// second late; Message.Time is exact.
 func (s *Station) Messages(ctx context.Context) (<-chan Message, error) {
 	s.mu.Lock()
 	over, earlier := s.over, s.earlier
@@ -39,23 +40,12 @@ func (s *Station) Messages(ctx context.Context) (<-chan Message, error) {
 		return nil, ErrNotRunning
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
 	out := make(chan Message)
 
 	go func() {
-		select {
-		case <-over:
-		case <-ctx.Done():
-		}
-
-		cancel()
-	}()
-
-	go func() {
 		defer close(out)
-		defer cancel()
 
-		ocppfile.Follow(ctx, s.logDir(), earlier,
+		ocppfile.Follow(ctx, over, s.logDir(), earlier,
 			func(msg ocppfile.Message) bool {
 				select {
 				case out <- messageOf(msg):

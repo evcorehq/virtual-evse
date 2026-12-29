@@ -107,10 +107,15 @@ func TestReboot_endsEventsAndKeepsMessages(t *testing.T) {
 
 	expectText(t, messages, heartbeat2)
 
+	// The station logs its last messages while it stops.
+	write("boot2", heartbeat1)
+
 	err = vevse.Stop(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	expectText(t, messages, heartbeat1)
 
 	expectClosed(t, messages)
 }

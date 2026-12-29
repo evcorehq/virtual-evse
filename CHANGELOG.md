@@ -8,6 +8,18 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- `Station.Messages` delivers the last messages of a station before the
+  channel closes.
+- The channel of `Station.Events` always closes, also when the broker is lost,
+  and a slow reader no longer holds up the others.
+- `Pause`, `Resume` and `CarFault` without a car do nothing, as `SetDemand`
+  does. Before, EVerest got a command for a car that was not there.
+- A station with another OCPP version than before in the same folder starts
+  without the old settings files.
+- A file name with `[` or `]` in the folder no longer hides the OCPP log.
+
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version

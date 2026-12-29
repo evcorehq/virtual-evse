@@ -17,6 +17,7 @@ import (
 
 const (
 	fileMode = 0o600
+	dirMode  = 0o700
 	settle   = time.Second
 	header   = "t1: ChargePoint>CentralSystem Heartbeat \n"
 )
@@ -56,7 +57,7 @@ func TestFollow(t *testing.T) {
 		skip := ocppfile.List(dir)
 		got := []string{}
 
-		go ocppfile.Follow(t.Context(), dir, skip,
+		go ocppfile.Follow(t.Context(), nil, dir, skip,
 			func(msg ocppfile.Message) bool {
 				got = append(got, string(msg.Text))
 
@@ -84,5 +85,45 @@ func TestFollow(t *testing.T) {
 		// A reboot starts a new log.
 		write(t, boot2, header+"[\"b\"]\n\n"+header+"[\"c\"]\n\n")
 		expect("[\n  \"a\"\n]", "[\"b\"]", "[\"c\"]")
+	})
+}
+
+// Follow reads what is left when the station is over, also in a folder whose
+// name looks like a pattern.
+func TestFollow_over(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "[cp]")
+
+	err := os.Mkdir(dir, dirMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		over := make(chan struct{})
+		ended := make(chan struct{})
+		got := []string{}
+
+		go func() {
+			defer close(ended)
+
+			ocppfile.Follow(t.Context(), over, dir, nil,
+				func(msg ocppfile.Message) bool {
+					got = append(got, string(msg.Text))
+
+					return true
+				})
+		}()
+
+		synctest.Wait() // Follow read the empty folder
+
+		write(t, filepath.Join(dir, "1.log"), header+"[\"last\"]\n\n")
+		close(over)
+		<-ended
+
+		if !slices.Equal(got, []string{`["last"]`}) {
+			t.Errorf("got %q, want the last message", got)
+		}
 	})
 }

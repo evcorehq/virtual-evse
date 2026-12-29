@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -183,8 +184,8 @@ type Station struct {
 	over    chan struct{}
 	earlier map[string]bool
 
-	// watchMu guards watchers. Only forward sends to a watcher; a watcher
-	// is closed once, by whoever removes it from the map.
+	// watchMu guards watchers. Only forward sends to a watcher, and only
+	// the goroutine of its Events call closes it.
 	watchMu  sync.Mutex
 	watchers map[*watcher]struct{}
 }
@@ -258,9 +259,8 @@ func (s *Station) Stop(ctx context.Context) error {
 		return ErrNotRunning
 	}
 
-	s.endMessages()
-
 	err := s.halt(ctx)
+	s.endMessages() // after the last message that EVerest logs
 	s.closeRelay()
 
 	return err
@@ -325,7 +325,7 @@ func (s *Station) Unplug(evse int) error {
 
 // SetDemand changes the power the car at the EVSE draws. A car plugged in
 // later at that EVSE draws it too. Without a car it is only for that later
-// one: the simulated car would take the command for a car that is there.
+// one.
 func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 	err := s.checkEVSE(evse)
 	if err != nil {
@@ -340,29 +340,31 @@ func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.demand[evse] = demand
-
-	if s.bus != nil && !s.cars[evse] {
-		return nil
+	if s.bus == nil {
+		return ErrNotRunning
 	}
 
-	return s.command(cmd.Topic, []byte(cmd.Payload))
+	s.demand[evse] = demand
+
+	return s.tellCar(evse, cmd)
 }
 
 // Pause makes the car at the EVSE stop drawing power while it stays
-// plugged in.
+// plugged in. Without a car it does nothing.
 func (s *Station) Pause(evse int) error {
 	err := s.checkEVSE(evse)
 	if err != nil {
 		return err
 	}
 
-	cmd := carsim.Pause(evse)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	return s.publish(cmd.Topic, []byte(cmd.Payload))
+	return s.tellCar(evse, carsim.Pause(evse))
 }
 
-// Resume makes a paused car at the EVSE draw its demand again.
+// Resume makes a paused car at the EVSE draw its demand again. Without a car
+// it does nothing.
 func (s *Station) Resume(evse int) error {
 	err := s.checkEVSE(evse)
 	if err != nil {
@@ -377,21 +379,22 @@ func (s *Station) Resume(evse int) error {
 		return fmt.Errorf(wrapStation, err)
 	}
 
-	return s.command(cmd.Topic, []byte(cmd.Payload))
+	return s.tellCar(evse, cmd)
 }
 
 // CarFault makes the car at the EVSE leak current to earth, so the residual
 // current device of the station reports an error. The car stays plugged
-// in: [Station.Unplug] ends the fault.
+// in: [Station.Unplug] ends the fault. Without a car it does nothing.
 func (s *Station) CarFault(evse int) error {
 	err := s.checkEVSE(evse)
 	if err != nil {
 		return err
 	}
 
-	cmd := carsim.Fault(evse)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	return s.publish(cmd.Topic, []byte(cmd.Payload))
+	return s.tellCar(evse, carsim.Fault(evse))
 }
 
 // PresentToken shows an identification token at the EVSE, as a driver
@@ -432,6 +435,17 @@ func (s *Station) moveCar(evse int, cmd carsim.Command, isThere bool) error {
 	s.cars[evse] = isThere
 
 	return nil
+}
+
+// tellCar sends a command to the car at an EVSE, if one is there: the
+// simulated car would take the command for a car that is there. The caller
+// holds mu.
+func (s *Station) tellCar(evse int, cmd carsim.Command) error {
+	if s.bus != nil && !s.cars[evse] {
+		return nil
+	}
+
+	return s.command(cmd.Topic, []byte(cmd.Payload))
 }
 
 // finishStart ends the start or the reboot that gave err.
@@ -643,7 +657,7 @@ func (s *Station) writeFiles() error {
 		return fmt.Errorf(wrapStation, err)
 	}
 
-	err = os.MkdirAll(s.cfg.Dir, dirMode)
+	err = errors.Join(os.MkdirAll(s.cfg.Dir, dirMode), s.removeSettings())
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
@@ -652,6 +666,19 @@ func (s *Station) writeFiles() error {
 		err = os.WriteFile(filepath.Join(s.cfg.Dir, name), data, fileMode)
 		if err != nil {
 			return fmt.Errorf(wrapStation, err)
+		}
+	}
+
+	return nil
+}
+
+// removeSettings removes the settings of an earlier start. EVerest would also
+// read those of another OCPP version.
+func (s *Station) removeSettings() error {
+	for _, name := range []string{render.OCPP16File, render.DeviceModelFile} {
+		err := os.Remove(filepath.Join(s.cfg.Dir, name))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err //nolint:wrapcheck // the caller wraps it
 		}
 	}
 

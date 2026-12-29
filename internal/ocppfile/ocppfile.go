@@ -85,14 +85,14 @@ func (s *Splitter) End() (Message, bool) {
 }
 
 func headerOf(line string) (Message, bool) {
-	stamp, _, found := strings.Cut(line, sentMarker)
-	if found {
-		return Message{Time: stamp, Sent: true, Text: nil}, true
-	}
-
-	stamp, _, found = strings.Cut(line, receivedMarker)
-	if found {
-		return Message{Time: stamp, Sent: false, Text: nil}, true
+	for _, marker := range []string{sentMarker, receivedMarker} {
+		stamp, _, found := strings.Cut(line, marker)
+		// A message can hold the text of a marker, but only after a quote.
+		if found && !strings.ContainsAny(stamp, ` "`) {
+			return Message{
+				Time: stamp, Sent: marker == sentMarker, Text: nil,
+			}, true
+		}
 	}
 
 	return noMessage(), false

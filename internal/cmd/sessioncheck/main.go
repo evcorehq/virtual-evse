@@ -16,12 +16,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/internal/ocppfile"
 	"github.com/evcorehq/virtual-evse/internal/ocpplog"
 	"github.com/evcorehq/virtual-evse/profile"
 )
@@ -130,18 +131,9 @@ func check(
 	version profile.Version,
 	steps []string,
 ) ([]ocpplog.Result, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.log"))
-	if err != nil {
-		return nil, fmt.Errorf("list logs: %w", err)
-	}
-
 	var frames []ocpplog.Frame
 
-	for _, name := range files {
-		if strings.HasSuffix(name, ".security.log") {
-			continue
-		}
-
+	for _, name := range slices.Sorted(maps.Keys(ocppfile.List(dir))) {
 		more, err := parseFile(name, version)
 		if err != nil {
 			return nil, err
