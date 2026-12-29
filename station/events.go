@@ -83,10 +83,13 @@ type sessionEventJSON struct {
 type watcher struct {
 	ctx context.Context //nolint:containedctx // ends this subscription
 	out chan Event
+	// done closes when the station stops or reboots.
+	done <-chan struct{}
 
 	// sending is held while an event waits for the reader, so that out
-	// closes only when nothing sends to it.
-	sending sync.Mutex
+	// closes only when nothing sends to it. It guards isClosed.
+	sending  sync.Mutex
+	isClosed bool
 }
 
 // Events streams the session events of every EVSE until ctx ends or the
@@ -104,7 +107,8 @@ func (s *Station) Events(ctx context.Context) (<-chan Event, error) {
 	}
 
 	sub := &watcher{
-		ctx: ctx, out: make(chan Event), sending: sync.Mutex{},
+		ctx: ctx, out: make(chan Event), done: done,
+		sending: sync.Mutex{}, isClosed: false,
 	}
 
 	s.watchMu.Lock()
@@ -133,6 +137,7 @@ func (s *Station) unwatch(sub *watcher) {
 	sub.sending.Lock()
 	defer sub.sending.Unlock()
 
+	sub.isClosed = true
 	close(sub.out)
 }
 
@@ -188,18 +193,20 @@ func (s *Station) send(ctx context.Context, event Event) {
 }
 
 // send waits until the reader takes the event, or until ctx or the
-// subscription ends.
+// subscription ends. After a reboot, the new forward can still see a watcher
+// of the old one, which unwatch closes in the meantime.
 func (w *watcher) send(ctx context.Context, event Event) {
 	w.sending.Lock()
 	defer w.sending.Unlock()
 
-	if w.ctx.Err() != nil {
-		return // unwatch may have closed out
+	if w.isClosed {
+		return
 	}
 
 	select {
 	case w.out <- event:
 	case <-w.ctx.Done():
+	case <-w.done:
 	case <-ctx.Done():
 	}
 }

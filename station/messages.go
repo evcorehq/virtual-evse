@@ -33,10 +33,10 @@ type Message struct {
 // second late; Message.Time is exact.
 func (s *Station) Messages(ctx context.Context) (<-chan Message, error) {
 	s.mu.Lock()
-	over, earlier := s.over, s.earlier
+	run := s.run
 	s.mu.Unlock()
 
-	if over == nil {
+	if run == nil {
 		return nil, ErrNotRunning
 	}
 
@@ -45,15 +45,14 @@ func (s *Station) Messages(ctx context.Context) (<-chan Message, error) {
 	go func() {
 		defer close(out)
 
-		ocppfile.Follow(ctx, over, s.logDir(), earlier,
-			func(msg ocppfile.Message) bool {
-				select {
-				case out <- messageOf(msg):
-					return true
-				case <-ctx.Done():
-					return false
-				}
-			})
+		ocppfile.Follow(ctx, run, func(msg ocppfile.Message) bool {
+			select {
+			case out <- messageOf(msg):
+				return true
+			case <-ctx.Done():
+				return false
+			}
+		})
 	}()
 
 	return out, nil

@@ -22,7 +22,9 @@ const (
 
 // rebootable returns a started station whose bus can be used again after a
 // reboot, and the log writer of its folder.
-func rebootable(t *testing.T) (*station.Station, func(file, text string)) {
+func rebootable(
+	t *testing.T,
+) (*station.Station, *fakeRuntime, func(file, text string)) {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -38,7 +40,8 @@ func rebootable(t *testing.T) (*station.Station, func(file, text string)) {
 
 	write("before", `[2,"old","Heartbeat",{}]`)
 
-	cfg := testConfig(t, newRuntime(nil), newFakeBus())
+	runtime := newRuntime(nil)
+	cfg := testConfig(t, runtime, newFakeBus())
 	cfg.Dir = filepath.Join(dir, stationID)
 	cfg.Dial = func(context.Context) (station.Bus, error) { return bus, nil }
 
@@ -52,7 +55,7 @@ func rebootable(t *testing.T) (*station.Station, func(file, text string)) {
 		t.Fatal(err)
 	}
 
-	return vevse, write
+	return vevse, runtime, write
 }
 
 func expectText(t *testing.T, messages <-chan station.Message, want string) {
@@ -76,7 +79,7 @@ func expectClosed[Item any](t *testing.T, items <-chan Item) {
 func TestReboot_endsEventsAndKeepsMessages(t *testing.T) {
 	t.Parallel()
 
-	vevse, write := rebootable(t)
+	vevse, runtime, write := rebootable(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
 	defer cancel()
@@ -108,7 +111,7 @@ func TestReboot_endsEventsAndKeepsMessages(t *testing.T) {
 	expectText(t, messages, heartbeat2)
 
 	// The station logs its last messages while it stops.
-	write("boot2", heartbeat1)
+	runtime.onStop = func() { write("boot2", heartbeat1) }
 
 	err = vevse.Stop(ctx)
 	if err != nil {

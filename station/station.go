@@ -178,11 +178,8 @@ type Station struct {
 	done     chan struct{}
 	relay    *relay.Relay
 
-	// over ends the message streams: it closes when the station stops,
-	// not while it reboots. earlier holds the message logs that were there
-	// before Start.
-	over    chan struct{}
-	earlier map[string]bool
+	// run has the message logs since Start. A reboot does not end it.
+	run *ocppfile.Run
 
 	// watchMu guards watchers. Only forward sends to a watcher, and only
 	// the goroutine of its Events call closes it.
@@ -207,8 +204,7 @@ func New(cfg Config) (*Station, error) {
 		stop:     nil,
 		done:     nil,
 		relay:    nil,
-		over:     nil,
-		earlier:  nil,
+		run:      nil,
 		watchMu:  sync.Mutex{},
 		watchers: map[*watcher]struct{}{},
 	}, nil
@@ -236,8 +232,7 @@ func (s *Station) Start(ctx context.Context) error {
 	}
 
 	s.starting = true
-	s.over = make(chan struct{})
-	s.earlier = ocppfile.List(s.logDir())
+	s.run = ocppfile.NewRun(s.logDir())
 	s.mu.Unlock()
 
 	err := s.openRelay(ctx)
@@ -489,11 +484,11 @@ func (s *Station) boot(ctx context.Context) error {
 	return nil
 }
 
-// endMessages closes over once. The caller holds mu.
+// endMessages ends the message streams once. The caller holds mu.
 func (s *Station) endMessages() {
-	if s.over != nil {
-		close(s.over)
-		s.over = nil
+	if s.run != nil {
+		s.run.End()
+		s.run = nil
 	}
 }
 

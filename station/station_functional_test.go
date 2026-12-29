@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,6 +78,7 @@ func fullDemand() carsim.Demand {
 func newRuntime(startErr error) *fakeRuntime {
 	return &fakeRuntime{
 		mu: sync.Mutex{}, started: nil, stopped: nil, startErr: startErr,
+		onStop: nil,
 	}
 }
 
@@ -88,6 +90,7 @@ type fakeRuntime struct {
 	started  []backend.Station
 	stopped  []string
 	startErr error
+	onStop   func() // what EVerest does while it stops, or nil
 }
 
 func (r *fakeRuntime) Start(_ context.Context, vevse backend.Station) error {
@@ -104,6 +107,10 @@ func (r *fakeRuntime) Stop(_ context.Context, name string) error {
 	defer r.mu.Unlock()
 
 	r.stopped = append(r.stopped, name)
+
+	if r.onStop != nil {
+		r.onStop()
+	}
 
 	return nil
 }
@@ -388,7 +395,7 @@ func TestStart_writesFilesAndRuns(t *testing.T) {
 func TestStart_everestDir(t *testing.T) {
 	t.Parallel()
 
-	for _, inside := range []string{"/etc/vevse", ""} {
+	for _, inside := range everestDirs() {
 		runtime := newRuntime(nil)
 		cfg := testConfig(t, runtime, newFakeBus(readyModules()...))
 		cfg.EVerestDir = inside
@@ -407,6 +414,16 @@ func TestStart_everestDir(t *testing.T) {
 			t.Errorf("runtime got %q, want the host folder", got)
 		}
 	}
+}
+
+// everestDirs returns the values of EVerestDir to test. Without one, EVerest
+// gets the folder of this host, which on Windows has no slashes.
+func everestDirs() []string {
+	if goruntime.GOOS == "windows" {
+		return []string{"/etc/vevse"}
+	}
+
+	return []string{"/etc/vevse", ""}
 }
 
 // managerOf starts and stops a station, and returns its config.yaml.

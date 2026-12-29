@@ -54,15 +54,14 @@ func TestFollow(t *testing.T) {
 
 		write(t, old, header+"[\"old\"]\n\n")
 
-		skip := ocppfile.List(dir)
+		run := ocppfile.NewRun(dir)
 		got := []string{}
 
-		go ocppfile.Follow(t.Context(), nil, dir, skip,
-			func(msg ocppfile.Message) bool {
-				got = append(got, string(msg.Text))
+		go ocppfile.Follow(t.Context(), run, func(msg ocppfile.Message) bool {
+			got = append(got, string(msg.Text))
 
-				return true
-			})
+			return true
+		})
 
 		expect := func(want ...string) {
 			t.Helper()
@@ -101,25 +100,26 @@ func TestFollow_over(t *testing.T) {
 	}
 
 	synctest.Test(t, func(t *testing.T) {
-		over := make(chan struct{})
+		run := ocppfile.NewRun(dir)
 		ended := make(chan struct{})
 		got := []string{}
 
 		go func() {
 			defer close(ended)
 
-			ocppfile.Follow(t.Context(), over, dir, nil,
-				func(msg ocppfile.Message) bool {
-					got = append(got, string(msg.Text))
+			ocppfile.Follow(t.Context(), run, func(msg ocppfile.Message) bool {
+				got = append(got, string(msg.Text))
 
-					return true
-				})
+				return true
+			})
 		}()
 
 		synctest.Wait() // Follow read the empty folder
 
 		write(t, filepath.Join(dir, "1.log"), header+"[\"last\"]\n\n")
-		close(over)
+		run.End()
+		// The next run is not part of this one.
+		write(t, filepath.Join(dir, "2.log"), header+"[\"next\"]\n\n")
 		<-ended
 
 		if !slices.Equal(got, []string{`["last"]`}) {
