@@ -64,13 +64,13 @@ A code audit made fleets, containers and the command line more reliable.
 - The error of an action by hand no longer names a `line 0`.
 - The fleet screen forgets the marks of an old fleet. Before, an action could
   go to every station of the new one.
-- The fleet screen shows the messages of a station again after it restarted,
-  and stays at the message that the user reads. The list of events stays on
-  the chosen event.
+- The fleet screen shows the messages of a station again after it restarted.
+  After a lost connection it stays at the message that the user reads. The
+  list of events stays on the chosen event.
 - `vevse messages --output json` prints valid JSON for a message that is not
   JSON.
-- A comma in a mapping of the fleet file is an error. Before, it was read as
-  two values.
+- A comma in an address of a `csms-url` mapping of the fleet file is an error.
+  Before, it was read as two values.
 - `Station.Messages` delivers the last messages of a station before the
   channel closes, and none of the next start.
 - The channel of `Station.Events` always closes, also when the broker is lost.

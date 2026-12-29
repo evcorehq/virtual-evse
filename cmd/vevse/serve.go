@@ -156,7 +156,11 @@ func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
 			container.Sweep(stopCtx, container.Exec, flags.dataDir))
 	}
 
-	return err
+	if err != nil {
+		return fmt.Errorf(wrapServe, errFailed, err)
+	}
+
+	return nil
 }
 
 // listen opens the gRPC address. With the docker backend it then removes

@@ -792,12 +792,25 @@ func TestForm(t *testing.T) {
 
 // arrive gives the open station count messages.
 func arrive(model *Model, count int) {
+	arriveFrom(model, time.Unix(0, 0), count)
+}
+
+// arriveFrom adds messages of a station that started at the given time. A new
+// stream begins with the first message again.
+func arriveFrom(model *Model, start time.Time, count int) {
+	known := len(model.traffic.messages)
+	if model.traffic.isOld {
+		known = 0
+	}
+
 	batch := make([]message, count)
 	for index := range batch {
-		number := len(model.traffic.messages) + index + 1
+		number := known + index + 1
 		batch[index] = message{
 			WatchMessagesResponse: &vevseapi.WatchMessagesResponse{
-				Time: timestamppb.Now(), Sent: true, Text: "",
+				Time: timestamppb.New(start.Add(
+					time.Duration(number) * time.Second)),
+				Sent: true, Text: "",
 			},
 			Named: ocpplog.Named{
 				Action: "Heartbeat", Content: fmt.Sprintf("{%d}", number),
@@ -885,10 +898,8 @@ func TestStation_startsAgain(t *testing.T) {
 	wantTexts(t, model, "{3}", "connecting to the station")
 	wantNone(t, model, "live")
 
-	number := len(model.traffic.messages) + 1
-
 	arrive(model, 1) // the first message of the new stream
-	wantTexts(t, model, fmt.Sprintf("{%d}", number))
+	wantTexts(t, model, "{1}")
 	wantNone(t, model, "{3}")
 }
 
@@ -941,13 +952,27 @@ func TestStation_startsAgainAfterALongHistory(t *testing.T) {
 
 	model.Update(trafficMsg{from: model.traffic, messages: nil})
 	model.Update(tickMsg{})
-
-	model.traffic.forget() // so that arrive counts from 1 again
 	arrive(model, history)
 
 	if got := reads(); got != want {
 		t.Errorf("shows message %s, want %s", got, want)
 	}
+}
+
+// A station that started again has other messages, so the line that the user
+// read is not among them.
+func TestStation_startsAgainWithANewHistory(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 1)
+	open(model, cp1)
+	arrive(model, 60)
+	press(model, "0", keyUp, keyUp, keyUp)
+
+	model.Update(trafficMsg{from: model.traffic, messages: nil})
+	model.Update(tickMsg{})
+	arriveFrom(model, time.Unix(3600, 0), 100)
+	wantTexts(t, model, "{100}", "live")
 }
 
 func TestStation_ended(t *testing.T) {
