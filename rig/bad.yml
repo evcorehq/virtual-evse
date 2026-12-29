@@ -1,0 +1,21 @@
+- name: bad-signal # the connection breaks twice
+  share: 100%
+  script:
+    - demand 20 3 # 13.8 kW
+    - plug-in
+    - wait 20s
+    - token
+    - wait-for ChargingStarted 60s
+    - wait 3m
+    - network-down
+    - wait 1m
+    - network-up
+    - wait 3m
+    - network-down
+    - wait 2m
+    - demand 8 3 # 5.5 kW
+    - wait 2m
+    - unplug # the car leaves while the station is offline
+    - wait 1m
+    - network-up # the station sends what it kept
+    - wait 2m
