@@ -47,6 +47,17 @@ with the section names of Conventional Changelog. The project follows
 - A station with an identity above 25 characters can boot: its serial number
   is the first 25 characters of the identity.
 - `carsim` refuses an infinite current.
+- An overloaded machine stops the failed stations of a fleet first ([ADR
+  0021](docs/adr/0021-stop-failed-chargers-first.md)). Before, their
+  containers kept running and the guard stopped a station that worked.
+- A station that waits for its turn does not start when the machine became
+  busy in the meantime.
+- A session whose transaction the CSMS refused fails at once, not after 60 s.
+- An action by hand on a station that still starts returns `ErrNotUp`. It
+  could stop the server before.
+- The log of the fleet says when a reboot at the end of a session failed.
+- After a failed reading, `machine` reports no old load.
+- The error of an action by hand no longer names a `line 0`.
 
 ### Documentation
 

@@ -26,3 +26,4 @@ mark the old one "Superseded by ADR NNNN".
 | [0018](0018-config-file-of-a-fleet.md) | A YAML file can hold the options of a fleet |
 | [0019](0019-cars-of-a-fleet.md) | Each session of a fleet can have another car, with a script of its own |
 | [0020](0020-release-images-and-ci-jobs.md) | An image per release, and CI jobs in place of an Action |
+| [0021](0021-stop-failed-chargers-first.md) | An overloaded machine stops failed chargers first |
