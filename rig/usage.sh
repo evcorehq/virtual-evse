@@ -55,7 +55,8 @@ watch() { # data-dir list
 	printf '%s\tstart\t0\t0\t0\t%s\n' "$(date +%s)" "$(free_bytes)"
 	while sleep "$INTERVAL"; do
 		while read -r id name; do
-			[ -n "${folders[$id]:-}" ] && continue
+			# The container that reads the machine has no station.
+			[ -n "$name" ] && [ -z "${folders[$id]:-}" ] || continue
 			folder="$(group "$id" || true)"
 			[ -n "$folder" ] && folders[$id]="${version[$name]} $folder"
 		done < <(docker ps --no-trunc \
@@ -98,7 +99,8 @@ report() { # samples
 				printf form, "OCPP " v, most[v], megabytes(bytes[v]), sprintf("%.1f %%", share) | "sort"
 			}
 			close("sort")
-			if (all) printf form, "Machine, per station", all, megabytes((before - least) / all), ""
+			if (!all) { print "no samples of a station" > "/dev/stderr"; exit 1 }
+			printf form, "Machine, per station", all, megabytes((before - least) / all), ""
 		}' "$1"
 }
 

@@ -38,13 +38,20 @@ sample() {
   [[ "${lines[2]}" == "OCPP 2.1 "* ]]
 }
 
+@test "report fails without a sample of a station" {
+  sample 0 start 0 0 0 1000
+  run bash "${SCRIPT}" report "${SAMPLES}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"no samples of a station"* ]]
+}
+
 @test "watch reads the control group of each container" {
   local groups="${BATS_TEST_TMPDIR}/cgroup" bin="${BATS_TEST_TMPDIR}/bin"
   mkdir -p "${groups}/docker/abc" "${bin}"
   echo $((100 * MB)) >"${groups}/docker/abc/memory.current"
   echo "inactive_file $((10 * MB))" >"${groups}/docker/abc/memory.stat"
   echo "usage_usec 7000000" >"${groups}/docker/abc/cpu.stat"
-  printf '#!/bin/sh\necho "abc cp001"\n' >"${bin}/docker"
+  printf '#!/bin/sh\necho "def "\necho "abc cp001"\n' >"${bin}/docker"
   chmod +x "${bin}/docker"
   printf 'cp001\tEC000001\t2.0.1\n' >"${BATS_TEST_TMPDIR}/list.txt"
 
