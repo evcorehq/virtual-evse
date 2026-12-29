@@ -91,7 +91,7 @@ func (s *Server) StartFleet(
 			one := setup
 			one.Profile = prof
 
-			return s.launch(ctx, one)
+			return s.launch(ctx, one, true)
 		},
 		Machine: s.machine,
 		Stop:    s.stopMember,
@@ -102,7 +102,7 @@ func (s *Server) StartFleet(
 
 	// The backend checks the rest, such as the CSMS address, before any
 	// station starts.
-	err = s.checkStations(setup, group, plan.CSMSURLs)
+	err = s.checkStations(setup, plan)
 	if err != nil {
 		return nil, statusOf(err)
 	}
@@ -116,19 +116,9 @@ func (s *Server) StartFleet(
 }
 
 // checkStations builds each station of the fleet and starts none.
-func (s *Server) checkStations(
-	setup Setup, group *fleet.Fleet, csmsURLs map[profile.Version]string,
-) error {
-	shared := setup.Profile.CSMSURL
-
-	for _, member := range group.Status().Stations {
-		setup.Profile.StationID = member.StationID
-		setup.Profile.OCPPVersion = member.OCPPVersion
-		setup.Profile.CSMSURL = shared
-
-		if own, ok := csmsURLs[member.OCPPVersion]; ok {
-			setup.Profile.CSMSURL = own
-		}
+func (s *Server) checkStations(setup Setup, plan fleet.Plan) error {
+	for _, identity := range plan.Identities() {
+		setup.Profile = plan.ProfileOf(identity)
 
 		_, err := s.newStation(setup)
 		if err != nil {
@@ -242,7 +232,7 @@ func (s *Server) StopFleet(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
 	defer cancel()
 
-	err = stopEach(ctx, s.takeStations(run.stationIDs))
+	err = s.stopEach(ctx, s.takeStations(run.stationIDs))
 
 	s.mu.Lock()
 	if s.fleet == run {
@@ -268,7 +258,9 @@ func (s *Server) currentFleet() (*fleetRun, error) {
 	return s.fleet, nil
 }
 
-// takeStations forgets the named stations and returns those that ran.
+// takeStations returns the named stations of the fleet that run. One that is
+// starting is stopped as soon as it is up. A client can have started a
+// station with the same identity before the fleet. That one is not taken.
 func (s *Server) takeStations(stationIDs []string) map[string]*entry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -277,9 +269,8 @@ func (s *Server) takeStations(stationIDs []string) map[string]*entry {
 
 	for _, stationID := range stationIDs {
 		found, ok := s.stations[stationID]
-		if ok {
+		if ok && found.inFleet && found.wantStop() {
 			taken[stationID] = found
-			delete(s.stations, stationID)
 		}
 	}
 

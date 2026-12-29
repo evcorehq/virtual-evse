@@ -8,6 +8,23 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- `fleet.Plan.ProfileOf` returns the profile of one station of a fleet.
+
+### Bug Fixes
+
+- After a failed `StopStation` the server still knows the station, so a client
+  can try again. Before, its container kept running and no call could reach
+  it.
+- A station that is stopped while it starts does not keep running.
+  `StartStation` then returns `Aborted`. When the station cannot be stopped,
+  the server still knows it.
+- `StopFleet` and `RebootStation` no longer forget a station that they could
+  not stop.
+- `StopFleet` leaves a station alone that a client started before the fleet.
+- The status message of a station in a container has its text once.
+
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version

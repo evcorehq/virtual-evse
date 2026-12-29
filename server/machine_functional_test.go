@@ -120,20 +120,21 @@ func TestGetMachine(t *testing.T) {
 func TestGetMachine_errors(t *testing.T) {
 	t.Parallel()
 
-	for name, load := range map[string]func(
-		context.Context,
-	) (machine.Load, error){
-		"not measured": nil,
-		"no answer": func(context.Context) (machine.Load, error) {
+	for name, test := range map[string]struct {
+		load func(context.Context) (machine.Load, error)
+		want codes.Code
+	}{
+		"not measured": {nil, codes.FailedPrecondition},
+		"no answer": {func(context.Context) (machine.Load, error) {
 			return machine.Load{}, errLoad
-		},
+		}, codes.Internal},
 	} {
-		conn, _, _ := dialOn(t, load)
+		conn, _, _ := dialOn(t, test.load)
 
 		_, err := vevseapi.NewFleetServiceClient(conn).GetMachine(
 			t.Context(), &vevseapi.GetMachineRequest{})
-		if err == nil {
-			t.Errorf("%s: no error", name)
+		if codeOf(err) != test.want {
+			t.Errorf("%s: got %v, want %s", name, err, test.want)
 		}
 	}
 }
