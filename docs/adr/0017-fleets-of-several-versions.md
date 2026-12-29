@@ -57,5 +57,8 @@ The rest of the profile is shared. One EVSE per charger and security profiles
 
 - One run tests a CSMS with all versions at once.
 - `internal/ocpplog` needs the OCPP 2.0.1 libraries of evcorehq too.
-- The safe number of chargers must fit the version that needs most.
+- The safe number of chargers must fit the version that needs most. A 2.x
+  charger needs 83 MB and a 1.6 charger 81 MB, so the 100 MB of
+  [ADR 0016](0016-protect-the-machine.md) fit all three
+  ([load-run.md](../load-run.md)).
   `rig/usage.sh` measures each version ([load-run.md](../load-run.md)).

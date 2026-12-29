@@ -32,6 +32,7 @@ with the section names of Conventional Changelog. The project follows
 - `fleet status`, the summary and `vevse tui` show the version of each station,
   and count the sessions and the answers of the CSMS per version. The JSON of
   `fleet list` has the new member `ocpp_version`.
+- `fleet run` and `fleet stop` print the last error of each station that had one.
 - `profile.Profile.MeterInterval` works with OCPP 2.0.1 and 2.1 too.
 - `chance.Pick` draws one of several choices from a seed.
 - `rig/session.sh` runs a session of OCPP 2.0.1. `rig/fleet.sh` runs a fleet of

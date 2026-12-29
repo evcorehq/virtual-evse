@@ -18,10 +18,10 @@ func TestLastText(t *testing.T) {
 	//nolint:exhaustruct_v5 // the rest does not count
 	state := &vevseapi.Fleet{Stations: []*vevseapi.FleetStation{
 		{StationId: "cp001", OcppVersion: "1.6"},
-		{StationId: "cp002", OcppVersion: "2.1", Error: "no answer"},
+		{StationId: "cp002", OcppVersion: "2.0.1", Error: "no answer"},
 	}}
 
-	const want = "\n\nSTATION  OCPP  LAST ERROR\ncp002    2.1   no answer"
+	const want = "\n\nSTATION  OCPP   LAST ERROR\ncp002    2.0.1  no answer"
 
 	if got := lastText(state); !strings.HasSuffix(got, want) {
 		t.Errorf("got %q", got)
