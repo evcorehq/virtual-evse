@@ -16,6 +16,7 @@
 package relay
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -238,6 +239,9 @@ func proxy(own string, target *url.URL) *httputil.ReverseProxy {
 		Transport: &http.Transport{
 			Proxy: nil, ResponseHeaderTimeout: headerTimeout,
 			DisableCompression: true,
+			// Each station connection has its own one to the CSMS, so no
+			// other request can use it again.
+			DisableKeepAlives: true,
 		},
 		ErrorLog: log.New(io.Discard, "", log.LstdFlags),
 	}
@@ -269,7 +273,8 @@ type gate struct {
 	open   map[net.Conn]struct{}
 }
 
-// ServeHTTP passes the request on, and returns when its connection ends.
+// ServeHTTP passes the request on, and returns when its connection ends. Then
+// the connection to the CSMS ends too, whether the CSMS reacts or not.
 func (g *gate) ServeHTTP(
 	writer http.ResponseWriter, request *http.Request,
 ) {
@@ -279,7 +284,63 @@ func (g *gate) ServeHTTP(
 	}
 	defer g.forget(conn)
 
-	g.Handler.ServeHTTP(writer, request)
+	ctx, cancel := context.WithCancel(request.Context())
+	defer cancel()
+
+	g.Handler.ServeHTTP(&stationWriter{
+		ResponseWriter: writer, end: cancel,
+	}, request.WithContext(ctx))
+}
+
+// stationWriter gives the proxy a connection that tells its end.
+type stationWriter struct {
+	http.ResponseWriter
+
+	end context.CancelFunc
+}
+
+// Unwrap gives [http.ResponseController] the methods that stationWriter lacks,
+// such as Flush.
+func (w *stationWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+// Hijack takes the connection over for a WebSocket.
+func (w *stationWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, both, err := http.NewResponseController(w.ResponseWriter).Hijack()
+
+	//nolint:wrapcheck // the proxy reports it
+	return &stationConn{Conn: conn, end: w.end}, both, err
+}
+
+// stationConn is the connection of a station. The proxy would only close the
+// sending side to the CSMS when the station goes away, and then wait for the
+// CSMS. When a network is gone, a CSMS does not react.
+type stationConn struct {
+	net.Conn
+
+	end context.CancelFunc
+}
+
+// Read reads from the station.
+func (c *stationConn) Read(data []byte) (int, error) {
+	count, err := c.Conn.Read(data)
+	if err != nil {
+		c.end()
+	}
+
+	return count, err //nolint:wrapcheck // the proxy looks for io.EOF
+}
+
+// CloseWrite ends only what the CSMS sends: the proxy calls it when the CSMS
+// has closed its side.
+func (c *stationConn) CloseWrite() error {
+	half, isHalf := c.Conn.(interface{ CloseWrite() error })
+	if !isHalf {
+		return c.Close() //nolint:wrapcheck // the proxy reports it
+	}
+
+	return half.CloseWrite() //nolint:wrapcheck // the proxy reports it
 }
 
 func (g *gate) keep(conn net.Conn) bool {

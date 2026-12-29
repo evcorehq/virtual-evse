@@ -12,6 +12,17 @@ with the section names of Conventional Changelog. The project follows
 
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
+- The relay lets go of the CSMS when a station goes away, and when the CSMS
+  refuses the handshake. Before, a CSMS that did not react kept a connection
+  for each reconnect of the station.
+- `mqtt`: a client notices a broker that hangs, within `KeepAlive`, also when
+  the broker does not read.
+- `mqtt`: a `Subscribe` that fails does not block the client when many messages
+  came for it.
+- `mqtt`: any lost connection is an `ErrClosed`, as documented. Before, a reset
+  and an end inside a packet were not.
+- `mqtt`: a client refuses a packet over 1 MiB, and `Match` follows MQTT 3.1.1
+  for topics that start with `$`.
 - `vevse run` stops at once when it is cancelled. Before, it went on with the
   steps that do not wait, and could end with exit code 0.
 - A `wait-for` step fails at once with "the station sends no events any more"

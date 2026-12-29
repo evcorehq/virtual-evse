@@ -64,7 +64,7 @@ everest_api/1/auth_token_provider/token_api/m2e/provided_token
 | [`OCPPConsumerAPI`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#OCPPConsumerAPI) | The API types of the versioned EVerest API modules that virtual-evse uses. |
 | [`KeepAlive`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#KeepAlive) | KeepAlive is the keep alive interval the client announces in CONNECT. |
 | [`ErrRefused`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#ErrRefused) | ErrRefused means the broker answered CONNECT with a non-zero return code (MQTT 3.1.1 section 3.2.2.3). |
-| [`ErrProtocol`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#ErrProtocol) | ErrProtocol means the broker sent bytes that are not a valid MQTT 3.1.1 packet, or a packet the client did not expect. |
+| [`ErrProtocol`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#ErrProtocol) | ErrProtocol means the broker sent bytes that are not a valid MQTT 3.1.1 packet, a packet over 1 MiB, or one the client did not expect. |
 | [`ErrClosed`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#ErrClosed) | ErrClosed means the client is closed or its connection was lost. |
 | [`ErrSubscribeFailed`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#ErrSubscribeFailed) | ErrSubscribeFailed means the broker refused a subscription (SUBACK return code 0x80, MQTT 3.1.1 section 3.9.3). |
 
