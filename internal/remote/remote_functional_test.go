@@ -36,6 +36,8 @@ const (
 	waitLimit   = 5 * time.Second
 	maxCurrentA = 32
 	carCurrentA = 16
+	cardUID     = "AABBCCDD"
+	one         = 1
 )
 
 func demand() carsim.Demand {
@@ -111,7 +113,7 @@ func actions(vevse *remote.Station) map[string]func(evse int) error {
 		"car fault": vevse.CarFault,
 		"token": func(evse int) error {
 			return vevse.PresentToken(evse, station.Token{
-				Value: "AABBCCDD", Type: station.TokenISO14443,
+				Value: cardUID, Type: station.TokenISO14443,
 			})
 		},
 		"unplug": vevse.Unplug,
@@ -135,11 +137,52 @@ func TestNetwork(t *testing.T) {
 	}
 }
 
+// wantPayloads returns what each action sends to EVerest.
+func wantPayloads(t *testing.T) map[string]string {
+	t.Helper()
+
+	plugIn, err := carsim.PlugIn(evse1, demand())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	draw, err := carsim.SetDemand(evse1, demand())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return map[string]string{
+		"plug in":   plugIn.Payload,
+		"demand":    draw.Payload,
+		"pause":     carsim.Pause(evse1).Payload,
+		"resume":    draw.Payload,
+		"car fault": carsim.Fault(evse1).Payload,
+		"token":     cardUID,
+		"unplug":    carsim.Unplug(evse1).Payload,
+	}
+}
+
+// lastPayload returns what the station published last.
+func lastPayload(stations *testutil.Stations) string {
+	published := stations.Bus(stationID).Published()
+
+	return string(published[len(published)-one].Payload)
+}
+
+func wantInvalid(t *testing.T, name string, err error) {
+	t.Helper()
+
+	if status.Code(err) != codes.InvalidArgument {
+		t.Errorf("%s: got %v, want InvalidArgument", name, err)
+	}
+}
+
 func TestActions(t *testing.T) {
 	t.Parallel()
 
 	vevse, stations := startRemote(t)
 	calls := actions(vevse)
+	payloads := wantPayloads(t)
 
 	for name, call := range calls {
 		// A demand without a car sends nothing.
@@ -148,10 +191,13 @@ func TestActions(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 
-		err = call(noSuchEVSE)
-		if status.Code(err) != codes.InvalidArgument {
-			t.Errorf("%s at EVSE 2: %v, want InvalidArgument", name, err)
+		got := lastPayload(stations)
+		if !strings.Contains(got, payloads[name]) {
+			t.Errorf("%s: sent %s, want %s", name, got, payloads[name])
 		}
+
+		err = call(noSuchEVSE)
+		wantInvalid(t, name, err)
 	}
 
 	want := len(calls) + len(calls)

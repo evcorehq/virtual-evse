@@ -47,7 +47,7 @@ func (s *Station) PlugIn(evse int) error {
 		ctx context.Context, client vevseapi.StationServiceClient,
 	) error {
 		_, err := client.PlugIn(ctx, &vevseapi.PlugInRequest{
-			StationId: s.id, Evse: evseNumber(evse),
+			StationId: s.id, Evse: int32Of(evse),
 		})
 
 		return err //nolint:wrapcheck // keeps the gRPC status
@@ -60,7 +60,7 @@ func (s *Station) Unplug(evse int) error {
 		ctx context.Context, client vevseapi.StationServiceClient,
 	) error {
 		_, err := client.Unplug(ctx, &vevseapi.UnplugRequest{
-			StationId: s.id, Evse: evseNumber(evse),
+			StationId: s.id, Evse: int32Of(evse),
 		})
 
 		return err //nolint:wrapcheck // keeps the gRPC status
@@ -73,7 +73,7 @@ func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 		ctx context.Context, client vevseapi.StationServiceClient,
 	) error {
 		_, err := client.SetDemand(ctx, &vevseapi.SetDemandRequest{
-			StationId: s.id, Evse: evseNumber(evse),
+			StationId: s.id, Evse: int32Of(evse),
 			Demand: DemandOf(demand),
 		})
 
@@ -87,7 +87,7 @@ func (s *Station) Pause(evse int) error {
 		ctx context.Context, client vevseapi.StationServiceClient,
 	) error {
 		_, err := client.Pause(ctx, &vevseapi.PauseRequest{
-			StationId: s.id, Evse: evseNumber(evse),
+			StationId: s.id, Evse: int32Of(evse),
 		})
 
 		return err //nolint:wrapcheck // keeps the gRPC status
@@ -100,7 +100,7 @@ func (s *Station) Resume(evse int) error {
 		ctx context.Context, client vevseapi.StationServiceClient,
 	) error {
 		_, err := client.Resume(ctx, &vevseapi.ResumeRequest{
-			StationId: s.id, Evse: evseNumber(evse),
+			StationId: s.id, Evse: int32Of(evse),
 		})
 
 		return err //nolint:wrapcheck // keeps the gRPC status
@@ -113,7 +113,7 @@ func (s *Station) CarFault(evse int) error {
 		ctx context.Context, client vevseapi.StationServiceClient,
 	) error {
 		_, err := client.CarFault(ctx, &vevseapi.CarFaultRequest{
-			StationId: s.id, Evse: evseNumber(evse),
+			StationId: s.id, Evse: int32Of(evse),
 		})
 
 		return err //nolint:wrapcheck // keeps the gRPC status
@@ -167,7 +167,7 @@ func (s *Station) PresentToken(evse int, token station.Token) error {
 		ctx context.Context, client vevseapi.StationServiceClient,
 	) error {
 		_, err := client.PresentToken(ctx, &vevseapi.PresentTokenRequest{
-			StationId: s.id, Evse: evseNumber(evse),
+			StationId: s.id, Evse: int32Of(evse),
 			Token: &vevseapi.Token{Value: token.Value, Type: token.Type},
 		})
 
@@ -287,14 +287,14 @@ func timeOf(stamp *timestamppb.Timestamp) time.Time {
 	return stamp.AsTime()
 }
 
-// evseNumber is the number as the API has it. A number that does not fit
-// names no EVSE, as 0 does.
-func evseNumber(evse int) int32 {
-	if evse < noEVSE || evse > math.MaxInt32 {
+// int32Of returns a number of EVSEs or phases as the API has it. A number
+// that does not fit becomes 0, which the server refuses.
+func int32Of(number int) int32 {
+	if number < noEVSE || number > math.MaxInt32 {
 		return noEVSE
 	}
 
-	return int32(evse)
+	return int32(number)
 }
 
 // noEVSE is an EVSE number that names none.
@@ -304,6 +304,6 @@ const noEVSE = 0
 func DemandOf(demand carsim.Demand) *vevseapi.Demand {
 	return &vevseapi.Demand{
 		CurrentA: demand.CurrentA,
-		Phases:   evseNumber(demand.Phases),
+		Phases:   int32Of(demand.Phases),
 	}
 }

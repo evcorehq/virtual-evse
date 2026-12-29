@@ -88,7 +88,7 @@ func (s *Server) stopMember(ctx context.Context, stationID string) {
 	defer cancel()
 
 	// StopFleet and StopAll remove what is left.
-	_ = stopEach(ctx, s.takeStations([]string{stationID}))
+	_ = s.stopEach(ctx, s.takeStations([]string{stationID}))
 }
 
 // machineOf returns the load for the API, or nothing when nobody measured.

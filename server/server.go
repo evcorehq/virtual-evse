@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"time"
 
@@ -102,6 +103,15 @@ type Server struct {
 type entry struct {
 	station Station
 	ready   bool
+	inFleet bool // the fleet started it, not a client
+	// isRebooting tells that Reboot runs. It stops the station and starts
+	// it again.
+	isRebooting bool
+	// isUnwanted tells that the station is to stop. No reboot begins any
+	// more. A start or a reboot that already runs stops it at its end.
+	isUnwanted bool
+	// isLeft tells that a stop failed, so a part of it may still run.
+	isLeft bool
 }
 
 var (
@@ -147,7 +157,7 @@ func (s *Server) StartStation(
 		Demand:  demandOf(req.GetDemand()),
 		Folder:  "",
 		Relay:   req.GetRelay(),
-	})
+	}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -155,22 +165,21 @@ func (s *Server) StartStation(
 	return &vevseapi.StartStationResponse{}, nil
 }
 
-// StopStation stops the station and forgets it.
+// StopStation stops the station and forgets it. After an error the server
+// still knows the station, so that the client can try again.
 func (s *Server) StopStation(
 	ctx context.Context,
 	req *vevseapi.StopStationRequest,
 ) (*vevseapi.StopStationResponse, error) {
-	vevse, err := s.lookup(req.GetStationId())
+	found, err := s.lookup(req.GetStationId())
 	if err != nil {
 		return nil, err
 	}
 
-	err = vevse.Stop(ctx)
+	err = s.stop(ctx, req.GetStationId(), found)
 	if err != nil {
 		return nil, statusOf(err)
 	}
-
-	s.release(req.GetStationId())
 
 	return &vevseapi.StopStationResponse{}, nil
 }
@@ -285,23 +294,29 @@ func (s *Server) NetworkUp(
 }
 
 // RebootStation cuts the power of the station and starts it again. A
-// station that does not come back is stopped and forgotten.
+// station that does not come back is stopped and forgotten. When that fails
+// too, the server still knows the station, so that the client can stop it.
 func (s *Server) RebootStation(
 	ctx context.Context,
 	req *vevseapi.RebootStationRequest,
 ) (*vevseapi.RebootStationResponse, error) {
-	vevse, err := s.lookup(req.GetStationId())
+	found, err := s.lookup(req.GetStationId())
 	if err != nil {
 		return nil, err
 	}
 
-	err = statusOf(vevse.Reboot(ctx))
+	err = statusOf(s.reboot(ctx, req.GetStationId(), found))
 
-	// FailedPrecondition: it did not run, so nothing changed.
-	if err != nil && status.Code(err) != codes.FailedPrecondition {
-		_ = vevse.Stop(ctx) // the reboot error is reported
+	// FailedPrecondition: it did not run, so nothing changed. Aborted: it
+	// is stopped already.
+	if err != nil && status.Code(err) != codes.FailedPrecondition &&
+		status.Code(err) != codes.Aborted {
+		ctx, cancel := context.WithTimeout(
+			context.WithoutCancel(ctx), stopLimit)
+		defer cancel()
 
-		s.release(req.GetStationId())
+		// The reboot error is reported.
+		_ = s.discard(ctx, req.GetStationId(), found)
 	}
 
 	return &vevseapi.RebootStationResponse{}, err
@@ -313,12 +328,12 @@ func (s *Server) WatchMessages(
 	req *vevseapi.WatchMessagesRequest,
 	stream vevseapi.StationService_WatchMessagesServer,
 ) error {
-	vevse, err := s.lookup(req.GetStationId())
+	found, err := s.lookup(req.GetStationId())
 	if err != nil {
 		return err
 	}
 
-	messages, err := vevse.Messages(stream.Context())
+	messages, err := found.station.Messages(stream.Context())
 	if err != nil {
 		return statusOf(err)
 	}
@@ -346,12 +361,12 @@ func (s *Server) WatchEvents(
 	req *vevseapi.WatchEventsRequest,
 	stream vevseapi.StationService_WatchEventsServer,
 ) error {
-	vevse, err := s.lookup(req.GetStationId())
+	found, err := s.lookup(req.GetStationId())
 	if err != nil {
 		return err
 	}
 
-	events, err := vevse.Events(stream.Context())
+	events, err := found.station.Events(stream.Context())
 	if err != nil {
 		return statusOf(err)
 	}
@@ -375,8 +390,9 @@ func (s *Server) WatchEvents(
 // stopTogether is how many stations StopAll stops at the same time.
 const stopTogether = 16
 
-// StopAll ends the fleet, stops every running station and forgets it. It
-// returns the first error, after it has tried every station.
+// StopAll ends the fleet, stops every running station and forgets it. A
+// station that is starting is stopped as soon as it is up. StopAll returns
+// the first error, after it has tried every station.
 func (s *Server) StopAll(ctx context.Context) error {
 	s.mu.Lock()
 	fleetRun := s.fleet
@@ -386,23 +402,25 @@ func (s *Server) StopAll(ctx context.Context) error {
 	fleetRun.end()
 
 	s.mu.Lock()
-	running := s.stations
-	s.stations = map[string]*entry{}
+	running := maps.Clone(s.stations)
 	s.mu.Unlock()
 
-	return stopEach(ctx, running)
+	return s.stopEach(ctx, running)
 }
 
-// stopEach stops the stations, some at a time.
-func stopEach(ctx context.Context, running map[string]*entry) error {
+// stopEach stops the stations, some at a time, and forgets them. It keeps
+// those that it could not stop.
+func (s *Server) stopEach(
+	ctx context.Context, running map[string]*entry,
+) error {
 	turns := make(chan struct{}, stopTogether)
 	results := make(chan error, len(running))
 
-	for _, found := range running {
+	for stationID, found := range running {
 		go func() {
 			turns <- struct{}{}
 
-			results <- found.station.Stop(ctx)
+			results <- s.discard(ctx, stationID, found)
 
 			<-turns
 		}()
@@ -412,7 +430,7 @@ func stopEach(ctx context.Context, running map[string]*entry) error {
 
 	for range running {
 		err := <-results
-		if first == nil && !errors.Is(err, station.ErrNotRunning) {
+		if first == nil {
 			first = statusOf(err)
 		}
 	}
@@ -420,11 +438,99 @@ func stopEach(ctx context.Context, running map[string]*entry) error {
 	return first
 }
 
+// discard stops a station and forgets it, also when it does not run. One that
+// starts or reboots is stopped as soon as it is up.
+func (s *Server) discard(
+	ctx context.Context, stationID string, found *entry,
+) error {
+	s.mu.Lock()
+	found.isUnwanted = true
+	isBusy := !found.ready || found.isRebooting
+	s.mu.Unlock()
+
+	if isBusy {
+		return nil
+	}
+
+	err := s.stop(ctx, stationID, found)
+	if errors.Is(err, station.ErrNotRunning) {
+		s.release(stationID, found)
+
+		return nil
+	}
+
+	return err
+}
+
+// reboot reboots a station, unless it is to stop or an earlier stop failed.
+// When it is to stop in the meantime, reboot stops it.
+func (s *Server) reboot(
+	ctx context.Context, stationID string, found *entry,
+) error {
+	s.mu.Lock()
+	isRefused := found.isUnwanted || found.isLeft || found.isRebooting
+	found.isRebooting = found.isRebooting || !isRefused
+	s.mu.Unlock()
+
+	if isRefused {
+		return station.ErrNotRunning
+	}
+
+	err := found.station.Reboot(ctx)
+
+	s.mu.Lock()
+	found.isRebooting = false
+	isUnwanted := found.isUnwanted
+	s.mu.Unlock()
+
+	if isUnwanted {
+		return s.giveUp(ctx, stationID, found)
+	}
+
+	return err //nolint:wrapcheck // the caller makes it a status
+}
+
+// member is a station of a fleet. The server knows when the fleet reboots it.
+type member struct {
+	Station
+
+	reboot func(ctx context.Context) error
+}
+
+// Reboot reboots the station.
+func (m *member) Reboot(ctx context.Context) error { return m.reboot(ctx) }
+
+// stop stops a station and forgets it. After an error the server still knows
+// it. A station that does not run can be one that reboots, so that is an
+// error too, unless an earlier stop failed.
+func (s *Server) stop(
+	ctx context.Context, stationID string, found *entry,
+) error {
+	err := found.station.Stop(ctx)
+
+	s.mu.Lock()
+	wasLeft := found.isLeft
+	found.isLeft = err != nil && !errors.Is(err, station.ErrNotRunning)
+	s.mu.Unlock()
+
+	isGone := wasLeft && errors.Is(err, station.ErrNotRunning)
+	if err != nil && !isGone {
+		return err //nolint:wrapcheck // the caller makes it a status
+	}
+
+	s.release(stationID, found)
+
+	return nil
+}
+
 // launch builds a station, records it and starts it. Its error is a gRPC
-// status.
+// status. A reboot of the station that it returns is one that the server
+// knows.
 //
 //nolint:ireturn // the backends share this interface
-func (s *Server) launch(ctx context.Context, setup Setup) (Station, error) {
+func (s *Server) launch(
+	ctx context.Context, setup Setup, inFleet bool,
+) (Station, error) {
 	stationID := setup.Profile.StationID
 
 	vevse, err := s.newStation(setup)
@@ -432,27 +538,65 @@ func (s *Server) launch(ctx context.Context, setup Setup) (Station, error) {
 		return nil, statusOf(err)
 	}
 
-	err = s.reserve(stationID, vevse)
+	found := &entry{
+		station: vevse, ready: false, inFleet: inFleet,
+		isRebooting: false, isUnwanted: false, isLeft: false,
+	}
+
+	err = s.reserve(stationID, found)
 	if err != nil {
 		return nil, err
 	}
 
 	err = vevse.Start(ctx)
 	if err != nil {
-		s.release(stationID)
+		s.release(stationID, found)
 
 		return nil, statusOf(err)
 	}
 
-	s.mu.Lock()
-	s.stations[stationID].ready = true
-	s.mu.Unlock()
+	if !s.confirm(found) {
+		return nil, s.giveUp(ctx, stationID, found)
+	}
 
-	return vevse, nil
+	return &member{
+		Station: vevse, reboot: func(ctx context.Context) error {
+			return s.reboot(ctx, stationID, found)
+		},
+	}, nil
+}
+
+// confirm marks a station as started. It returns false when the station was
+// to stop in the meantime, as StopAll wants.
+func (s *Server) confirm(found *entry) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	found.ready = true
+
+	return !found.isUnwanted
+}
+
+// giveUp stops a station that was to stop while it started or rebooted, and
+// returns the status of that call.
+func (s *Server) giveUp(
+	ctx context.Context, stationID string, found *entry,
+) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
+	defer cancel()
+
+	err := s.discard(ctx, stationID, found)
+	if err != nil {
+		return status.Errorf(codes.Aborted, "station %s was stopped while "+
+			"it started, and still runs: %v", stationID, err)
+	}
+
+	return status.Errorf(codes.Aborted,
+		"station %s was stopped while it started", stationID)
 }
 
 // reserve records a starting station, unless one of that identity runs.
-func (s *Server) reserve(stationID string, vevse Station) error {
+func (s *Server) reserve(stationID string, starting *entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -461,22 +605,23 @@ func (s *Server) reserve(stationID string, vevse Station) error {
 			stationID)
 	}
 
-	s.stations[stationID] = &entry{station: vevse, ready: false}
+	s.stations[stationID] = starting
 
 	return nil
 }
 
-func (s *Server) release(stationID string) {
+// release forgets a station, unless another one has its identity by now.
+func (s *Server) release(stationID string, found *entry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	delete(s.stations, stationID)
+	if s.stations[stationID] == found {
+		delete(s.stations, stationID)
+	}
 }
 
 // lookup returns a started station.
-//
-//nolint:ireturn // the backends share this interface
-func (s *Server) lookup(stationID string) (Station, error) {
+func (s *Server) lookup(stationID string) (*entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -488,7 +633,7 @@ func (s *Server) lookup(stationID string) (Station, error) {
 		return nil, status.Errorf(codes.FailedPrecondition,
 			"station %s is starting", stationID)
 	default:
-		return found.station, nil
+		return found, nil
 	}
 }
 
@@ -497,12 +642,12 @@ func (s *Server) call(
 	stationID string,
 	method func(Station) error,
 ) error {
-	vevse, err := s.lookup(stationID)
+	found, err := s.lookup(stationID)
 	if err != nil {
 		return err
 	}
 
-	return statusOf(method(vevse))
+	return statusOf(method(found.station))
 }
 
 // statusOf maps a station error to a gRPC status, or returns nil.
@@ -513,8 +658,7 @@ func statusOf(err error) error {
 
 	// A station in a container answers with a status of its own.
 	if remote, ok := status.FromError(err); ok {
-		return status.Error( //nolint:wrapcheck // a gRPC status
-			remote.Code(), err.Error())
+		return remote.Err() //nolint:wrapcheck // a gRPC status
 	}
 
 	code := codes.Internal

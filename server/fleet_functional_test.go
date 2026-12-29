@@ -73,7 +73,7 @@ func startPlan(
 	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
 	defer cancel()
 
-	for _, station := range []string{stationID, "cp002"} {
+	for _, station := range []string{stationID, secondID} {
 		err = stations.Boot(ctx, station)
 		if err != nil {
 			t.Fatal(err)
@@ -132,7 +132,7 @@ func TestFleet(t *testing.T) {
 		t.Errorf("second fleet: %v, want AlreadyExists", err)
 	}
 
-	for _, station := range []string{stationID, "cp002"} {
+	for _, station := range []string{stationID, secondID} {
 		err = stations.Transaction(station)
 		if err != nil {
 			t.Fatal(err)
@@ -175,6 +175,48 @@ func checkLast(t *testing.T, last *vevseapi.Fleet) {
 	}
 }
 
+// A fleet leaves a station alone that a client started before, also when
+// their identities are the same.
+func TestStopFleet_keepsOtherStations(t *testing.T) {
+	t.Parallel()
+
+	conn, stations, _ := dial(t)
+	client := vevseapi.NewFleetServiceClient(conn)
+	single := vevseapi.NewStationServiceClient(conn)
+
+	start(t, single)
+
+	_, err := client.StartFleet(t.Context(), fleetPlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	err = stations.Boot(ctx, secondID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	awaitFleet(t, client, func(state *vevseapi.Fleet) bool {
+		return state.GetStations()[first].GetState() == "failed" &&
+			state.GetStations()[one].GetState() == charging
+	})
+
+	_, err = client.StopFleet(t.Context(), &vevseapi.StopFleetRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = single.PlugIn(t.Context(), &vevseapi.PlugInRequest{
+		StationId: stationID, Evse: evse1,
+	})
+	if err != nil {
+		t.Errorf("the station of the client: %v", err)
+	}
+}
+
 func TestDoAction(t *testing.T) {
 	t.Parallel()
 
@@ -192,7 +234,7 @@ func TestDoAction(t *testing.T) {
 		"action":          {"car-fault", stationID, codes.OK},
 		"unknown action":  {dance, stationID, codes.InvalidArgument},
 		"wait":            {"wait 1s", stationID, codes.InvalidArgument},
-		"unknown station": {"unplug", "cp009", codes.NotFound},
+		"unknown station": {unplugCall, "cp009", codes.NotFound},
 	} {
 		_, err := client.DoAction(t.Context(), &vevseapi.DoActionRequest{
 			StationIds: []string{test.station}, Action: test.action,
@@ -364,7 +406,7 @@ func TestStartFleet_checksEachAddress(t *testing.T) {
 			return nil, profile.ErrInvalidProfile
 		}
 
-		return &remote{Station: nil, err: nil}, nil
+		return &remote{Station: nil, err: nil, stop: nil}, nil
 	}, Machine: nil})
 	if err != nil {
 		t.Fatal(err)
@@ -405,7 +447,7 @@ func TestStartFleet_invalid(t *testing.T) {
 		"cars and script": func(r *vevseapi.StartFleetRequest) {
 			r.Cars = oneCar(fleetScript)
 		},
-		"demand": func(r *vevseapi.StartFleetRequest) { r.Demand = nil },
+		demandCall: func(r *vevseapi.StartFleetRequest) { r.Demand = nil },
 	} {
 		req := fleetPlan()
 		change(req)
