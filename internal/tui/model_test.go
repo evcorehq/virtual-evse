@@ -86,7 +86,7 @@ func testFleet(count int) *vevseapi.Fleet {
 			StationId: fmt.Sprintf("cp%03d", index+1),
 			Card:      fmt.Sprintf("EC%06X", index+1),
 			State:     "charging", Step: "wait 5m0s", Session: 2,
-			Completed: 1,
+			Completed: 1, OcppVersion: "2.0.1",
 		}
 	}
 
@@ -94,7 +94,7 @@ func testFleet(count int) *vevseapi.Fleet {
 		Speed: 5, Sessions: 3, Seed: 42, Stations: stations,
 		Machine: testMachine(),
 		Answers: []*vevseapi.FleetAnswers{{
-			Action: "Authorize", Count: 9, Refused: 1,
+			Action: "Authorize", Count: 9, Refused: 1, OcppVersion: "2.0.1",
 			Average: durationpb.New(90 * time.Millisecond),
 			Longest: durationpb.New(250 * time.Millisecond),
 		}},
@@ -230,11 +230,11 @@ func TestView_fleet(t *testing.T) {
 		"▶ 6 charging", "5x  seed 42", "3 sessions each",
 		"Completed         6", "33%", cursor+cp1, "1/6",
 		"cp002    wrong-card", "2 of 3 (1 done, 0 failed, 0 ended)",
-		"card EC000001", "[0] OCPP messages")
+		"OCPP 2.0.1, card EC000001", "[0] OCPP messages")
 
 	press(model, "1")
 	wantTexts(t, model, "[0] Answers of the CSMS",
-		"Authorize                 9      1       90 ms     250 ms")
+		"Authorize                 2.0.1 9      1       90 ms     250 ms")
 }
 
 func TestView_smallTerminal(t *testing.T) {
@@ -339,7 +339,7 @@ func TestZoom(t *testing.T) {
 
 	press(model, "z")
 	wantTexts(t, model, "Session Done    Failed  Ended   Step",
-		"cp001         2       1       0       0       wait 5m0s")
+		"cp001         2.0.1 2       1       0       0       wait 5m0s")
 	wantNone(t, model, "Events")
 
 	press(model, "l")
@@ -388,7 +388,7 @@ func TestEvents(t *testing.T) {
 	wantTexts(t, model, "2/6") // the filter hid the station
 
 	press(model, keyUp)
-	wantTexts(t, model, "1/6", "card EC000001")
+	wantTexts(t, model, "1/6", "OCPP 2.0.1, card EC000001")
 
 	state := testFleet(6)
 	state.Log = append(state.Log, state.GetLog()[1])
@@ -467,7 +467,7 @@ func TestWheel(t *testing.T) {
 		{width - 2, height / 2, tea.MouseWheelDown, "live"},
 		{1, height / 2, tea.MouseWheelDown, cursor + "cp004"},
 		{1, height / 2, tea.MouseWheelUp, cursor + cp1},
-		{1, height - 3, tea.MouseWheelUp, "card EC000001"},
+		{1, height - 3, tea.MouseWheelUp, "OCPP 2.0.1, card EC000001"},
 		{1, 1, tea.MouseWheelUp, "live"},
 	} {
 		model.Update(tea.MouseWheelMsg{
@@ -730,7 +730,7 @@ func TestStation(t *testing.T) {
 	model := withFleet(t, 6)
 	open(model, cp1)
 	arrive(model, 1)
-	wantTexts(t, model, "card EC000001", "> Heartbeat {1}", "live")
+	wantTexts(t, model, "OCPP 2.0.1, card EC000001", "> Heartbeat {1}", "live")
 
 	closed := model.traffic
 

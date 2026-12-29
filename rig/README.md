@@ -1,6 +1,6 @@
 # Session against the conformance rig
 
-[session.sh](session.sh) runs one full OCPP 1.6 or OCPP 2.1 session of a
+[session.sh](session.sh) runs one full OCPP 1.6, 2.0.1 or 2.1 session of a
 virtual-evse station against a CSMS of the conformance rig, and checks it.
 It is the test of roadmap phase 3: boot, authorize, start, meter values and
 stop, with upstream EVerest and no change to the CSMS.
@@ -39,7 +39,7 @@ rig/session.sh engine ../ocpp-conformance out/engine
 OCPP_VERSION=2.1 rig/session.sh engine ../ocpp-conformance out/engine-2.1
 ```
 
-`OCPP_VERSION` is `1.6` (the default) or `2.1`. On a host with EVerest in
+`OCPP_VERSION` is `1.6` (the default), `2.0.1` or `2.1`. On a host with EVerest in
 `/opt/everest` and Mosquitto, `VEVSE_IMAGE=native` runs `vevse serve` on the
 host instead of in the image. The script header lists every setting.
 
@@ -48,7 +48,8 @@ The station runs with the host network: EVerest reaches the target on
 
 ## A fleet
 
-[fleet.sh](fleet.sh) runs a fleet of 3 stations with 2 sessions each. One
+[fleet.sh](fleet.sh) runs a fleet of 3 stations with 2 sessions each:
+one station each of OCPP 1.6, 2.0.1 and 2.1. One
 `vevse serve --backend docker` drives them, each in a container of its own
 ([ADR 0015](../docs/adr/0015-fleets.md)). The script needs a CSMS that
 already runs. It fails when a session fails or when a container is left at
@@ -58,6 +59,12 @@ the end:
 KEEP_UP=1 rig/session.sh engine ../ocpp-conformance out/engine
 rig/fleet.sh out/engine/fleet
 ```
+
+`OCPP=2.1` runs one version, and the script header lists the other settings. At
+the end the script prints the memory and the CPU that a station of each version
+needed ([usage.sh](usage.sh)), and the memory that the whole machine gave up
+per station. The safe number of stations comes from these figures
+([docs/load-run.md](../docs/load-run.md)).
 
 ## The check
 
@@ -74,8 +81,8 @@ station sent the request and the CSMS answered. The steps of OCPP 1.6:
 | MeterValues | a CALLRESULT |
 | StopTransaction | a CALLRESULT |
 
-The steps of OCPP 2.1, where one message, TransactionEvent, reports the whole
-transaction (Part 2, use cases E02, E06 and J02):
+The steps of OCPP 2.0.1 and 2.1, where one message,
+TransactionEvent, reports the whole transaction (Part 2, use cases E02, E06 and J02):
 
 | Step | Message | Passes when the CSMS answers |
 | --- | --- | --- |
@@ -102,8 +109,8 @@ target.
 
 The workflow [session.yml](../.github/workflows/session.yml) runs both
 targets with both versions on pull requests that change the station or the
-image, every Monday at 06:00 UTC, and by hand. Against the engine, with
-OCPP 1.6, it also runs `fleet.sh`: with 3 stations on a pull request, else
-with 100 ([docs/load-run.md](../docs/load-run.md)). It builds the image with
-the Image workflow's cache, pins the ocpp-conformance commit, and uploads
+image, every Monday at 06:00 UTC, and by hand. Against the engine, it
+also runs `fleet.sh` once: with 3 stations on a pull request, else with
+100 ([docs/load-run.md](../docs/load-run.md)). It builds the image
+with the Image workflow's cache, pins the ocpp-conformance commit, and uploads
 `out/<target>` as the artifact `session-<version>-<target>`.

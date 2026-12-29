@@ -16,10 +16,12 @@ import (
 const (
 	countWidth   = 6
 	averageWidth = 9
+	// versionWidth fits "2.0.1".
+	versionWidth = 5
 	// actionWidth fits the longest action, SecurityEventNotification.
 	actionWidth = 25
 	// timesWidth is the room for the numbers of the answers.
-	timesWidth = 36
+	timesWidth = 42
 )
 
 // fillAnswers brings the table of the answers up to date: how the CSMS
@@ -40,6 +42,7 @@ func (m *Model) fillAnswers(width, height int) {
 
 		rows[index] = table.Row{
 			space, m.colors.plain.Render(clean(one.GetAction())),
+			clean(one.GetOcppVersion()),
 			strconv.FormatInt(one.GetCount(), decimal),
 			refused.Render(strconv.FormatInt(one.GetRefused(), decimal)),
 			millis(one.GetAverage().AsDuration()),
@@ -50,6 +53,7 @@ func (m *Model) fillAnswers(width, height int) {
 	setGrid(&m.answers, width, height, []table.Column{
 		{Title: "", Width: 1},
 		{Title: "Request", Width: min(actionWidth, width-timesWidth)},
+		{Title: "OCPP", Width: versionWidth},
 		{Title: "Count", Width: countWidth},
 		{Title: "Refused", Width: numberWidth},
 		{Title: "Average", Width: averageWidth},
@@ -104,7 +108,9 @@ func (m *Model) detailPanel() panel {
 
 	return panel{
 		title: clean(one.GetStationId()),
-		note:  "card " + clean(one.GetCard()), border: m.colors.line,
+		note: "OCPP " + clean(one.GetOcppVersion()) + ", card " +
+			clean(one.GetCard()),
+		border: m.colors.line,
 		lines: []string{
 			line("State", m.stateText(one)),
 			line("Session", m.colors.plain.Render(fmt.Sprintf(

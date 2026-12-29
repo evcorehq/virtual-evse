@@ -6,6 +6,7 @@ package fleet_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/evcorehq/virtual-evse/chance"
@@ -40,6 +41,7 @@ func validPlan() fleet.Plan {
 			FirmwareVersion:   "0.1",
 			MeterInterval:     none,
 		},
+		Versions: nil, RandomVersions: false,
 		Count: fleet.MaxCount, Script: nil, Sessions: none, Ramp: none,
 		Speed: pace.MinSpeed, Random: nil, Seed: none,
 	}
@@ -61,14 +63,18 @@ func TestPlan_validate(t *testing.T) {
 	}
 
 	for name, change := range map[string]func(*fleet.Plan){
-		"too many":   func(p *fleet.Plan) { p.Count = tooMany },
-		"none":       func(p *fleet.Plan) { p.Count = none },
-		"sessions":   func(p *fleet.Plan) { p.Sessions = minusOne },
-		"ramp":       func(p *fleet.Plan) { p.Ramp = minusOne },
-		"speed":      func(p *fleet.Plan) { p.Speed = tooFast },
-		"no vendor":  func(p *fleet.Plan) { p.Profile.Vendor = "" },
-		"two EVSEs":  func(p *fleet.Plan) { p.Profile.EVSEs = twoEVSEs },
-		"OCPP 2.0.1": func(p *fleet.Plan) { useOCPP201(&p.Profile) },
+		"too many":  func(p *fleet.Plan) { p.Count = tooMany },
+		"none":      func(p *fleet.Plan) { p.Count = none },
+		"sessions":  func(p *fleet.Plan) { p.Sessions = minusOne },
+		"ramp":      func(p *fleet.Plan) { p.Ramp = minusOne },
+		"speed":     func(p *fleet.Plan) { p.Speed = tooFast },
+		"no vendor": func(p *fleet.Plan) { p.Profile.Vendor = "" },
+		"two EVSEs": func(p *fleet.Plan) { p.Profile.EVSEs = twoEVSEs },
+		"unknown version": func(p *fleet.Plan) {
+			p.Versions = []profile.Version{profile.OCPP21, "3"}
+			p.Count = one
+		},
+		"random, no list": func(p *fleet.Plan) { p.RandomVersions = true },
 		"no script": func(p *fleet.Plan) {
 			p.Random = chance.Table{chance.Reboot: one}
 		},
@@ -85,9 +91,44 @@ func TestPlan_validate(t *testing.T) {
 	}
 }
 
-func useOCPP201(prof *profile.Profile) {
-	prof.OCPPVersion = profile.OCPP201
-	prof.MeterInterval = none
+func TestPlan_randomVersions(t *testing.T) {
+	t.Parallel()
+
+	const seed, other, least, most = 7, 8, 20, 47
+
+	plan := validPlan()
+	plan.Profile.OCPPVersion = "" // the list wins
+	plan.RandomVersions = true
+	plan.Seed = seed
+	plan.Versions = []profile.Version{
+		profile.OCPP16, profile.OCPP201, profile.OCPP21,
+	}
+
+	err := plan.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	drawn := plan.Identities()
+	if !slices.Equal(drawn, plan.Identities()) {
+		t.Error("the same seed gives other versions")
+	}
+
+	counts := map[profile.Version]int{}
+	for _, one := range drawn {
+		counts[one.OCPPVersion]++
+	}
+
+	for _, version := range plan.Versions {
+		if counts[version] < least || counts[version] > most {
+			t.Errorf("%d of 100 stations speak %s", counts[version], version)
+		}
+	}
+
+	plan.Seed = other
+	if slices.Equal(drawn, plan.Identities()) {
+		t.Error("another seed gives the same versions")
+	}
 }
 
 func useMTLS(prof *profile.Profile) {

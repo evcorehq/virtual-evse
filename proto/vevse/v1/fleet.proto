@@ -53,7 +53,7 @@ service FleetService {
 message StartFleetRequest {
   // The profile that every station shares. Its station_id is the start of
   // each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
-  // needs OCPP 1.6, one EVSE, and security profile 0 or 1.
+  // needs one EVSE, and security profile 0 or 1.
   Profile profile = 1;
   // The power a newly plugged-in car draws.
   Demand demand = 2;
@@ -74,12 +74,20 @@ message StartFleetRequest {
   // wrong-card, unplug-early, car-pause, network-loss, car-fault and
   // reboot.
   string random = 8;
-  // The seed of the random events. The same plan with the same seed has the
-  // same events. 0 lets the server choose one, which Fleet shows.
+  // The seed of the random events and versions. The same plan with the same
+  // seed has the same ones. 0 lets the server choose one, which Fleet shows.
   uint64 seed = 9;
   // Allows more stations than the safe number of the machine. Without it
   // the server answers FAILED_PRECONDITION.
   bool force = 10;
+  // The OCPP versions of the fleet: "1.6", "2.0.1" and "2.1". The
+  // stations take them in sequence, and start again after the last one. A
+  // version that is there twice gets twice the stations. Empty means the
+  // version of the profile.
+  repeated string ocpp_versions = 11;
+  // Gives each station one of ocpp_versions at random instead, so a small
+  // fleet can miss one.
+  bool random_versions = 12;
 }
 
 // GetMachineRequest has no fields.
@@ -158,11 +166,11 @@ message Fleet {
   int32 sessions = 4;
   // Every station, in order.
   repeated FleetStation stations = 5;
-  // How the CSMS answered, by OCPP action.
+  // How the CSMS answered, by OCPP version and action.
   repeated FleetAnswers answers = 6;
   // The last things that happened, oldest first.
   repeated FleetEntry log = 7;
-  // The seed of the random events, 0 without random events.
+  // The seed of the random events and versions, 0 when nothing is random.
   uint64 seed = 8;
   // The last known load of the machine. While it is busy no station starts,
   // and when it stays busy the server stops the newest stations one by one.
@@ -184,7 +192,8 @@ message FleetStation {
   string step = 4;
   // The number of the current or last session, from 1.
   int32 session = 5;
-  // Sessions with StartTransaction accepted and StopTransaction answered.
+  // Sessions whose transaction the CSMS accepted at the start and answered
+  // at the end.
   int32 completed = 6;
   // Sessions in which a step failed or one of these messages is missing.
   int32 failed = 7;
@@ -192,6 +201,8 @@ message FleetStation {
   int32 ended = 8;
   // Why the station or its last failed session failed.
   string error = 9;
+  // The OCPP version that the station speaks.
+  string ocpp_version = 10;
 }
 
 // FleetAnswers says how the CSMS answered one kind of request.
@@ -205,6 +216,8 @@ message FleetAnswers {
   // The average and the longest time to an answer, as the station saw it.
   google.protobuf.Duration average = 4;
   google.protobuf.Duration longest = 5;
+  // The OCPP version of the stations that sent the requests.
+  string ocpp_version = 6;
 }
 
 // FleetEntry is one thing that happened in the fleet.

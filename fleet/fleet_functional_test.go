@@ -38,20 +38,22 @@ const (
 	pause     = "pause"
 	queue     = 1000
 
-	charge = "plug-in\ntoken\nwait 10m\nunplug"
+	blocked = "Blocked"
+	charge  = "plug-in\ntoken\nwait 10m\nunplug"
 )
 
 var errLaunch = errors.New("no container")
 
 // csms says how the fake CSMS answers.
 type csms struct {
-	startStatus string // the idTagInfo status of StartTransaction.conf
+	startStatus string // the status of the token in the answer to the start
+	laterStatus string // the same for a TransactionEvent after it, or empty
 	boot, stop  string // the payloads of the answers, empty for no answer
 }
 
 func friendly() csms {
 	return csms{
-		startStatus: "Accepted",
+		startStatus: "Accepted", laterStatus: "",
 		boot: `{"currentTime":"2026-12-25T00:00:00Z","interval":300,` +
 			`"status":"Accepted"}`,
 		stop: `{}`,
@@ -60,7 +62,8 @@ func friendly() csms {
 
 // fakeStation is a station and its CSMS.
 type fakeStation struct {
-	csms csms
+	csms    csms
+	version profile.Version
 
 	mu       sync.Mutex
 	messages chan station.Message
@@ -71,15 +74,20 @@ type fakeStation struct {
 	failNext string
 }
 
-func newFake(answers csms) *fakeStation {
+func newFake(answers csms, version profile.Version) *fakeStation {
 	fake := &fakeStation{
-		csms: answers, mu: sync.Mutex{},
+		csms: answers, version: version, mu: sync.Mutex{},
 		messages: make(chan station.Message, queue),
 		closed:   false, done: nil, sent: never, open: never, failNext: "",
 	}
 
-	fake.call("BootNotification",
-		`{"chargePointModel":"m","chargePointVendor":"v"}`, answers.boot)
+	request := `{"chargePointModel":"m","chargePointVendor":"v"}`
+	if version != profile.OCPP16 {
+		request = `{"chargingStation":{"model":"m","vendorName":"v"},` +
+			`"reason":"PowerUp"}`
+	}
+
+	fake.call("BootNotification", request, answers.boot)
 
 	return fake
 }
@@ -118,12 +126,28 @@ func (f *fakeStation) PresentToken(_ int, token station.Token) error {
 		}
 
 		f.open = f.sent
+
+		if f.version != profile.OCPP16 {
+			f.event("Started", tokenAnswer(f.csms.startStatus))
+			f.event("Updated", tokenAnswer(f.csms.laterStatus))
+
+			return
+		}
+
 		f.call("StartTransaction", fmt.Sprintf(`{"connectorId":1,`+
 			`"idTag":"%s","meterStart":0,"timestamp":`+
 			`"2026-12-25T00:00:00Z"}`, token.Value),
 			fmt.Sprintf(`{"idTagInfo":{"status":"%s"},"transactionId":%d}`,
 				f.csms.startStatus, f.open))
 	})
+}
+
+func tokenAnswer(status string) string {
+	if status == "" {
+		return `{}`
+	}
+
+	return fmt.Sprintf(`{"idTokenInfo":{"status":"%s"}}`, status)
 }
 
 func (f *fakeStation) Reboot(context.Context) error {
@@ -146,6 +170,13 @@ func (f *fakeStation) Messages(
 	context.AfterFunc(ctx, f.stop)
 
 	return f.messages, nil
+}
+
+// event sends a TransactionEvent of the transaction that runs.
+func (f *fakeStation) event(kind, answer string) {
+	f.call("TransactionEvent", fmt.Sprintf(`{"eventType":"%s","seqNo":0,`+
+		`"timestamp":"2026-12-25T00:00:00Z","triggerReason":"Authorized",`+
+		`"transactionInfo":{"transactionId":"T%d"}}`, kind, f.open), answer)
 }
 
 // call logs a request and its answer. An empty answer is none.
@@ -191,9 +222,13 @@ func (f *fakeStation) stopTransaction() {
 		return
 	}
 
-	f.call("StopTransaction", fmt.Sprintf(`{"meterStop":10,"timestamp":`+
-		`"2026-12-25T00:10:00Z","transactionId":%d}`, f.open),
-		f.csms.stop)
+	if f.version == profile.OCPP16 {
+		f.call("StopTransaction", fmt.Sprintf(`{"meterStop":10,"timestamp":`+
+			`"2026-12-25T00:10:00Z","transactionId":%d}`, f.open),
+			f.csms.stop)
+	} else {
+		f.event("Ended", f.csms.stop)
+	}
 
 	f.open = never
 }
@@ -253,7 +288,7 @@ func (b *bench) start(
 		return nil, b.launch
 	}
 
-	fake := newFake(b.csms)
+	fake := newFake(b.csms, prof.OCPPVersion)
 	b.fakes[prof.StationID] = fake
 
 	return fake, nil
@@ -311,6 +346,7 @@ func testPlan(t *testing.T, text string, sessions int) fleet.Plan {
 			Model: "virtual-evse", FirmwareVersion: "0.1",
 			BasicAuthPassword: "", MeterInterval: never,
 		},
+		Versions: nil, RandomVersions: false,
 		Count: stations, Script: steps, Sessions: sessions,
 		Ramp: time.Minute, Speed: normal, Random: nil, Seed: never,
 	}
@@ -480,12 +516,12 @@ func TestRun_countsFailedSessions(t *testing.T) {
 	t.Parallel()
 
 	refusing, mute := friendly(), friendly()
-	refusing.startStatus = "Blocked"
+	refusing.startStatus = blocked
 	mute.stop = ""
 
 	for want, answers := range map[string]csms{
 		"the CSMS refused StartTransaction: sent, answered Blocked": refusing,
-		"no answer to StopTransaction":                              mute,
+		"no answer to the end of the transaction":                   mute,
 	} {
 		runFleet(t, testPlan(t, charge, normal), answers, nil,
 			func(t *testing.T, group *bench) {
@@ -493,6 +529,73 @@ func TestRun_countsFailedSessions(t *testing.T) {
 				after(time.Hour)
 				group.want(t, firstID,
 					"done: 0 completed, 1 failed, 0 ended: "+want)
+			})
+	}
+}
+
+func versionsPlan(t *testing.T) fleet.Plan {
+	t.Helper()
+
+	plan := testPlan(t, charge, twoTimes)
+	plan.Versions = []profile.Version{
+		profile.OCPP16, profile.OCPP201, profile.OCPP21,
+	}
+	plan.Count = len(plan.Versions)
+
+	return plan
+}
+
+func TestRun_mixedVersions(t *testing.T) {
+	t.Parallel()
+
+	runFleet(t, versionsPlan(t), friendly(), nil,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(time.Hour)
+
+			for _, one := range group.Status().Stations {
+				group.want(t, one.StationID,
+					"done: 2 completed, 0 failed, 0 ended")
+			}
+
+			var answers []string
+
+			for _, one := range group.Status().Answers {
+				answers = append(answers, fmt.Sprintf("%s %s %d",
+					one.OCPPVersion, one.Action, one.Count))
+			}
+
+			const want = "1.6 BootNotification 1, 1.6 StartTransaction 2, " +
+				"1.6 StopTransaction 2, 2.0.1 BootNotification 1, " +
+				"2.0.1 TransactionEvent 6, 2.1 BootNotification 1, " +
+				"2.1 TransactionEvent 6"
+
+			if got := strings.Join(answers, ", "); got != want {
+				t.Errorf("answers = %s\nwant %s", got, want)
+			}
+		})
+}
+
+// A CSMS can refuse the token of an OCPP 2.x transaction at its start, or
+// while it runs.
+func TestRun_refusedEvents(t *testing.T) {
+	t.Parallel()
+
+	early, late := friendly(), friendly()
+	early.startStatus = blocked
+	late.laterStatus = blocked
+
+	for _, answers := range []csms{early, late} {
+		runFleet(t, versionsPlan(t), answers, nil,
+			func(t *testing.T, group *bench) {
+				t.Helper()
+				after(time.Hour)
+
+				for _, stationID := range []string{secondID, "cp003"} {
+					group.want(t, stationID, "done: 0 completed, 2 failed, "+
+						"0 ended: the CSMS refused TransactionEvent: "+
+						"sent, answered Blocked")
+				}
 			})
 	}
 }

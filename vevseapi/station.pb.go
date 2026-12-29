@@ -133,7 +133,7 @@ type Profile struct {
 	Model           string `protobuf:"bytes,10,opt,name=model,proto3" json:"model,omitempty"`
 	FirmwareVersion string `protobuf:"bytes,11,opt,name=firmware_version,json=firmwareVersion,proto3" json:"firmware_version,omitempty"`
 	// The time between two meter values during a transaction, in whole
-	// seconds. Unset or zero sends none. OCPP 1.6 only.
+	// seconds. Unset or zero sends none.
 	MeterInterval *durationpb.Duration `protobuf:"bytes,12,opt,name=meter_interval,json=meterInterval,proto3" json:"meter_interval,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

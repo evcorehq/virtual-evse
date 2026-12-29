@@ -103,7 +103,8 @@ type Profile struct {
 	FirmwareVersion string
 	// MeterInterval is the time between two meter values during a
 	// transaction, in whole seconds: MeterValueSampleInterval (OCPP 1.6
-	// section 9.1.19). Zero sends none. Only OCPP 1.6 has it for now.
+	// section 9.1.19), or SampledDataCtrlr.TxUpdatedInterval (OCPP 2.0.1 and
+	// 2.1 Part 2, use case J02). Zero sends none.
 	MeterInterval time.Duration
 }
 
@@ -244,9 +245,6 @@ func (p Profile) checkMeterInterval() error {
 		p.MeterInterval%time.Second != noInterval:
 		return invalid(fieldMeterInterval, "%s is not in whole seconds",
 			p.MeterInterval)
-	case p.OCPPVersion != OCPP16:
-		return invalid(fieldMeterInterval, "only OCPP 1.6 has it, not %s",
-			p.OCPPVersion)
 	default:
 		return nil
 	}

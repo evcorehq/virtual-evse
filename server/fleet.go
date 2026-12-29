@@ -101,7 +101,9 @@ func (s *Server) StartFleet(
 
 	// The backend checks the rest, such as the CSMS address, before any
 	// station starts.
-	setup.Profile.StationID = group.Status().Stations[firstStation].StationID
+	first := group.Status().Stations[firstStation]
+	setup.Profile.StationID = first.StationID
+	setup.Profile.OCPPVersion = first.OCPPVersion
 
 	_, err = s.newStation(setup)
 	if err != nil {
@@ -271,6 +273,7 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 
 	plan := fleet.Plan{
 		Profile:  profileOf(req.GetProfile()),
+		Versions: nil, RandomVersions: req.GetRandomVersions(),
 		Count:    int(req.GetCount()),
 		Script:   nil,
 		Sessions: int(req.GetSessions()),
@@ -278,6 +281,14 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 		Speed:    speed,
 		Random:   nil,
 		Seed:     unsetSeed,
+	}
+
+	for _, version := range req.GetOcppVersions() {
+		plan.Versions = append(plan.Versions, profile.Version(version))
+	}
+
+	if req.GetRandom() != "" || plan.RandomVersions {
+		plan.Seed = seedOf(req)
 	}
 
 	var err error
@@ -293,7 +304,6 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 		return plan, nil
 	}
 
-	plan.Seed = seedOf(req)
 	plan.Random, err = chance.Parse(strings.NewReader(req.GetRandom()))
 
 	return plan, err //nolint:wrapcheck // it names the line
@@ -333,6 +343,8 @@ func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
 			Failed:    number(member.Failed),
 			Ended:     number(member.Ended),
 			Error:     member.Error,
+
+			OcppVersion: string(member.OCPPVersion),
 		})
 	}
 
@@ -343,6 +355,8 @@ func fleetOf(group *fleet.Fleet) *vevseapi.Fleet {
 			Refused: int64(answers.Refused),
 			Average: durationpb.New(answers.Average()),
 			Longest: durationpb.New(answers.Longest),
+
+			OcppVersion: string(answers.OCPPVersion),
 		})
 	}
 

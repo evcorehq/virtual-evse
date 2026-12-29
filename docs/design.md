@@ -161,9 +161,11 @@ vevse tui --+            scripts, random events,       +-------> container cp002
   charging session.
 - A random event has a chance per charging session. The same seed gives the
   same draws.
+- The stations can speak several OCPP versions, in sequence or at random
+  ([ADR 0017](adr/0017-fleets-of-several-versions.md)).
 - The speed, 1x to 10x, shortens the waits only. EVerest keeps its normal
   clock.
-- The roadmap (phases F1 to F7) says what exists.
+- The roadmap (phases F1 to F8) says what exists.
 
 ## Flow of one test
 

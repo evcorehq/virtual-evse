@@ -2,7 +2,7 @@
 
 // Package ocpplog reads the OCPP message log that EVerest writes for a
 // station (OCPPmulti MessageLogPath, format "log"; see render.OCPPLogDir)
-// and checks the OCPP 1.6 or OCPP 2.1 session in it.
+// and checks the OCPP 1.6, 2.0.1 or 2.1 session in it.
 //
 // The log is EVerest's record of the frames it sent and received, so the
 // checks see the station's side of the connection: what the CSMS answered.
@@ -20,8 +20,8 @@ import (
 	"github.com/evcorehq/virtual-evse/profile"
 )
 
-// ErrMalformed is the error Parse wraps, with the ocpp16j error, when a
-// frame in the log is not an OCPP-J 1.6 message.
+// ErrMalformed is the error Parse wraps when a frame in the log is not an
+// OCPP-J message of the version of the station.
 var ErrMalformed = errors.New("ocpplog: malformed frame")
 
 // Frame is one OCPP-J message in the log.
@@ -47,17 +47,19 @@ const (
 	KindResult
 	// KindError is the refusal of a request.
 	KindError
+	// KindResultError is the refusal of an answer (OCPP 2.1 only).
+	KindResultError
 )
 
 // Message is an OCPP-J message of one of the versions.
 type Message struct {
 	// ID ties an answer to its request.
 	ID string
-	// Action is the action of a request.
+	// Action is the action of a request or of a SEND.
 	Action string
-	// ErrorCode is the code of a refusal.
-	ErrorCode string
-	// Payload is the payload of a request or of an answer.
+	// ErrorCode and ErrorText are the code and the description of a refusal.
+	ErrorCode, ErrorText string
+	// Payload is the payload of a request, of a SEND or of an answer.
 	Payload json.RawMessage
 	Kind    Kind
 }

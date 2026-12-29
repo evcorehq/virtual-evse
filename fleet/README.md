@@ -13,32 +13,46 @@ once per charging session. Meanwhile [Fleet.Status] returns a snapshot,
 [Fleet.Do] does an action by hand, and [Fleet.SetSpeed] changes the speed of the
 waits.
 
-The package reads the OCPP 1.6 messages of the stations to count the sessions: a
-session is completed when the CSMS accepted StartTransaction and answered
-StopTransaction. It sends no message and holds no verdict on OCPP rules.
+The stations can speak different OCPP versions (ADR 0017): with Plan.Versions,
+the stations take them in sequence, or at random. [Plan.Identities] says which
+station gets which version. A random draw depends only on the seed of the plan.
+
+The package reads the OCPP messages of the stations to count the sessions: a
+session is completed when the CSMS accepted the start of its transaction and
+answered the end. That is StartTransaction and StopTransaction in OCPP 1.6, and
+TransactionEvent in OCPP 2.0.1 and 2.1. The package sends no message and holds
+no verdict on OCPP rules.
 
 ## Example
 
-The CSMS must know the stations and cards of a fleet before it starts.
+The CSMS must know the stations and cards of a fleet before it starts. The
+stations take the versions in sequence.
 
 ```go
 const (
-    count = 100
-    first = 0
-    last  = count - 1
+    count = 4
 )
 
-identities := fleet.Identities("cp", count)
+var plan fleet.Plan
 
-fmt.Println(identities[first].StationID, identities[first].Card)
-fmt.Println(identities[last].StationID, identities[last].Card)
+plan.Profile.StationID = "cp"
+plan.Count = count
+plan.Versions = []profile.Version{
+    profile.OCPP16, profile.OCPP201, profile.OCPP21,
+}
+
+for _, one := range plan.Identities() {
+    fmt.Println(one.StationID, one.Card, one.OCPPVersion)
+}
 ```
 
 Output:
 
 ```text
-cp001 EC000001
-cp100 EC000064
+cp001 EC000001 1.6
+cp002 EC000002 2.0.1
+cp003 EC000003 2.1
+cp004 EC000004 1.6
 ```
 
 ## Config
@@ -54,13 +68,12 @@ cp100 EC000064
 
 | Name | What it is |
 | --- | --- |
-| [`Answers`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Answers) | Answers says how the CSMS answered one kind of request. |
+| [`Answers`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Answers) | Answers says how the CSMS answered one kind of request of the stations that speak one OCPP version. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Config) | Config is what a fleet needs. |
 | [`Entry`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Entry) | Entry is one thing that happened in a fleet. |
 | [`Fleet`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet) | Fleet is a group of stations. |
 | [`New`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#New) | New checks the plan and returns a fleet that has not started. |
 | [`Identity`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Identity) | Identity is what a CSMS must know to accept a station. |
-| [`Identities`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Identities) | Identities returns the identities of a fleet of count stations, whose station identities start with prefix. |
 | [`Plan`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan) | Plan says what a fleet is and does. |
 | [`State`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#State) | State is what a station of a fleet does. |
 | [`Waiting`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Waiting) | Waiting stations have not started yet. |
@@ -91,4 +104,5 @@ then run `make readmes`._
 [Fleet.SetSpeed]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet.SetSpeed
 [Fleet.Status]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet.Status
 [New]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#New
+[Plan.Identities]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan.Identities
 [Plan]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan

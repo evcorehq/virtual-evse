@@ -36,8 +36,16 @@ const (
 type Plan struct {
 	// Profile is shared by every station. Its StationID is the start of
 	// each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
-	// needs OCPP 1.6, one EVSE and security profile 0 or 1.
+	// needs one EVSE and security profile 0 or 1.
 	Profile profile.Profile
+	// Versions are the OCPP versions of the fleet (ADR 0017). The stations
+	// take them in sequence, and start again after the last one. A version
+	// that is there twice gets twice the stations. Without Versions every
+	// station speaks the version of the profile.
+	Versions []profile.Version
+	// RandomVersions gives each station one of Versions at random instead,
+	// so a small fleet can miss one.
+	RandomVersions bool
 	// Count is the number of stations, 1 to [MaxCount].
 	Count int
 	// Script runs once per session on each station. An empty one leaves
@@ -52,7 +60,7 @@ type Plan struct {
 	Speed int
 	// Random holds the random events, nil for none. They need a script.
 	Random chance.Table
-	// Seed fixes the draws of the random events.
+	// Seed fixes the draws of the random versions and events.
 	Seed uint64
 }
 
@@ -60,20 +68,25 @@ type Plan struct {
 type Identity struct {
 	// StationID is the identity of the station.
 	StationID string
+	// OCPPVersion is the version that the station speaks.
+	OCPPVersion profile.Version
 	// Card is the token of a "token" step without an ID.
 	Card string
 }
 
-// Identities returns the identities of a fleet of count stations, whose
-// station identities start with prefix.
-func Identities(prefix string, count int) []Identity {
-	identities := make([]Identity, count)
+// Identities returns the identity of every station, in order. It needs only
+// the profile, the count, the versions and the seed of the plan. The same
+// seed gives the same versions.
+func (p Plan) Identities() []Identity {
+	identities := make([]Identity, p.Count)
 
 	for index := range identities {
 		number := index + one
 		identities[index] = Identity{
-			StationID: fmt.Sprintf(idFormat, prefix, number),
-			Card:      fmt.Sprintf(cardForm, number),
+			StationID: fmt.Sprintf(idFormat, p.Profile.StationID,
+				number),
+			OCPPVersion: p.versionOf(number),
+			Card:        fmt.Sprintf(cardForm, number),
 		}
 	}
 
@@ -96,23 +109,44 @@ func (p Plan) Validate() error {
 		return invalid("the sessions and the ramp cannot be negative")
 	case len(p.Random) > none && len(p.Script) == none:
 		return invalid("random events need a script")
+	case p.RandomVersions && len(p.Versions) == none:
+		return invalid("random versions need a list of versions")
 	default:
 		return p.checkProfile()
 	}
 }
 
+// versionOf returns the version of a station by its number, from 1.
+func (p Plan) versionOf(number int) profile.Version {
+	switch {
+	case len(p.Versions) == none:
+		return p.Profile.OCPPVersion
+	case p.RandomVersions:
+		return p.Versions[chance.Pick(p.Seed, number, len(p.Versions))]
+	default:
+		return p.Versions[(number-one)%len(p.Versions)]
+	}
+}
+
 func (p Plan) checkProfile() error {
-	last := Identities(p.Profile.StationID, p.Count)[p.Count-one]
+	last := p.Identities()[p.Count-one] // it has the longest identity
 
 	err := p.profileOf(last).Validate()
 	if err != nil {
 		return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
 	}
 
+	// A version is wrong also when no station has it.
+	for _, version := range p.Versions {
+		last.OCPPVersion = version
+
+		err = p.profileOf(last).Validate()
+		if err != nil {
+			return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
+		}
+	}
+
 	switch {
-	case p.Profile.OCPPVersion != profile.OCPP16:
-		return invalid("a fleet speaks OCPP 1.6, not %s",
-			p.Profile.OCPPVersion)
 	case p.Profile.EVSEs != onlyEVSE:
 		return invalid("a fleet station has 1 EVSE, not %d", p.Profile.EVSEs)
 	case p.Profile.SecurityProfile > profile.SecurityProfileBasic:
@@ -131,6 +165,7 @@ func invalid(format string, args ...any) error {
 func (p Plan) profileOf(identity Identity) profile.Profile {
 	prof := p.Profile
 	prof.StationID = identity.StationID
+	prof.OCPPVersion = identity.OCPPVersion
 
 	if prof.MeterInterval == none {
 		prof.MeterInterval = MeterInterval

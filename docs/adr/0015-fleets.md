@@ -62,8 +62,9 @@ EVerest station.
    Octane must give the same result on every run, so random events and charger
    behaviour stay here.
 
-The first version covers OCPP 1.6, one EVSE per charger, and security
-profiles 0 and 1.
+The first version covers OCPP 1.6 (since
+[ADR 0017](0017-fleets-of-several-versions.md) also 2.0.1 and 2.1), one
+EVSE per charger, and security profiles 0 and 1.
 
 ## Alternatives
 

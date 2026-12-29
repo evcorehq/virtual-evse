@@ -7,14 +7,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/evcorehq/ocpp16j"
-	"github.com/evcorehq/ocpp16messages/starttransaction"
-	"github.com/evcorehq/ocpp16messages/stoptransaction"
+	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/station"
 )
-
-// NoTransaction is the TransactionID of an [Exchange] that names none.
-const NoTransaction = 0
 
 const noTime = 0
 
@@ -22,16 +17,22 @@ const noTime = 0
 type Exchange struct {
 	Result
 
+	// Action is the OCPP action of the request.
+	Action string
 	// Took is the time from the request to the answer.
 	Took time.Duration
-	// TransactionID is the transactionId of StartTransaction.conf or
-	// StopTransaction.req, and [NoTransaction] for the others.
-	TransactionID int32
+	// TransactionID is the transaction that Phase is about. It is empty when
+	// the messages name none.
+	TransactionID string
+	// Phase says what the exchange means for the transaction.
+	Phase Phase
 }
 
-// Exchanges pairs the requests of an OCPP 1.6 station with their answers,
-// message by message. Make one with [NewExchanges].
+// Exchanges pairs the requests of a station with their answers, message by
+// message. Make one with [NewExchanges].
 type Exchanges struct {
+	rules   session
+	problem error
 	waiting map[string]request
 }
 
@@ -40,24 +41,31 @@ type request struct {
 	call Message
 }
 
-// NewExchanges returns an empty pairing.
-func NewExchanges() *Exchanges {
-	return &Exchanges{waiting: map[string]request{}}
+// NewExchanges returns an empty pairing for a station that speaks version.
+// With an unknown version, each call of Next returns [ErrVersion].
+func NewExchanges(version profile.Version) *Exchanges {
+	rules, err := sessionOf(version)
+
+	return &Exchanges{
+		rules: rules, problem: err, waiting: map[string]request{},
+	}
 }
 
 // Next takes the next message. It returns true when the message answers a
 // request of the station. The [Result] passes as in [Check]; a request that
 // is no step of a session passes with any CALLRESULT.
 func (e *Exchanges) Next(msg station.Message) (Exchange, bool, error) {
-	message, err := parse16([]byte(msg.Text))
+	if e.problem != nil {
+		return noExchange(), false, e.problem
+	}
+
+	message, err := e.rules.parse([]byte(msg.Text))
 	if err != nil {
 		return noExchange(), false, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
 
-	isCall := message.Kind == KindCall
-
 	if msg.Sent {
-		if isCall {
+		if message.Kind == KindCall {
 			e.waiting[message.ID] = request{call: message, sent: msg.Time}
 		}
 
@@ -65,63 +73,39 @@ func (e *Exchanges) Next(msg station.Message) (Exchange, bool, error) {
 	}
 
 	asked, known := e.waiting[message.ID]
-	if isCall || !known {
+	isAnswer := message.Kind == KindResult || message.Kind == KindError
+
+	if !isAnswer || !known {
 		return noExchange(), false, nil
 	}
 
 	delete(e.waiting, message.ID)
 
+	found := e.rules.trace(asked.call, message)
+
 	return Exchange{
-		Result:        judgeAny(asked.call.Action, message),
+		Result:        e.rules.judgeAny(found.step, message),
+		Action:        asked.call.Action,
 		Took:          msg.Time.Sub(asked.sent),
-		TransactionID: transactionOf(asked.call, message),
+		TransactionID: found.transactionID,
+		Phase:         found.phase,
 	}, true, nil
 }
 
 func noExchange() Exchange {
 	return Exchange{
-		Result:        Result{Step: "", Passed: false, Detail: ""},
-		Took:          noTime,
-		TransactionID: NoTransaction,
+		Result: Result{Step: "", Passed: false, Detail: ""},
+		Action: "", Took: noTime, TransactionID: "", Phase: PhaseNone,
 	}
 }
 
 // judgeAny judges the answer to any request.
-func judgeAny(action string, answer Message) Result {
-	rules := session16()
-
+func (s session) judgeAny(step string, answer Message) Result {
 	// The checks of a step do not fit the answers to other requests.
-	if slices.Contains(rules.steps, action) || answer.Kind == KindError {
-		return rules.judgeAnswer(action, answer)
+	hasCheck := step == stepUpdated || slices.Contains(s.steps, step)
+	if hasCheck || answer.Kind == KindError {
+		return s.judgeAnswer(step, answer)
 	}
 
-	return Result{Step: action, Passed: true, Detail: "answered"}
-}
-
-// transactionOf returns the transactionId of the exchange. A payload that
-// is not valid has none; judgeAny reports it.
-func transactionOf(call, answer Message) int32 {
-	switch call.Action {
-	case StepStart:
-		if answer.Kind != KindResult {
-			return NoTransaction
-		}
-
-		conf, err := ocpp16j.DecodePayload[starttransaction.Conf](
-			answer.Payload)
-		if err != nil {
-			return NoTransaction
-		}
-
-		return conf.TransactionId().Value()
-	case StepStop:
-		req, err := ocpp16j.DecodePayload[stoptransaction.Req](call.Payload)
-		if err != nil {
-			return NoTransaction
-		}
-
-		return req.TransactionId().Value()
-	default:
-		return NoTransaction
-	}
+	return Result{Step: step, Passed: true, Detail: answeredDetail}
 }

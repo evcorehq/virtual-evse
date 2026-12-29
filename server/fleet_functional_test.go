@@ -34,6 +34,7 @@ func fleetPlan() *vevseapi.StartFleetRequest {
 		Profile: prof, Demand: testDemand(), Count: twoStations,
 		Script: fleetScript, Sessions: one, Ramp: durationpb.New(none),
 		Speed: none, Random: "", Seed: none, Force: true,
+		OcppVersions: nil, RandomVersions: false,
 	}
 }
 
@@ -256,6 +257,37 @@ func seedOf(t *testing.T, seed uint64) uint64 {
 	return now.GetFleet().GetSeed()
 }
 
+func TestStartFleet_versions(t *testing.T) {
+	t.Parallel()
+
+	conn, _, _ := dial(t)
+	client := vevseapi.NewFleetServiceClient(conn)
+
+	req := fleetPlan()
+	req.OcppVersions = []string{"2.1", "2.0.1"}
+
+	_, err := client.StartFleet(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now, err := client.GetFleet(t.Context(), &vevseapi.GetFleetRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for index, member := range now.GetFleet().GetStations() {
+		if member.GetOcppVersion() != req.GetOcppVersions()[index] {
+			t.Errorf("%s speaks %s", member.GetStationId(),
+				member.GetOcppVersion())
+		}
+	}
+
+	if now.GetFleet().GetSeed() != none {
+		t.Error("a sequence has a seed")
+	}
+}
+
 func TestStartFleet_invalid(t *testing.T) {
 	t.Parallel()
 
@@ -266,6 +298,9 @@ func TestStartFleet_invalid(t *testing.T) {
 		"count":  func(r *vevseapi.StartFleetRequest) { r.Count = -one },
 		"script": func(r *vevseapi.StartFleetRequest) { r.Script = dance },
 		"random": func(r *vevseapi.StartFleetRequest) { r.Random = dance },
+		"version": func(r *vevseapi.StartFleetRequest) {
+			r.OcppVersions = []string{dance}
+		},
 		"demand": func(r *vevseapi.StartFleetRequest) { r.Demand = nil },
 	} {
 		req := fleetPlan()

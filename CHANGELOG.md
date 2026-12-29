@@ -8,6 +8,34 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `fleet`: `Plan.Identities` replaces the function `Identities`, since the
+  identity of a station now has its OCPP version.
+- A station of OCPP 2.0.1 or 2.1 without a `meterInterval` sends no periodic
+  meter values, as the profile says. Before, it sent them every 120 s.
+
+### Features
+
+- A fleet speaks several OCPP versions
+  ([ADR 0017](docs/adr/0017-fleets-of-several-versions.md)):
+  `vevse fleet run --ocpp 1.6,2.0.1,2.1`. The stations take the versions in
+  sequence, or at random with `--ocpp-random`. The gRPC API has the new fields
+  `StartFleetRequest.ocpp_versions` and `random_versions`,
+  `FleetStation.ocpp_version` and `FleetAnswers.ocpp_version`.
+- `fleet status`, the summary and `vevse tui` show the version of each station,
+  and count the sessions and the answers of the CSMS per version. The JSON of
+  `fleet list` has the new member `ocpp_version`.
+- `profile.Profile.MeterInterval` works with OCPP 2.0.1 and 2.1 too.
+- `chance.Pick` draws one of several choices from a seed.
+- `rig/session.sh` runs a session of OCPP 2.0.1. `rig/fleet.sh` runs a fleet of
+  all three versions, and prints what a station of each one needs.
+
+### Bug Fixes
+
+- `vevse tui` names the action of OCPP 2.0.1 messages and of the messages that
+  only OCPP 2.1 has.
+
 ### Documentation
 
 - `tcsms` and `tcsms-load` replace `reference-csms` and `reference-csms-load`.

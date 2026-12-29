@@ -13,6 +13,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"github.com/evcorehq/virtual-evse/internal/ocpplog"
+	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/station"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 )
@@ -96,10 +97,19 @@ func (m *Model) openWatched(msg watchMsg) tea.Cmd {
 func (m *Model) follow(stationID string) tea.Cmd {
 	m.unfollow()
 
+	version := profile.OCPP16 // of a server that does not tell the version
+
+	for _, one := range m.fleet.GetStations() {
+		if one.GetStationId() == stationID && one.GetOcppVersion() != "" {
+			version = profile.Version(one.GetOcppVersion())
+		}
+	}
+
 	ctx, cancel := context.WithCancel(m.ctx)
 	opened := &traffic{
 		stationID: stationID, stop: cancel,
-		arrived: make(chan message, maxBatch), names: ocpplog.NewNames(),
+		arrived:  make(chan message, maxBatch),
+		names:    ocpplog.NewNames(version),
 		messages: nil, lines: nil, view: viewport.New(), ended: false,
 	}
 	opened.view.KeyMap = m.keys.view()

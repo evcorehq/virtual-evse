@@ -30,14 +30,15 @@ const (
 )
 
 // visible returns the stations that pass the filter: those with its text in
-// their identity or their state.
+// their identity, their state or their OCPP version.
 func (m *Model) visible() []*vevseapi.FleetStation {
 	text := strings.ToLower(m.filter.Value())
 
 	return slices.DeleteFunc(slices.Clone(m.fleet.GetStations()),
 		func(one *vevseapi.FleetStation) bool {
 			return !strings.Contains(strings.ToLower(one.GetStationId()),
-				text) && !strings.Contains(one.GetState(), text)
+				text) && !strings.Contains(one.GetState(), text) &&
+				!strings.Contains(one.GetOcppVersion(), text)
 		})
 }
 
@@ -122,6 +123,7 @@ func (m *Model) fillStations(width, height int) {
 			{Title: "", Width: markWidth},
 			{Title: "State", Width: stateWidth},
 			{Title: stationTitle, Width: idWidth},
+			{Title: "OCPP", Width: versionWidth},
 			{Title: "Session", Width: numberWidth},
 			{Title: "Done", Width: numberWidth},
 			{Title: "Failed", Width: numberWidth},
@@ -154,7 +156,7 @@ func (m *Model) stationRow(one *vevseapi.FleetStation) table.Row {
 	return table.Row{
 		space + space + mark, m.stateText(one),
 		name.Render(clean(one.GetStationId())),
-		count(one.GetSession()), count(one.GetCompleted()),
+		clean(one.GetOcppVersion()), count(one.GetSession()), count(one.GetCompleted()),
 		count(one.GetFailed()), count(one.GetEnded()), m.stepText(one),
 	}
 }

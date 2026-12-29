@@ -192,3 +192,26 @@ func checkOdds(t *testing.T, table chance.Table) {
 		}
 	}
 }
+
+func TestPick(t *testing.T) {
+	t.Parallel()
+
+	const seed, stations, choices, least = 3, 300, 3, 60
+
+	counts := make([]int, choices)
+
+	for station := range stations {
+		picked := chance.Pick(seed, station+1, choices)
+		if picked != chance.Pick(seed, station+1, choices) {
+			t.Fatal("the same seed gives another number")
+		}
+
+		counts[picked]++
+	}
+
+	for choice, count := range counts {
+		if count < least {
+			t.Errorf("%d is picked %d times of 300", choice, count)
+		}
+	}
+}

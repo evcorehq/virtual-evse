@@ -15,7 +15,7 @@ import (
 
 // The steps of an OCPP 1.6 session, in order. Each is the Action of a
 // request the station sends (OCPP 1.6, chapter 6). Boot, authorize and meter
-// values are steps of an OCPP 2.1 session too.
+// values are steps of an OCPP 2.0.1 or 2.1 session too.
 const (
 	StepBoot      = string(ocpp16j.ActionBootNotification)
 	StepAuthorize = string(ocpp16j.ActionAuthorize)
@@ -31,6 +31,7 @@ func session16() session {
 			return call.Action == step
 		},
 		status: status16,
+		trace:  trace16,
 		steps: []string{
 			StepBoot, StepAuthorize, StepStart, StepMeter, StepStop,
 		},
@@ -45,7 +46,7 @@ func parse16(text []byte) (Message, error) {
 
 	read := Message{
 		ID: message.UniqueId().Value(), Action: "", ErrorCode: "",
-		Payload: nil, Kind: KindOther,
+		ErrorText: "", Payload: nil, Kind: KindOther,
 	}
 
 	switch message := message.(type) {
@@ -59,6 +60,7 @@ func parse16(text []byte) (Message, error) {
 	case ocpp16j.CallError:
 		read.Kind = KindError
 		read.ErrorCode = message.ErrorCode().String()
+		read.ErrorText = message.ErrorDescription()
 	default:
 	}
 
@@ -102,4 +104,35 @@ func status16(step string, payload []byte) (string, error) {
 	}
 
 	return status, nil
+}
+
+// trace16 finds the transactionId in StartTransaction.conf, where the CSMS
+// chooses it, or in StopTransaction.req. A payload that is not valid has none.
+func trace16(call, answer Message) trace {
+	found := trace{step: call.Action, transactionID: "", phase: PhaseNone}
+
+	switch call.Action {
+	case StepStart:
+		found.phase = PhaseStarted
+
+		if answer.Kind != KindResult {
+			return found
+		}
+
+		conf, err := ocpp16j.DecodePayload[starttransaction.Conf](
+			answer.Payload)
+		if err == nil {
+			found.transactionID = conf.TransactionId().String()
+		}
+	case StepStop:
+		found.phase = PhaseEnded
+
+		req, err := ocpp16j.DecodePayload[stoptransaction.Req](call.Payload)
+		if err == nil {
+			found.transactionID = req.TransactionId().String()
+		}
+	default:
+	}
+
+	return found
 }

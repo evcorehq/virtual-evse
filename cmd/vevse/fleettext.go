@@ -5,6 +5,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -23,6 +25,7 @@ const (
 	padChar   = ' '
 	noFlags   = 0
 	header    = 1
+	oneGroup  = 1
 	roundTime = time.Millisecond
 )
 
@@ -101,23 +104,51 @@ func summaryText(state *vevseapi.Fleet) string {
 	}
 
 	if state.GetSeed() != noSeed {
-		text += fmt.Sprintf("\nseed of the random events: %d", state.GetSeed())
+		text += fmt.Sprintf("\nseed: %d", state.GetSeed())
 	}
+
+	text += versionsText(state)
 
 	if len(state.GetAnswers()) == minWidth {
 		return text
 	}
 
-	lines := []string{"ANSWERS OF THE CSMS\tCOUNT\tREFUSED\tAVERAGE\tLONGEST"}
+	lines := []string{"ANSWERS OF THE CSMS\tOCPP\tCOUNT\tREFUSED\tAVERAGE\tLONGEST"}
 
 	for _, one := range state.GetAnswers() {
-		lines = append(lines, fmt.Sprintf("%s\t%d\t%d\t%s\t%s",
-			one.GetAction(), one.GetCount(), one.GetRefused(),
+		lines = append(lines, fmt.Sprintf("%s\t%s\t%d\t%d\t%s\t%s",
+			one.GetAction(), one.GetOcppVersion(), one.GetCount(), one.GetRefused(),
 			one.GetAverage().AsDuration().Round(roundTime),
 			one.GetLongest().AsDuration().Round(roundTime)))
 	}
 
 	return text + "\n\n" + table(lines)
+}
+
+// versionsText returns a table with the counts of each OCPP version, or
+// nothing when all stations speak the same one.
+func versionsText(state *vevseapi.Fleet) string {
+	groups := map[string][]*vevseapi.FleetStation{}
+
+	for _, one := range state.GetStations() {
+		version := one.GetOcppVersion()
+		groups[version] = append(groups[version], one)
+	}
+
+	if len(groups) <= oneGroup {
+		return ""
+	}
+
+	lines := []string{"OCPP\tSTATIONS\tCOMPLETED\tFAILED\tENDED"}
+
+	for _, version := range slices.Sorted(maps.Keys(groups)) {
+		//nolint:exhaustruct_v5 // the stations are all that counts
+		sum := totalsOf(&vevseapi.Fleet{Stations: groups[version]})
+		lines = append(lines, fmt.Sprintf("%s\t%d\t%d\t%d\t%d", version,
+			len(groups[version]), sum.completed, sum.failed, sum.ended))
+	}
+
+	return "\n\n" + table(lines)
 }
 
 // machineText returns the load of the machine.
@@ -134,11 +165,12 @@ func machineText(now *vevseapi.Machine) string {
 func statusText(state *vevseapi.Fleet) string {
 	lines := make([]string, minWidth, header+len(state.GetStations()))
 	lines = append(lines,
-		"STATION\tSTATE\tSESSION\tCOMPLETED\tFAILED\tENDED\tSTEP\tERROR")
+		"STATION\tOCPP\tSTATE\tSESSION\tCOMPLETED\tFAILED\tENDED\tSTEP\tERROR")
 
 	for _, one := range state.GetStations() {
-		lines = append(lines, fmt.Sprintf("%s\t%s\t%d\t%d\t%d\t%d\t%s\t%s",
-			one.GetStationId(), one.GetState(), one.GetSession(),
+		lines = append(lines, fmt.Sprintf("%s\t%s\t%s\t%d\t%d\t%d\t%d\t%s\t%s",
+			one.GetStationId(), one.GetOcppVersion(), one.GetState(),
+			one.GetSession(),
 			one.GetCompleted(), one.GetFailed(), one.GetEnded(),
 			one.GetStep(), one.GetError()))
 	}

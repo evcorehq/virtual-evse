@@ -18,6 +18,7 @@ import (
 
 const (
 	cmdFleet   = "fleet"
+	argOCPP    = "--ocpp"
 	cmdStatus  = "status"
 	argCount   = "--count"
 	argScript  = "--script"
@@ -170,10 +171,49 @@ func TestFleetList(t *testing.T) {
 	got = runCLI(t, cmdFleet, cmdList, argProfile, fleetProfile(t),
 		argCount, countOne, argOutput, outputJSON)
 
-	const want = `[{"station_id":"cp001","card":"EC000001"}]` + "\n"
+	const want = `[{"station_id":"cp001","card":"EC000001",` +
+		`"ocpp_version":"1.6"}]` + "\n"
 
 	if got.stdout != want {
 		t.Errorf("JSON: %+v", got)
+	}
+}
+
+func TestFleetList_versions(t *testing.T) {
+	t.Parallel()
+
+	versions := func(args ...string) string {
+		got := runCLI(t, append([]string{
+			cmdFleet, cmdList, argProfile, fleetProfile(t), argCount, "4",
+			argOCPP, "1.6, 2.0.1,2.1", argOutput, outputJSON,
+		}, args...)...)
+
+		var list []struct {
+			Version string `json:"ocpp_version"` //nolint:tagliatelle // .proto
+		}
+
+		err := json.Unmarshal([]byte(got.stdout), &list)
+		if err != nil {
+			t.Fatalf("%v: %+v", err, got)
+		}
+
+		var text []string
+		for _, one := range list {
+			text = append(text, one.Version)
+		}
+
+		return strings.Join(text, " ")
+	}
+
+	if got := versions(); got != "1.6 2.0.1 2.1 1.6" {
+		t.Errorf("in sequence: %s", got)
+	}
+
+	const random, seed = "--ocpp-random", "--seed"
+
+	drawn := versions(random, seed, "1")
+	if again := versions(random, seed, "1"); again != drawn {
+		t.Error("the same seed gives other versions")
 	}
 }
 
@@ -212,6 +252,15 @@ func TestFleet_exitCodes(t *testing.T) {
 		},
 		"too many stations": {
 			[]string{cmdList, argProfile, prof, argCount, "101"}, exitUsage,
+		},
+		"random versions without a seed": {
+			[]string{
+				cmdList, argProfile, prof, argOCPP, "1.6,2.1",
+				"--ocpp-random",
+			}, exitUsage,
+		},
+		"unknown version": {
+			[]string{cmdStart, argProfile, prof, argOCPP, "3"}, exitRefused,
 		},
 		"script file missing": {
 			[]string{
