@@ -934,6 +934,26 @@ func TestStation_startsAgainWhileReading(t *testing.T) {
 	wantTexts(t, model, "{66}", "live")
 }
 
+// A user who goes to the start while the messages come again stays there.
+func TestStation_startsAgainThenHome(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 1)
+	open(model, cp1)
+	arrive(model, 60)
+	press(model, "0", keyUp, keyUp, keyUp)
+
+	model.Update(trafficMsg{from: model.traffic, messages: nil})
+	model.Update(tickMsg{})
+	arrive(model, 10)
+	press(model, "home")
+	arrive(model, 50)
+
+	if got := model.traffic.view.YOffset(); got != 0 {
+		t.Errorf("shows line %d, want 0", got)
+	}
+}
+
 // The new stream also brings the messages that the screen let go.
 func TestStation_startsAgainAfterALongHistory(t *testing.T) {
 	t.Parallel()

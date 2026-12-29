@@ -84,11 +84,16 @@ func within(wanted, safe int) (int, error) {
 
 // stopMember stops a station that the guard of the fleet gave up.
 func (s *Server) stopMember(ctx context.Context, stationID string) {
+	run, err := s.currentFleet()
+	if err != nil {
+		return // StopAll stops every station
+	}
+
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
 	defer cancel()
 
 	// StopFleet and StopAll remove what is left.
-	_ = s.stopEach(ctx, s.takeStations([]string{stationID}))
+	_ = s.stopEach(ctx, s.takeStations(run, []string{stationID}))
 }
 
 // machineOf returns the load for the API, or nothing when nobody measured.

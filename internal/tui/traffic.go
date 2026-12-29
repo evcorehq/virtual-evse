@@ -43,9 +43,9 @@ type traffic struct {
 	ended bool
 	// isOld tells that the messages are those of the stream before.
 	isOld bool
-	// start is the time of the first message of the stream. A station that
-	// started again has a new history, so it differs there.
-	start time.Time
+	// start is the time and the text of the first message of the stream. A
+	// station that started again has a new history, so it differs there.
+	start string
 	// dropped is the number of old messages that the screen let go.
 	dropped int
 	// place is the line that the user reads, counted from the start of the
@@ -123,7 +123,7 @@ func (m *Model) follow(stationID string) tea.Cmd {
 		arrived:  make(chan message, maxBatch),
 		names:    ocpplog.NewNames(version),
 		messages: nil, lines: nil, view: viewport.New(), ended: false,
-		isOld: false, start: time.Time{}, dropped: none, place: noPlace,
+		isOld: false, start: "", dropped: none, place: noPlace,
 	}
 	opened.view.KeyMap = m.keys.view()
 	m.traffic = opened
@@ -236,8 +236,10 @@ func (t *traffic) add(colors *theme, batch []message) {
 		t.forget()
 	}
 
-	start := batch[none].GetTime().AsTime()
-	if len(t.messages) == none && !start.Equal(t.start) {
+	first := batch[none]
+	start := first.GetTime().AsTime().String() + first.GetText()
+
+	if len(t.messages) == none && start != t.start {
 		t.start, t.place = start, noPlace // the line is not in this history
 		t.view.GotoBottom()
 	}
@@ -307,6 +309,10 @@ func (t *traffic) scroll(msg tea.KeyPressMsg, keys *keyMap) {
 	switch {
 	case key.Matches(msg, keys.first):
 		t.view.GotoTop()
+
+		if t.place != noPlace {
+			t.place = none // the start of the stream
+		}
 	case key.Matches(msg, keys.last):
 		t.view.GotoBottom()
 

@@ -307,10 +307,13 @@ func (s *Server) RebootStation(
 
 	err = statusOf(s.reboot(ctx, req.GetStationId(), found))
 
-	// FailedPrecondition: it did not run, so nothing changed. Aborted: it
-	// is stopped already.
+	s.mu.Lock()
+	wasStopped := found.isUnwanted // reboot did what is left to do
+	s.mu.Unlock()
+
+	// FailedPrecondition: it did not run, so nothing changed.
 	if err != nil && status.Code(err) != codes.FailedPrecondition &&
-		status.Code(err) != codes.Aborted {
+		!wasStopped {
 		ctx, cancel := context.WithTimeout(
 			context.WithoutCancel(ctx), stopLimit)
 		defer cancel()

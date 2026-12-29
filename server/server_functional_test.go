@@ -572,6 +572,7 @@ func TestRebootStation_forgetsAStationThatDoesNotComeBack(t *testing.T) {
 	}{
 		{codes.DeadlineExceeded, nil, true},
 		{codes.DeadlineExceeded, station.ErrNotRunning, true},
+		{codes.Aborted, nil, true},
 		{codes.DeadlineExceeded, errStop, false}, // it may still run
 		{codes.FailedPrecondition, nil, false},   // it did not run
 	} {

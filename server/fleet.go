@@ -232,7 +232,7 @@ func (s *Server) StopFleet(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
 	defer cancel()
 
-	err = s.stopEach(ctx, s.takeStations(run.stationIDs))
+	err = s.stopEach(ctx, s.takeStations(run, run.stationIDs))
 
 	s.mu.Lock()
 	if s.fleet == run {
@@ -258,14 +258,20 @@ func (s *Server) currentFleet() (*fleetRun, error) {
 	return s.fleet, nil
 }
 
-// takeStations returns the named stations of the fleet. A client can have
-// started a station with the same identity before the fleet. That one is not
-// taken.
-func (s *Server) takeStations(stationIDs []string) map[string]*entry {
+// takeStations returns the named stations of the fleet, or none when another
+// fleet runs by now: its stations can have the same identities. A client can
+// have started a station with such an identity before the fleet. That one is
+// not taken either.
+func (s *Server) takeStations(
+	run *fleetRun, stationIDs []string,
+) map[string]*entry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	taken := map[string]*entry{}
+	if s.fleet != run {
+		return taken
+	}
 
 	for _, stationID := range stationIDs {
 		found, ok := s.stations[stationID]
