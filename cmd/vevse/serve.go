@@ -40,9 +40,6 @@ const (
 	backendDocker  = "docker"
 )
 
-// defaultImage is the image that CI builds from the main branch.
-const defaultImage = "ghcr.io/evcorehq/virtual-evse:main"
-
 // serveFlags are the flags of vevse serve.
 type serveFlags struct {
 	grpc    string
@@ -84,7 +81,7 @@ func newServe() *cobra.Command {
 		"MQTT broker program of the process backend")
 	cmd.Flags().StringVar(&flags.backend, "backend", backendProcess,
 		"where stations run: process or docker")
-	cmd.Flags().StringVar(&flags.image, "image", defaultImage,
+	cmd.Flags().StringVar(&flags.image, "image", imageOf(version()),
 		"virtual-evse image of the docker backend")
 
 	return cmd

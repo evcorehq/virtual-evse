@@ -53,7 +53,7 @@ Upstream ships SIL configurations in `config/`, for example
 ```text
 +----------------------------- vevse (one binary) ---------------------------+
 |                                                                            |
-|  Surfaces:  CLI  |  TUI  |  web page  |  gRPC API                          |
+|  Surfaces:  CLI  |  TUI  |  gRPC API                                       |
 |                         |                                                  |
 |                         v                                                  |
 |  Station API --> Scenario driver (MQTT) --> EVerest MQTT broker            |
@@ -66,9 +66,10 @@ Upstream ships SIL configurations in `config/`, for example
 +----------------------------------------------------------------------------+
 ```
 
-1. **Station profile.** A YAML file in our format: OCPP version, station
-   identity, CSMS URL, security profile and credentials, number of EVSEs,
-   connector type, maximum current, vendor, model, firmware version.
+1. **Station profile.** A JSON file with the fields of `vevse.v1.Profile`: OCPP
+   version, station identity, CSMS URL, security profile and credentials,
+   number of EVSEs, connector type, maximum current, vendor, model, firmware
+   version.
 2. **Config renderer.** Turns a profile into the files EVerest reads: the
    manager YAML for the `OCPPmulti` module, plus the OCPP settings: the legacy
    1.6 JSON file (`ChargePointConfigPath`) or the device model component
@@ -84,12 +85,13 @@ Upstream ships SIL configurations in `config/`, for example
 4. **Scenario driver.** Publishes physical events on MQTT and waits for EVerest
    events.
 5. **OCPP recorder.** A WebSocket proxy between EVerest and the CSMS. It
-   records every frame with a time stamp and the direction. It can also delay
-   or drop frames. It sits outside EVerest, so it works the same for every
-   OCPP version ([ADR 0007](adr/0007-ocpp-recorder.md)).
+   will record every frame with a time stamp and the direction, and delay or
+   drop frames. Today it only cuts the connection (`internal/relay`). It
+   sits outside EVerest, so it works the same for every OCPP version
+   ([ADR 0007](adr/0007-ocpp-recorder.md)).
 6. **Station API.** The Go package that every surface calls. The surfaces
    never talk to EVerest or Docker directly.
-7. **Surfaces.** The CLI, the TUI, the web page and the gRPC API
+7. **Surfaces.** The CLI, the TUI and the gRPC API
    ([ADR 0013](adr/0013-user-surfaces.md)). Octane uses the gRPC API through
    a generated client. The MIT licence lets it import our Go client
    ([ADR 0014](adr/0014-licence-mit.md)).
@@ -98,12 +100,11 @@ Upstream ships SIL configurations in `config/`, for example
 
 | Way | Example |
 | --- | --- |
-| CLI, native | `vevse station start --profile cp01.yaml`, then `vevse evse plug-in --evse 1` |
+| CLI, native | `vevse station start --profile station.json`, then `vevse evse plug-in --evse 1` |
 | CLI, script | `vevse run session.txt --station cp01 --speed 10` (one action per line) |
 | TUI | `vevse tui`: stations, EVSE states and live OCPP frames, with keys for plug in, token, unplug, fault |
-| Web page | `vevse serve --http 127.0.0.1:8080`: the same view and buttons in a browser (templ, htmx, Alpine.js) |
-| Docker | `docker run --rm -it ghcr.io/evcorehq/virtual-evse:main vevse tui` |
-| GitHub Action | `uses: evcorehq/virtual-evse@v1` with `csms-url`, `ocpp-version` and `script` |
+| Docker | `vevse serve --backend docker`: one container per station |
+| CI | A job in the image, on GitHub Actions or GitLab CI ([ci.md](ci.md)) |
 | Octane | A behaviour-tier story; Octane calls `vevse serve --grpc` |
 
 A long-running `vevse serve` owns the stations. The TUI and every single CLI
@@ -112,8 +113,8 @@ command are clients of that server over the gRPC API, found with
 in a container, for example:
 
 ```text
-docker run -d -p 127.0.0.1:50051:50051 ghcr.io/evcorehq/virtual-evse:main
-vevse --server 127.0.0.1:50051 station start --profile cp01.yaml   # native CLI
+docker run -d -p 127.0.0.1:50051:50051 ghcr.io/evcorehq/virtual-evse:0.2.0
+vevse --server 127.0.0.1:50051 station start --profile station.json   # native CLI
 docker exec <container> vevse evse plug-in --evse 1                # CLI in the container
 ```
 

@@ -327,6 +327,28 @@ func TestCars_ofTheRig(t *testing.T) {
 	}
 }
 
+func TestExamples(t *testing.T) {
+	t.Parallel()
+
+	const stations, versions = 3, 3
+
+	got, err := planOf(t, argConfig, "../../examples/fleet.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.GetCount() != stations || len(got.GetOcppVersions()) != versions {
+		t.Errorf("got %d stations of %q", got.GetCount(), got.GetOcppVersions())
+	}
+
+	var prof vevseapi.Profile
+
+	err = readProfile("../../examples/station.json", &prof)
+	if err != nil || prof.GetStationId() != stationID {
+		t.Errorf("got station %q, %v", prof.GetStationId(), err)
+	}
+}
+
 // wantPlan checks the cars and the script that the flags give.
 func wantPlan(t *testing.T, name, cars, script string, args ...string) {
 	t.Helper()

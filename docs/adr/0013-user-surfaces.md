@@ -1,6 +1,7 @@
 # ADR 0013: One binary, four ways to use it
 
-- **Status:** Accepted
+- **Status:** Accepted. The GitHub Action is superseded by
+  [ADR 0020](0020-release-images-and-ci-jobs.md)
 - **Date:** 2026-12-02
 
 ## Context
@@ -20,6 +21,9 @@ feature added once works everywhere.
 | TUI | `vevse tui` | [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles), [Huh](https://github.com/charmbracelet/huh), [Lip Gloss](https://github.com/charmbracelet/lipgloss) | Interactive use in a terminal |
 | Web page | `vevse serve --http :8080` | [templ](https://templ.guide), [htmx](https://htmx.org), [Alpine.js](https://alpinejs.dev) | A very basic page: station state, buttons for physical events, recent OCPP frames |
 | gRPC API | `vevse serve --grpc :50051` | gRPC | Octane and other programs ([ADR 0008](0008-octane-integration.md)) |
+
+(On 2026-12-29 the web page is not built. It stays in the
+[roadmap](../roadmap.md), phase 5.)
 
 Rules for the CLI:
 

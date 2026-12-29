@@ -1,0 +1,36 @@
+# A charging session against your CSMS, on GitHub Actions. Copy this file to
+# .github/workflows/, and session.sh to the path of the last step
+# (docs/ci.md).
+name: Charging session
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  session:
+    name: OCPP ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The job runs in the image, next to EVerest and vevse.
+    container: ghcr.io/evcorehq/virtual-evse:0.2.0
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["1.6", "2.0.1", "2.1"]
+    services:
+      # Your CSMS. The job reaches it by this name, on the port that it
+      # listens on inside its container.
+      csms:
+        image: ghcr.io/your-company/your-csms:latest
+    steps:
+      - uses: actions/checkout@v7
+      # The CSMS must know the station cp001 and accept the card AABBCCDD.
+      # Create both here if it does not.
+      - name: Charge
+        env:
+          CSMS_URL: ws://csms:9000/
+          OCPP_VERSION: ${{ matrix.version }}
+        run: bash charging/session.sh

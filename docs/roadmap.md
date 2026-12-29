@@ -1,6 +1,6 @@
 # Roadmap
 
-Last reviewed: 2026-12-25.
+Last reviewed: 2026-12-29.
 
 Each phase ends with a check that anyone can repeat. Each phase is one or more
 small pull requests. Work in Octane is marked "(Octane)".
@@ -102,13 +102,12 @@ with phase 6).
 - `vevse serve --http`: a very basic page with the same view and buttons,
   built with templ, htmx (with server-sent events for live frames) and
   Alpine.js, all embedded in the binary.
-- GitHub Action in `action/` that starts a station from the image and runs a
-  command file.
-- Release with goreleaser: binaries for Linux and macOS, the image, the
-  Action.
+- Done on 2026-12-29, without an Action of our own: a job for GitHub Actions and
+  one for GitLab CI ([ci.md](ci.md)), and an image per release.
+- Release with goreleaser: binaries for Linux and macOS.
 
 Done when: the same session can be driven from the CLI, the TUI, the web page
-and a GitHub Actions workflow, and the first release is published.
+and a GitHub Actions workflow, and a release has the binaries.
 
 ## Phase 6: Octane behaviour tier (Octane)
 

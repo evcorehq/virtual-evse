@@ -1,0 +1,11 @@
+{
+  "ocppVersion": "1.6",
+  "stationId": "cp001",
+  "csmsUrl": "ws://host.docker.internal:9000/",
+  "evses": 1,
+  "connectorType": "cType2",
+  "maxCurrentA": 32,
+  "vendor": "evcore",
+  "model": "virtual-evse",
+  "firmwareVersion": "0.1"
+}

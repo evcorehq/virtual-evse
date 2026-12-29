@@ -43,7 +43,7 @@ func TestStationDir_joinsTheID(t *testing.T) {
 func testFlags(backendName string) *serveFlags {
 	return &serveFlags{
 		grpc: "", dataDir: "/var/lib/vevse", prefix: "", broker: "",
-		backend: backendName, image: defaultImage,
+		backend: backendName, image: imageOf(""),
 	}
 }
 

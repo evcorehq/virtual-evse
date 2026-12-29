@@ -70,7 +70,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		syscall.SIGTERM)
 	defer stop()
 
-	err := fang.Execute(ctx, root, fang.WithoutVersion(),
+	err := fang.Execute(ctx, root, fang.WithVersion(version()),
 		fang.WithErrorHandler(printError))
 	if err == nil {
 		return exitOK

@@ -15,6 +15,7 @@ on:
       - main
     paths:
       - "rig/**"
+      - "examples/ci/**"
       - "image/**"
       - "internal/ocpplog/**"
       - "internal/ocppfile/**"
@@ -116,6 +117,27 @@ jobs:
           # The next step uses the same engine.
           KEEP_UP: ${{ matrix.target == 'engine' && '1' || '0' }}
         run: rig/session.sh "$TARGET" rig-checkout "out/$TARGET"
+
+      # The script of docs/ci.md, in the image as a CI job runs it, with the
+      # card of the session before. The OCPP 2.1 job runs it with 2.0.1 too.
+      - name: Run the CI example
+        if: matrix.target == 'engine'
+        env:
+          VERSIONS: ${{ matrix.version == '2.1' && '2.0.1 2.1' || matrix.version }}
+        run: |
+          for version in $VERSIONS; do
+            # 501: this engine takes unknown stations.
+            code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              --request PUT --header 'Content-Type: application/json' \
+              --data "{\"ocppVersion\":\"$version\"}" \
+              "http://127.0.0.1:8100/v1/stations/VEVSE${version//./}")"
+            [ "$code" = 204 ] || [ "$code" = 501 ]
+            docker run --rm --network host --add-host csms:127.0.0.1 \
+              --volume "$PWD/examples/ci:/ci:ro" \
+              --env CSMS_URL=ws://csms:9000/ --env "OCPP_VERSION=$version" \
+              --env "STATION=VEVSE${version//./}" --env CARD=AABBCCDD \
+              virtual-evse:session bash /ci/session.sh
+          done
 
       # A pull request runs 3 stations, which takes about 2 minutes. 100 take
       # about 6, and need all of the runner (docs/load-run.md).
