@@ -12,13 +12,22 @@ import (
 	"testing"
 )
 
-// filePerm is the mode of the test log.
-const filePerm = 0o600
+// The modes of the test log and its folder.
+const (
+	filePerm = 0o600
+	dirPerm  = 0o700
+)
 
 func TestRun_session(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	// The name of a station can look like a file pattern.
+	dir := filepath.Join(t.TempDir(), "[cp001]")
+
+	err := os.Mkdir(dir, dirPerm)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	log, err := os.ReadFile("../../ocpplog/testdata/session16.log")
 	if err != nil {

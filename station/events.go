@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/mqtt"
@@ -78,14 +79,18 @@ type sessionEventJSON struct {
 
 // watcher is one Events subscriber.
 type watcher struct {
-	ctx context.Context //nolint:containedctx // ends this subscription
-	out chan Event
+	// news tells that queue has an event.
+	news chan struct{}
+
+	mu    sync.Mutex // guards queue
+	queue []Event
 }
 
 // Events streams the session events of every EVSE until ctx ends or the
-// station stops; then the channel closes. Each call gets every event from
-// the moment of the call. Read the channel promptly: the station waits
-// for a slow reader before it passes on the next event.
+// station stops; then the channel closes, and events that nobody has read
+// are lost. Each call gets every event from the moment of the call. The
+// station keeps the events for a slow reader, so end ctx when you stop
+// reading.
 func (s *Station) Events(ctx context.Context) (<-chan Event, error) {
 	s.mu.Lock()
 	running := s.bus != nil
@@ -96,45 +101,98 @@ func (s *Station) Events(ctx context.Context) (<-chan Event, error) {
 		return nil, ErrNotRunning
 	}
 
-	sub := &watcher{ctx: ctx, out: make(chan Event)}
+	const last = 1 // more news would say the same
+
+	sub := &watcher{
+		news: make(chan struct{}, last), mu: sync.Mutex{}, queue: nil,
+	}
+	out := make(chan Event)
 
 	s.watchMu.Lock()
 	s.watchers[sub] = struct{}{}
 	s.watchMu.Unlock()
 
 	go func() {
-		select {
-		case <-ctx.Done():
-			s.unwatch(sub)
-		case <-done: // forward closed every watcher
+		defer close(out)
+
+		for sub.pass(ctx, done, out) {
 		}
+
+		s.watchMu.Lock()
+		delete(s.watchers, sub)
+		s.watchMu.Unlock()
 	}()
 
-	return sub.out, nil
+	return out, nil
 }
 
-// unwatch removes and closes one watcher, if it is still registered.
-func (s *Station) unwatch(sub *watcher) {
-	s.watchMu.Lock()
-	defer s.watchMu.Unlock()
+// add keeps an event for the reader.
+func (w *watcher) add(event Event) {
+	w.mu.Lock()
+	w.queue = append(w.queue, event)
+	w.mu.Unlock()
 
-	_, ok := s.watchers[sub]
-	if ok {
-		delete(s.watchers, sub)
-		close(sub.out)
+	select {
+	case w.news <- struct{}{}:
+	default: // the reader has not looked since the last one
 	}
+}
+
+// take returns the events that wait, the oldest first.
+func (w *watcher) take() []Event {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	taken := w.queue
+	w.queue = nil
+
+	return taken
+}
+
+// pass waits for events and passes them to the reader. It reports whether to
+// go on, which ends with ctx or done. After a reboot, the new forward can
+// still add its events to a watcher of the old one. Those are not passed on,
+// because done is closed by then.
+func (w *watcher) pass(
+	ctx context.Context, done <-chan struct{}, out chan<- Event,
+) bool {
+	select {
+	case <-w.news:
+	case <-ctx.Done():
+		return false
+	case <-done:
+		return false
+	}
+
+	for _, event := range w.take() {
+		select {
+		case <-done:
+			return false
+		default:
+		}
+
+		select {
+		case out <- event:
+		case <-ctx.Done():
+			return false
+		case <-done:
+			return false
+		}
+	}
+
+	return true
 }
 
 // forward passes session events to the watchers until ctx ends or the
 // broker connection closes. It drains the heartbeats, which the client
-// would otherwise hold up. On return it closes every watcher, then done.
+// would otherwise hold up. On return it closes done, which ends every
+// watcher.
 func (s *Station) forward(
 	ctx context.Context,
 	beats, events <-chan mqtt.Message,
 	done chan<- struct{},
 ) {
 	defer close(done)
-	defer s.closeWatchers()
 
 	for s.forwardOne(ctx, beats, events) {
 	}
@@ -157,34 +215,20 @@ func (s *Station) forwardOne(
 
 		event, ok := parseEvent(msg)
 		if ok {
-			s.send(ctx, event)
+			s.send(event)
 		}
 
 		return true
 	}
 }
 
-func (s *Station) send(ctx context.Context, event Event) {
+// send passes an event to every watcher. It does not wait for the readers.
+func (s *Station) send(event Event) {
 	s.watchMu.Lock()
 	defer s.watchMu.Unlock()
 
 	for sub := range s.watchers {
-		select {
-		case sub.out <- event:
-		case <-sub.ctx.Done():
-		case <-ctx.Done():
-			return
-		}
-	}
-}
-
-func (s *Station) closeWatchers() {
-	s.watchMu.Lock()
-	defer s.watchMu.Unlock()
-
-	for sub := range s.watchers {
-		delete(s.watchers, sub)
-		close(sub.out)
+		sub.add(event)
 	}
 }
 

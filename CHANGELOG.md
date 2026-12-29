@@ -25,18 +25,16 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
-- After a failed `StopStation` the server still knows the station, so a client
-  can try again. Before, its container kept running and no call could reach
-  it.
-- A station that is stopped while it starts does not keep running, and
-  `StartStation` returns `Aborted`. When the station cannot be stopped, it
-  keeps running, and a client can stop it.
-- `StopFleet` and `RebootStation` no longer forget a station that they could
-  not stop.
-- A station that `StopFleet` stops while it reboots does not come back. The
-  reboot then returns `Aborted`.
-- `StopFleet` leaves a station alone that a client started before the fleet.
-- The status message of a station in a container has its text once.
+- `Station.Messages` delivers the last messages of a station before the
+  channel closes, and none of the next start.
+- The channel of `Station.Events` always closes, also when the broker is lost.
+  A slow reader no longer holds up the others or a reboot: the station keeps
+  its events until it reads them.
+- `Pause`, `Resume` and `CarFault` without a car do nothing, as `SetDemand`
+  does. Before, EVerest got a command for a car that was not there.
+- A station with another OCPP version than before in the same folder starts
+  without the old settings files.
+- A file name with `[` or `]` in the folder no longer hides the OCPP log.
 - `mqtt.Connect` returns when its context ends. Before, a broker that did not
   answer could hold it for ever.
 - The relay takes a saved address only when it is a loopback address with a
@@ -50,6 +48,18 @@ with the section names of Conventional Changelog. The project follows
 - A station with an identity above 25 characters can boot: its serial number
   is the first 25 characters of the identity.
 - `carsim` refuses an infinite current.
+- After a failed `StopStation` the server still knows the station, so a client
+  can try again. Before, its container kept running and no call could reach
+  it.
+- A station that is stopped while it starts does not keep running, and
+  `StartStation` returns `Aborted`. When the station cannot be stopped, it
+  keeps running, and a client can stop it.
+- `StopFleet` and `RebootStation` no longer forget a station that they could
+  not stop.
+- A station that `StopFleet` stops while it reboots does not come back. The
+  reboot then returns `Aborted`.
+- `StopFleet` leaves a station alone that a client started before the fleet.
+- The status message of a station in a container has its text once.
 - An overloaded machine stops the failed stations of a fleet first ([ADR
   0021](docs/adr/0021-stop-failed-chargers-first.md)). Before, their
   containers kept running and the guard stopped a station that worked.
