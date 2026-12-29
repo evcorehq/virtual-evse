@@ -104,6 +104,7 @@ port 9000 of the machine first:
           vevse fleet run --config charging/fleet.yml
 ```
 
-Copy [examples/fleet.yml](../examples/fleet.yml) to `charging/fleet.yml` in your
-repository first, and change it to your needs.
+Copy [examples/fleet.yml](../examples/fleet.yml) and its script
+[examples/session.txt](../examples/session.txt) to the folder `charging` of your
+repository first, and change them to your needs.
 `fleet run` exits with 1 when a session or a station failed.
