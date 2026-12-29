@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -50,6 +51,7 @@ const (
 	dataDir   = "/data"
 	first     = 0
 	one       = 1
+	two       = 2
 )
 
 var (
@@ -476,6 +478,12 @@ func TestStart_afterOneThatLeftItsContainer(t *testing.T) {
 
 	wantFilter(t, docker.calls[one], container.LabelDataDir, cfg.DataDir)
 	wantFilter(t, docker.calls[one], container.LabelStation, stationID)
+
+	// The name can belong to a container of somebody else by now.
+	want = []string{cmdRemove, force, docker.left}
+	if got := docker.calls[two]; !slices.Equal(got, want) {
+		t.Errorf("docker %v, want %v", got, want)
+	}
 }
 
 // wantFilter checks that a "docker ps" filters by a label.
@@ -578,13 +586,17 @@ func TestExec(t *testing.T) {
 	}
 }
 
-// A caller sees that the time ran out, also when docker is a script whose child
-// goes on.
+// A caller sees that the time ran out, and what docker said until then, also
+// when docker is a script whose child goes on.
 func TestExec_endsWithItsContext(t *testing.T) {
 	t.Parallel()
 
+	if runtime.GOOS == "windows" {
+		t.Skip("a shell script")
+	}
+
 	const (
-		script = "#!/bin/sh\nsleep 60\n"
+		script = "#!/bin/sh\necho taken >&2\nsleep 60 &\n: >\"$1\"\nwait\n"
 		mode   = 0o700
 	)
 
@@ -595,20 +607,48 @@ func TestExec_endsWithItsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), pushEvery)
+	ready := filepath.Join(t.TempDir(), "ready") // the child runs
+
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	began := time.Now()
+	ended := make(chan error, one)
 
-	_, err = container.Exec(ctx, program)
-	if !errors.Is(err, context.DeadlineExceeded) ||
-		!errors.Is(err, container.ErrDocker) {
-		t.Errorf("got %v, want ErrDocker and DeadlineExceeded", err)
+	go func() {
+		_, err := container.Exec(ctx, program, ready)
+		ended <- err
+	}()
+
+	awaitFile(t, ready)
+	cancel()
+
+	select {
+	case err = <-ended:
+	case <-time.After(waitLimit):
+		t.Fatal("Exec waits for the child")
 	}
 
-	if took := time.Since(began); took > waitLimit {
-		t.Errorf("Exec took %s", took)
+	if !errors.Is(err, context.Canceled) ||
+		!errors.Is(err, container.ErrDocker) ||
+		!strings.Contains(err.Error(), "taken") {
+		t.Errorf("got %v, want ErrDocker, Canceled and its text", err)
 	}
+}
+
+// awaitFile waits until a file is there.
+func awaitFile(t *testing.T, path string) {
+	t.Helper()
+
+	for limit := time.Now().Add(waitLimit); time.Now().Before(limit); {
+		_, err := os.Stat(path)
+		if err == nil {
+			return
+		}
+
+		time.Sleep(pushEvery)
+	}
+
+	t.Fatalf("%s not written", path)
 }
 
 func TestStation_reboot(t *testing.T) {

@@ -31,8 +31,11 @@ const (
 	docker     = "docker"
 	flagLabel  = "--label"
 	remove     = "rm"
-	flagForce  = "--force"
-	namePrefix = "vevse-"
+	flagFilter = "--filter"
+	// filterLabel starts the value of flagFilter.
+	filterLabel = "label="
+	flagForce   = "--force"
+	namePrefix  = "vevse-"
 	// changedPrefix starts the name of a container that does not have the
 	// exact identity in it.
 	changedPrefix = "vevse."
@@ -70,8 +73,8 @@ func Exec(ctx context.Context, name string, args ...string) (string, error) {
 		return strings.TrimSpace(string(out)), nil
 	}
 
-	if ctx.Err() != nil { // that is why docker was killed
-		return "", fmt.Errorf("%w: %w", ErrDocker, ctx.Err())
+	if ctx.Err() != nil { // that can be why docker was killed
+		err = fmt.Errorf("%w: %w", ctx.Err(), err)
 	}
 
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
@@ -88,24 +91,36 @@ func Exec(ctx context.Context, name string, args ...string) (string, error) {
 // behind, for example after a crash. Call it before the first Start, and
 // never while another server uses the folder.
 func Sweep(ctx context.Context, run Runner, dataDir string) error {
-	out, err := run(ctx, docker, "ps", "--all", "--quiet",
-		"--filter", "label="+ownerLabel(dataDir))
+	_, err := removeLabelled(ctx, run,
+		flagFilter, filterLabel+ownerLabel(dataDir))
+
+	return err
+}
+
+// removeLabelled removes the containers that "docker ps" finds with the
+// filters, and returns how many there were.
+func removeLabelled(
+	ctx context.Context, run Runner, filters ...string,
+) (int, error) {
+	out, err := run(ctx, docker,
+		append([]string{"ps", "--all", "--quiet"}, filters...)...)
 	if err != nil {
-		return fmt.Errorf("container: list old containers: %w", err)
+		return noneLeft, fmt.Errorf("container: list old containers: %w", err)
 	}
 
 	left := strings.Fields(out)
 	if len(left) == noneLeft {
-		return nil
+		return noneLeft, nil
 	}
 
 	_, err = run(ctx, docker,
 		append([]string{remove, flagForce}, left...)...)
 	if err != nil {
-		return fmt.Errorf("container: remove old containers: %w", err)
+		return noneLeft, fmt.Errorf("container: remove old containers: %w",
+			err)
 	}
 
-	return nil
+	return len(left), nil
 }
 
 // removeOne removes a container, also when ctx has ended.

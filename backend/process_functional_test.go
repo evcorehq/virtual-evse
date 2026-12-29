@@ -77,7 +77,7 @@ func runFakeBroker() int {
 		}
 	}()
 
-	awaitTerm()
+	<-onTerm()
 
 	return exitOK
 }
@@ -90,9 +90,14 @@ func runFakeManager() int {
 		"VEVSE_TEST",
 	)
 
+	var terms <-chan os.Signal
+
+	// The test can end the fake as soon as it sees argsFile.
 	isStubborn := os.Getenv(envStubborn) != ""
 	if isStubborn {
 		signal.Ignore(syscall.SIGTERM)
+	} else {
+		terms = onTerm()
 	}
 
 	// argsFile is a constant name in the working directory.
@@ -106,7 +111,7 @@ func runFakeManager() int {
 		time.Sleep(waitLimit) // Stop kills it much earlier
 	}
 
-	awaitTerm()
+	<-terms
 
 	err = os.WriteFile(termFile, []byte("ended"), argsMode)
 	if err != nil {
@@ -116,10 +121,11 @@ func runFakeManager() int {
 	return exitOK
 }
 
-func awaitTerm() {
+func onTerm() <-chan os.Signal {
 	terms := make(chan os.Signal, oneSignal)
 	signal.Notify(terms, syscall.SIGTERM)
-	<-terms
+
+	return terms
 }
 
 // fakes holds the fake EVerest prefix and the fake broker program.
@@ -253,12 +259,17 @@ func TestProcess_silentBroker(t *testing.T) {
 	defer cancel()
 
 	process := &backend.Process{Prefix: t.TempDir(), Broker: broker}
+	begin := time.Now()
 
 	err = process.Start(ctx, backend.Station{
 		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("got %v, want DeadlineExceeded", err)
+	}
+
+	if took := time.Since(begin); took >= waitLimit {
+		t.Errorf("Start took %s, want an end with its context", took)
 	}
 }
 

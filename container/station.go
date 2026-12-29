@@ -268,11 +268,11 @@ func (s *Station) run(ctx context.Context) error {
 // removeOld removes the container of an earlier start of this station by this
 // server. It returns false when there is none.
 func (s *Station) removeOld(ctx context.Context) bool {
-	left, err := s.cfg.Run(ctx, docker, "ps", "--all", "--quiet",
-		"--filter", "label="+ownerLabel(s.cfg.DataDir),
-		"--filter", "label="+label(LabelStation, s.cfg.Profile.StationID))
+	removed, err := removeLabelled(ctx, s.cfg.Run,
+		flagFilter, filterLabel+ownerLabel(s.cfg.DataDir),
+		flagFilter, filterLabel+label(LabelStation, s.cfg.Profile.StationID))
 
-	return err == nil && left != "" && s.remove(ctx) == nil
+	return err == nil && removed > noneLeft
 }
 
 func isNameTaken(err error) bool {
