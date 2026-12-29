@@ -8,6 +8,20 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `profile`: `Validate` refuses a `Vendor` or `Model` above 20 characters, a
+  `FirmwareVersion` above 50, a `CSMSURL` without a host name or with a query
+  or a fragment, a `ConnectorType` with a quote, a backslash or a control
+  character, and a `MaxCurrentA` that is infinite or below 0.1. Before, such a
+  station started but could not connect or boot.
+
+### Bug Fixes
+
+- A station with an identity above 25 characters can boot: its serial number
+  is the first 25 characters of the identity.
+- `carsim` refuses an infinite current.
+
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version

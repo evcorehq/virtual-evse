@@ -5,9 +5,11 @@ package profile
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -55,8 +57,19 @@ const (
 // minEVSEs is the smallest number of EVSEs a station has.
 const minEVSEs = 1
 
-// noCurrent is zero ampere.
-const noCurrent = 0.0
+// The most characters of the fields of BootNotification. OCPP 1.6 section
+// 6.7: chargePointVendor and chargePointModel are a CiString20Type,
+// firmwareVersion is a CiString50Type. OCPP 2.0.1 and 2.1 Part 2 allow a
+// vendorName of 50; the stricter limit applies to every version.
+const (
+	maxVendorLength   = 20
+	maxModelLength    = 20
+	maxFirmwareLength = 50
+)
+
+// minCurrentA is the smallest current that EVerest gets: the render package
+// writes one decimal.
+const minCurrentA = 0.1
 
 // noInterval sends no periodic meter values.
 const noInterval = 0
@@ -67,6 +80,8 @@ const (
 	fieldCSMSURL       = "CSMSURL"
 	fieldPassword      = "BasicAuthPassword"
 	fieldMeterInterval = "MeterInterval"
+	fieldVendor        = "Vendor"
+	fieldModel         = "Model"
 	reasonEmpty        = "empty"
 )
 
@@ -83,7 +98,8 @@ type Profile struct {
 	StationID string
 	// CSMSURL is the base WebSocket URL of the CSMS, without the station
 	// identity, for example "ws://localhost:8081/". ws for security profiles
-	// 0 and 1, wss for 2 and 3.
+	// 0 and 1, wss for 2 and 3. It has no query and no fragment, because the
+	// identity comes after it.
 	CSMSURL string
 	// SecurityProfile is 0 (none) to 3.
 	SecurityProfile int
@@ -93,11 +109,13 @@ type Profile struct {
 	// EVSEs is the number of EVSEs, one connector each.
 	EVSEs int
 	// ConnectorType is the EVerest connector type of every connector, for
-	// example "cType2".
+	// example "cType2". It has no quote, backslash or control character.
 	ConnectorType string
 	// MaxCurrentA is the maximum current per phase of each EVSE, in ampere.
+	// It is at least 0.1.
 	MaxCurrentA float64
 	// Vendor, Model and FirmwareVersion are reported in BootNotification.
+	// Vendor and Model have 1 to 20 characters, FirmwareVersion at most 50.
 	Vendor          string
 	Model           string
 	FirmwareVersion string
@@ -177,8 +195,13 @@ func (p Profile) checkSecurityProfile() error {
 // profile: ws for 0 and 1, wss for 2 and 3.
 func (p Profile) checkURL() error {
 	parsed, err := url.Parse(p.CSMSURL)
-	if err != nil || parsed.Host == "" {
+	if err != nil || parsed.Hostname() == "" {
 		return invalid(fieldCSMSURL, "%q is not a URL", p.CSMSURL)
+	}
+
+	if strings.ContainsAny(p.CSMSURL, "?#") {
+		return invalid(fieldCSMSURL, "%q has a query or a fragment",
+			p.CSMSURL)
 	}
 
 	want := "ws"
@@ -219,22 +242,47 @@ func (p Profile) checkEVSEs() error {
 		return invalid("EVSEs", "%d is less than %d", p.EVSEs, minEVSEs)
 	case p.ConnectorType == "":
 		return invalid("ConnectorType", reasonEmpty)
-	case !(p.MaxCurrentA > noCurrent):
-		return invalid("MaxCurrentA", "%g is not above 0", p.MaxCurrentA)
+	case strings.ContainsFunc(p.ConnectorType, breaksYAML):
+		return invalid("ConnectorType",
+			"%q has a quote, a backslash or a control character",
+			p.ConnectorType)
+	case !(p.MaxCurrentA >= minCurrentA) ||
+		p.MaxCurrentA > math.MaxFloat64:
+		return invalid("MaxCurrentA", "%g is not a current of %g or more",
+			p.MaxCurrentA, minCurrentA)
 	default:
 		return nil
 	}
 }
 
+// breaksYAML reports whether a character ends or changes the quoted text of
+// the connector type in the EVerest manager configuration.
+func breaksYAML(char rune) bool {
+	return char == '"' || char == '\\' || unicode.IsControl(char)
+}
+
 func (p Profile) checkBootFields() error {
 	switch {
 	case p.Vendor == "":
-		return invalid("Vendor", reasonEmpty)
+		return invalid(fieldVendor, reasonEmpty)
 	case p.Model == "":
-		return invalid("Model", reasonEmpty)
+		return invalid(fieldModel, reasonEmpty)
 	default:
-		return nil
 	}
+
+	return errors.Join(
+		checkLength(fieldVendor, p.Vendor, maxVendorLength),
+		checkLength(fieldModel, p.Model, maxModelLength),
+		checkLength("FirmwareVersion", p.FirmwareVersion, maxFirmwareLength),
+	)
+}
+
+func checkLength(field, text string, longest int) error {
+	if utf8.RuneCountInString(text) > longest {
+		return invalid(field, "longer than %d characters", longest)
+	}
+
+	return nil
 }
 
 func (p Profile) checkMeterInterval() error {

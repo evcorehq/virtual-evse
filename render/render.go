@@ -197,6 +197,17 @@ func baseURL(prof profile.Profile) string {
 	return strings.TrimRight(prof.CSMSURL, "/") + "/"
 }
 
+// maxSerialLength is the longest serial number in BootNotification: a
+// CiString25Type (OCPP 1.6 section 6.7), a string[25] (OCPP 2.0.1 and 2.1
+// Part 2, ChargingStationType).
+const maxSerialLength = 25
+
+// serialNumber returns the identity of the station, which can be longer than a
+// serial number, up to the longest serial number. It has only ASCII.
+func serialNumber(prof profile.Profile) string {
+	return prof.StationID[:min(len(prof.StationID), maxSerialLength)]
+}
+
 // renderOCPP16 returns the libocpp 1.6 user configuration: the keys that
 // differ from the base configuration, with the profile's values. OCPPmulti
 // merges it over the base as a JSON merge patch (RFC 7396).
@@ -222,7 +233,7 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 		"Internal": map[string]any{
 			"ChargePointId":         prof.StationID,
 			"CentralSystemURI":      baseURL(prof),
-			"ChargeBoxSerialNumber": prof.StationID,
+			"ChargeBoxSerialNumber": serialNumber(prof),
 			"ChargePointModel":      prof.Model,
 			"ChargePointVendor":     prof.Vendor,
 			"FirmwareVersion":       prof.FirmwareVersion,
@@ -303,7 +314,7 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 			"InternalCtrlr": {
 				"AllowSecurityLevelZeroConnections": prof.SecurityProfile ==
 					profile.SecurityProfileNone,
-				"ChargeBoxSerialNumber":     prof.StationID,
+				"ChargeBoxSerialNumber":     serialNumber(prof),
 				"ChargePointModel":          prof.Model,
 				"ChargePointVendor":         prof.Vendor,
 				"FirmwareVersion":           prof.FirmwareVersion,
