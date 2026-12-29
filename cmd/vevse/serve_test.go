@@ -5,8 +5,10 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/container"
@@ -106,4 +108,34 @@ func TestNewStation_backends(t *testing.T) {
 	if !errors.Is(err, container.ErrLoopbackCSMS) {
 		t.Errorf("docker: got %v, want ErrLoopbackCSMS", err)
 	}
+}
+
+// A station that hangs leaves time to remove its container. The end of the
+// command does not end the clean-up.
+func TestCleanUp_afterAStationThatHangs(t *testing.T) {
+	t.Parallel()
+
+	hang := func(ctx context.Context) error {
+		<-ctx.Done()
+
+		return ctx.Err()
+	}
+	sweep := func(ctx context.Context) error {
+		if ctx.Err() != nil {
+			t.Errorf("sweep: %v", ctx.Err())
+		}
+
+		return errUsage
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		ended, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		err := cleanUp(ended, hang, sweep)
+		if !errors.Is(err, context.DeadlineExceeded) ||
+			!errors.Is(err, errUsage) {
+			t.Errorf("got %v, want both errors", err)
+		}
+	})
 }

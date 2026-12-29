@@ -19,6 +19,8 @@ import (
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -36,6 +38,7 @@ const (
 	noSeed       = 0
 	safeCount    = 0
 	speedArg     = 0
+	lastOne      = 1
 	pollEvery    = time.Second
 	stopLimit    = 3 * time.Minute
 )
@@ -226,15 +229,13 @@ func (p *planFlags) readChecked(
 }
 
 func newFleetCmd(opts *options) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "fleet",
-		Short: "Run up to 100 stations with a script, or with cars",
-		Long: "fleet runs up to 100 stations that share a profile and a " +
-			"script. With --cars each session has one of several cars, " +
-			"and with --ocpp the stations speak several OCPP versions. " +
-			"More than one station needs vevse serve --backend docker. " +
-			"The CSMS must know the stations and cards of fleet list.",
-	}
+	cmd := newGroup("fleet",
+		"Run up to 100 stations with a script, or with cars",
+		"fleet runs up to 100 stations that share a profile and a script. "+
+			"With --cars each session has one of several cars, and with "+
+			"--ocpp the stations speak several OCPP versions. More than "+
+			"one station needs vevse serve --backend docker. The CSMS "+
+			"must know the stations and cards of fleet list.")
 
 	cmd.AddCommand(newFleetStart(opts), newFleetRun(opts),
 		newFleetStatus(opts), newFleetDo(opts), newFleetSpeed(opts),
@@ -261,7 +262,9 @@ func fleetAction(
 
 // fleetDone reports a successful action on the fleet.
 func (o *options) fleetDone(text string) error {
-	return o.print(text, map[string]string{"result": "ok", "action": text})
+	return o.print(text, map[string]string{
+		resultKey: resultOK, resultAction: text,
+	})
 }
 
 func newFleetStart(opts *options) *cobra.Command {
@@ -311,8 +314,12 @@ func newFleetRun(opts *options) *cobra.Command {
 	cmd.RunE = fleetAction(opts, func(
 		ctx context.Context, client vevseapi.FleetServiceClient, _ []string,
 	) error {
-		if plan.sessions <= noEnd {
+		// A flag can be there and be empty, as from an unset variable.
+		switch {
+		case plan.sessions <= noEnd:
 			return fmt.Errorf("%w: --sessions must be above 0", errUsage)
+		case plan.script == "" && plan.cars == "":
+			return fmt.Errorf("%w: --script and --cars are empty", errUsage)
 		}
 
 		req, err := plan.request()
@@ -341,16 +348,16 @@ func runFleet(
 
 	waitErr := awaitFleet(ctx, client)
 
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx),
-		stopLimit)
-	defer cancel()
+	last, err := endFleet(ctx, client)
+	if waitErr != nil && status.Code(err) == codes.NotFound {
+		return waitErr // another client has stopped the fleet
+	}
 
-	last, err := client.StopFleet(stopCtx, &vevseapi.StopFleetRequest{})
 	if err != nil {
 		return errors.Join(waitErr, err)
 	}
 
-	err = opts.printProto(last.GetFleet(), lastText(last.GetFleet()))
+	err = opts.printProto(last, lastText(last))
 	if err != nil {
 		return err
 	}
@@ -359,7 +366,25 @@ func runFleet(
 		return waitErr
 	}
 
-	total := totalsOf(last.GetFleet())
+	return verdictOf(last)
+}
+
+// endFleet stops the fleet even though ctx has ended.
+func endFleet(
+	ctx context.Context,
+	client vevseapi.FleetServiceClient,
+) (*vevseapi.Fleet, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
+	defer cancel()
+
+	last, err := client.StopFleet(ctx, &vevseapi.StopFleetRequest{})
+
+	return last.GetFleet(), err
+}
+
+// verdictOf returns why a fleet did not do all its sessions, or nil.
+func verdictOf(last *vevseapi.Fleet) error {
+	total := totalsOf(last)
 	if total.stopped > noEnd {
 		return fmt.Errorf("%w: the machine was too busy for %d stations",
 			errFailed, total.stopped)
@@ -553,19 +578,49 @@ func (p *planFlags) readProfile(prof *vevseapi.Profile) error {
 	return parseProfile(p.profile, data, prof)
 }
 
-// checkVersions refuses for fleet list what the server refuses for a fleet.
-func (p *planFlags) checkVersions() error {
-	if p.shuffle && len(p.versions()) == noEnd {
+// checkList refuses for fleet list what the server refuses for a fleet: a
+// wrong version, also when no station has it, and a wrong identity.
+func (p *planFlags) checkList(plan fleet.Plan) error {
+	if p.shuffle && len(plan.Versions) == noEnd {
 		return fmt.Errorf("%w: --ocpp-random needs --ocpp", errUsage)
 	}
 
-	for _, version := range p.versions() {
-		switch profile.Version(version) {
-		case profile.OCPP16, profile.OCPP201, profile.OCPP21:
-		default:
-			return fmt.Errorf("%w: OCPP version %q is unknown", errUsage,
-				version)
+	identities := plan.Identities()
+	last := identities[len(identities)-lastOne] // the longest identity
+
+	for _, version := range append(plan.Versions, last.OCPPVersion) {
+		last.OCPPVersion = version
+
+		err := checkIdentity(last)
+		if err != nil {
+			return err
 		}
+	}
+
+	return nil
+}
+
+// checkIdentity checks the version and the identity of a station. fleet list
+// uses nothing else of the profile, so the rest can wait for fleet run.
+func checkIdentity(one fleet.Identity) error {
+	const anything = "x"
+
+	err := profile.Profile{
+		OCPPVersion:       one.OCPPVersion,
+		StationID:         one.StationID,
+		CSMSURL:           "ws://localhost/",
+		SecurityProfile:   profile.SecurityProfileNone,
+		BasicAuthPassword: "",
+		EVSEs:             firstEVSE,
+		ConnectorType:     anything,
+		MaxCurrentA:       defaultCurrentA,
+		Vendor:            anything,
+		Model:             anything,
+		FirmwareVersion:   anything,
+		MeterInterval:     noEnd,
+	}.Validate()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errUsage, err)
 	}
 
 	return nil
@@ -589,11 +644,16 @@ func (p *planFlags) identities() ([]fleet.Identity, string, error) {
 		Count: int(p.count), Seed: p.seed, RandomVersions: p.shuffle,
 	}
 
+	// Only the server knows the safe number, so list prints them all.
+	if p.count == safeCount {
+		plan.Count = fleet.MaxCount
+	}
+
 	for _, version := range p.versions() {
 		plan.Versions = append(plan.Versions, profile.Version(version))
 	}
 
-	err = p.checkVersions()
+	err = p.checkList(plan)
 	if err != nil {
 		return nil, "", err
 	}
@@ -621,11 +681,11 @@ func newFleetList(opts *options) *cobra.Command {
 	}
 	plan.who(cmd)
 	cmd.Flags().Int32Var(&plan.count, flagCount, fleet.MaxCount,
-		"number of stations, at most 100")
+		"number of stations, at most 100; 0 lists them all")
 	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
 	cmd.RunE = func(*cobra.Command, []string) error {
-		if plan.count <= noEnd || plan.count > fleet.MaxCount {
-			return fmt.Errorf("%w: --count %d is not 1 to %d", errUsage,
+		if plan.count < safeCount || plan.count > fleet.MaxCount {
+			return fmt.Errorf("%w: --count %d is not 0 to %d", errUsage,
 				plan.count, fleet.MaxCount)
 		}
 

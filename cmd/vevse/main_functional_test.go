@@ -50,6 +50,11 @@ const (
 	stationID  = "cp001"
 	argProfile = "--profile"
 	cmdSpeed   = "speed"
+	cmdNetwork = "network"
+	cmdToken   = "token"
+	wrongName  = "halt"
+
+	wrongFormat = "xml"
 )
 
 // serveFake serves a server on fakes and returns its address.
@@ -145,10 +150,10 @@ func TestSession(t *testing.T) {
 	addr := serveFake(t)
 	steps := [][]string{
 		{cmdStation, cmdStart, argProfile, profileFile(t), "--relay"},
-		{"network", "down", argStation, stationID},
-		{"network", "up", argStation, stationID},
+		{cmdNetwork, "down", argStation, stationID},
+		{cmdNetwork, "up", argStation, stationID},
 		{cmdEVSE, cmdPlugIn, argStation, stationID, "--evse", "1"},
-		{"token", "present", argStation, stationID, "--id", "AABBCCDD"},
+		{cmdToken, "present", argStation, stationID, "--id", "AABBCCDD"},
 		{
 			cmdEVSE, "demand", argStation, stationID, "--current", "10",
 			"--phases", "1",
@@ -351,7 +356,13 @@ func TestExitCodes(t *testing.T) {
 		},
 		{[]string{cmdEVSE, cmdPlugIn}, exitUsage},
 		{[]string{"no-such-command"}, exitUsage},
-		{[]string{argOutput, "xml", cmdVersion}, exitUsage},
+		{[]string{argOutput, wrongFormat, cmdVersion}, exitUsage},
+		{[]string{argOutput, wrongFormat}, exitUsage},
+		{[]string{cmdStation, wrongName}, exitUsage},
+		{[]string{cmdEVSE, wrongName}, exitUsage},
+		{[]string{cmdToken, wrongName}, exitUsage},
+		{[]string{cmdNetwork, wrongName}, exitUsage},
+		{[]string{cmdFleet, wrongName}, exitUsage},
 	}
 
 	for _, test := range cases {
@@ -365,6 +376,18 @@ func TestExitCodes(t *testing.T) {
 	got := runCLI(t, argServer, "127.0.0.1:1", cmdVersion)
 	if got.code != exitUnreachable {
 		t.Errorf("unreachable: exit %d, want %d", got.code, exitUnreachable)
+	}
+}
+
+// A command that only holds others prints its help.
+func TestHelp(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range [][]string{nil, {cmdStation}, {cmdFleet}} {
+		got := runCLI(t, args...)
+		if got.code != exitOK || !strings.Contains(got.stdout, cmdStart) {
+			t.Errorf("%v: %+v", args, got)
+		}
 	}
 }
 
