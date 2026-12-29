@@ -30,6 +30,13 @@ const (
 	exitUnreachable = 3
 )
 
+// The keys of the JSON output of an action, and its result.
+const (
+	resultKey    = "result"
+	resultAction = "action"
+	resultOK     = "ok"
+)
+
 // Output formats.
 const (
 	outputText = "text"
@@ -70,8 +77,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt,
-		syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(),
+		stopSignals()...)
 	defer stop()
 
 	err := fang.Execute(ctx, root, fang.WithVersion(version()),
@@ -81,6 +88,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	return exitCode(err)
+}
+
+// stopSignals returns the signals that end a command in an orderly way. A
+// closed terminal sends SIGHUP, unless nohup made this process ignore it.
+func stopSignals() []os.Signal {
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
+	}
+
+	return signals
 }
 
 // printError writes an error on one line, so that a program can read it.
@@ -122,6 +140,7 @@ func newRoot(opts *options) *cobra.Command {
 		PersistentPreRunE: func(*cobra.Command, []string) error {
 			return opts.checkOutput()
 		},
+		RunE: printHelp, // cobra checks no flag of a command without it
 	}
 
 	root.PersistentFlags().StringVar(&opts.server, "server", "",
@@ -130,13 +149,27 @@ func newRoot(opts *options) *cobra.Command {
 	root.PersistentFlags().StringVar(&opts.output, "output", outputText,
 		"output format: text or json")
 
-	root.AddCommand(newServe(), newVersion(opts), newStationCmd(opts),
+	root.AddCommand(newServe(opts), newVersion(opts), newStationCmd(opts),
 		newNetworkCmd(opts),
 		newEVSECmd(opts), newTokenCmd(opts), newEventsCmd(opts),
 		newRun(opts), newMessagesCmd(opts), newFleetCmd(opts),
 		newTUI(opts))
 
 	return root
+}
+
+// newGroup returns a command that only holds others. Alone it prints its
+// help. A subcommand that it does not have is a wrong command line, which
+// cobra checks only for a command that runs.
+func newGroup(use, short, long string) *cobra.Command {
+	return &cobra.Command{
+		Use: use, Short: short, Long: long, Args: cobra.NoArgs,
+		RunE: printHelp,
+	}
+}
+
+func printHelp(cmd *cobra.Command, _ []string) error {
+	return cmd.Help() //nolint:wrapcheck // it can only fail to write
 }
 
 func (o *options) checkOutput() error {
@@ -230,7 +263,7 @@ func (o *options) print(text string, value any) error {
 // done reports a successful action.
 func (o *options) done(action, stationID string) error {
 	return o.print(action+" "+stationID, map[string]string{
-		"result": "ok", "action": action, "station": stationID,
+		resultKey: resultOK, resultAction: action, "station": stationID,
 	})
 }
 

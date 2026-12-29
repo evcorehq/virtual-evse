@@ -12,6 +12,16 @@ with the section names of Conventional Changelog. The project follows
 
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
+- `vevse fleet run` with an empty `--script` and no cars is a wrong command
+  line. Before, it never ended.
+- A wrong subcommand, such as `vevse fleet stpo`, ends with exit code 2. Before,
+  `vevse` printed the help and ended with 0.
+- `vevse serve` stops its stations when its terminal closes, and has time to
+  remove its containers also when a station does not stop.
+- `vevse serve` follows `--output json`.
+- `vevse fleet list` refuses an identity that the server refuses, and takes
+  `count: 0`, as `fleet run` does.
+- `vevse fleet run` reports once that another client has stopped the fleet.
 - A late `StopFleet` leaves the stations of the next fleet alone.
 - The fleet screen also sees that a station has a new history when its first
   message has no time.

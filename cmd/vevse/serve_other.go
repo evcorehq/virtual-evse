@@ -12,7 +12,7 @@ import (
 
 // newServe explains that serve needs the process backend, which runs on
 // unix only. The client commands work everywhere.
-func newServe() *cobra.Command {
+func newServe(*options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "serve",
 		Short: "Run stations and serve the gRPC API (unix only)",

@@ -84,9 +84,7 @@ func action(
 }
 
 func newStationCmd(opts *options) *cobra.Command {
-	station := &cobra.Command{
-		Use: flagStation, Short: "Start and stop stations",
-	}
+	station := newGroup(flagStation, "Start and stop stations", "")
 
 	var stopTarget target
 
@@ -222,7 +220,7 @@ func evseCommand(
 }
 
 func newEVSECmd(opts *options) *cobra.Command {
-	evse := &cobra.Command{Use: "evse", Short: "Drive the car at an EVSE"}
+	evse := newGroup("evse", "Drive the car at an EVSE", "")
 
 	var demand demandFlags
 
@@ -303,7 +301,7 @@ func newCarFault(opts *options) *cobra.Command {
 }
 
 func newTokenCmd(opts *options) *cobra.Command {
-	token := &cobra.Command{Use: "token", Short: "Present identification"}
+	token := newGroup("token", "Present identification", "")
 
 	var value, kind string
 
