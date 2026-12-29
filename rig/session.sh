@@ -68,7 +68,11 @@ if [ -z "$CSMS_URL" ]; then
 	exit 2
 fi
 
-DATA="$OUT/data"
+# Each run has its own data folder, so no check reads the logs of a run before.
+# What a container wrote there belongs to root, so the script cannot empty it.
+mkdir -p "$OUT/data"
+DATA="$(mktemp -d "$OUT/data/XXXXXX")"
+rm -f "$OUT/steps.txt" "$OUT/result.txt"
 LOGS="$DATA/$STATION_ID/ocpp-logs"
 CONTAINER="vevse-session-$$"
 SERVER=127.0.0.1:50051
@@ -119,7 +123,10 @@ cleanup() {
 	vevse station stop --station "$STATION_ID" >/dev/null 2>&1 || true
 	readable
 	if [ "$VEVSE_IMAGE" = native ]; then
-		[ -n "${SERVE_PID:-}" ] && kill "$SERVE_PID" 2>/dev/null && wait "$SERVE_PID" 2>/dev/null
+		if [ -n "${SERVE_PID:-}" ]; then
+			kill "$SERVE_PID" 2>/dev/null || true
+			wait "$SERVE_PID" || log "vevse serve ended with an error"
+		fi
 	else
 		docker logs "$CONTAINER" >"$OUT/vevse.log" 2>&1 || true
 		docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
@@ -168,7 +175,6 @@ fi
 
 # 4. vevse serve: in the image (the CLI on this host is a client of the
 # server in the container), or on this host.
-mkdir -p "$DATA"
 if [ "$VEVSE_IMAGE" = native ]; then
 	"$OUT/vevse" serve --grpc "$SERVER" --data-dir "$DATA" \
 		--broker "$(command -v mosquitto)" >"$OUT/vevse.log" 2>&1 &
@@ -190,8 +196,8 @@ cat >"$OUT/profile.json" <<JSON
  "connectorType":"cType2","maxCurrentA":32,"vendor":"evcore","model":"virtual-evse",
  "firmwareVersion":"0.1"}
 JSON
-vevse events --station "$STATION_ID" >"$OUT/events.txt" 2>&1 &
 vevse station start --profile "$OUT/profile.json"
+vevse events --station "$STATION_ID" >"$OUT/events.txt" 2>&1 &
 # A token presented before the station is online is authorized offline,
 # without Authorize, so wait for the accepted boot first.
 check 120s BootNotification

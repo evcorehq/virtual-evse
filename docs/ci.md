@@ -99,7 +99,7 @@ port 9000 of the machine first:
       - run: go install github.com/evcorehq/virtual-evse/cmd/vevse@v0.3.0
       - run: |
           vevse serve --backend docker --data-dir "$RUNNER_TEMP/vevse" &
-          until vevse version; do sleep 1; done
+          timeout 30 sh -c 'until vevse version; do sleep 1; done'
           vevse fleet run --config charging/fleet.yml
 ```
 
