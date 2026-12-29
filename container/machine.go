@@ -4,9 +4,8 @@ package container
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
-	"hash/crc32"
-	"path/filepath"
 	"sync"
 
 	"github.com/evcorehq/virtual-evse/machine"
@@ -22,10 +21,9 @@ func ReadMachine(run Runner, image, dataDir string) machine.ReadFunc {
 		runs   bool // whether the container is there
 	)
 
-	// The name lets a failed "docker run" be cleaned up. No station has the
-	// underscore after vevse.
-	helper := fmt.Sprintf("vevse_meter_%08x",
-		crc32.ChecksumIEEE([]byte(filepath.Clean(dataDir))))
+	// The name lets a failed "docker run" be cleaned up. Nobody else has it.
+	// No station has the underscore after vevse.
+	helper := "vevse_meter_" + rand.Text()
 
 	return func(ctx context.Context) (string, error) {
 		access.Lock()
