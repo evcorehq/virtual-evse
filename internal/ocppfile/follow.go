@@ -20,6 +20,9 @@ const poll = 100 * time.Millisecond
 
 const logSuffix = ".log"
 
+// oldest is the index of the oldest log.
+const oldest = 0
+
 // List returns the logs in dir, none when there is no dir. EVerest starts a
 // new one at each boot, named by its time, so their names sort by age.
 func List(dir string) map[string]bool {
@@ -110,7 +113,8 @@ type openLog struct {
 	split *Splitter
 }
 
-// read emits what is new and reports whether to go on.
+// read emits what is new and reports whether to go on. It keeps only the
+// newest log open: EVerest writes to no other one.
 func (f *follower) read() bool {
 	f.open()
 
@@ -118,6 +122,13 @@ func (f *follower) read() bool {
 		if !log.read(f.emit) {
 			return false
 		}
+	}
+
+	const newest = 1
+
+	for len(f.logs) > newest {
+		_ = f.logs[oldest].file.Close() // it was only read
+		f.logs = slices.Delete(f.logs, oldest, newest)
 	}
 
 	return true
@@ -140,6 +151,11 @@ func (f *follower) open() {
 			file: file, rest: nil, split: NewSplitter(),
 		})
 	}
+
+	// A log that could not be opened before can be older than the others.
+	slices.SortFunc(f.logs, func(a, b *openLog) int {
+		return strings.Compare(a.file.Name(), b.file.Name())
+	})
 }
 
 func (f *follower) close() {

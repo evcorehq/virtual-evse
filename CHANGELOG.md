@@ -12,6 +12,8 @@ with the section names of Conventional Changelog. The project follows
 
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
+- A client that watches the messages of a station keeps one log open, not one
+  for each reboot. A long run could reach the limit of open files.
 - The relay lets go of the CSMS when a station goes away, and when the CSMS
   refuses the handshake. Before, a CSMS that did not react kept a connection
   for each reconnect of the station.

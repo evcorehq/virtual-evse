@@ -14,8 +14,8 @@ const (
 	StepEnded   = "TransactionEnded"
 )
 
-// stepUpdated is a TransactionEventRequest during the transaction.
-const stepUpdated = "TransactionUpdated"
+// StepUpdated is a TransactionEventRequest during the transaction.
+const StepUpdated = "TransactionUpdated"
 
 // ActionTransactionEvent is the action that reports a transaction in OCPP
 // 2.0.1 and 2.1.
@@ -25,7 +25,7 @@ const none = 0
 
 // event is what the checks need of a TransactionEventRequest.
 type event struct {
-	// step is StepStarted, stepUpdated or StepEnded.
+	// step is StepStarted, StepUpdated or StepEnded.
 	step          string
 	transactionID string
 	hasMeterValue bool
@@ -112,7 +112,7 @@ func (d decoders) trace(call, answer Message) trace {
 
 	sent, err := d.event(call.Payload)
 	if err != nil {
-		return trace{step: stepUpdated, transactionID: "", phase: PhaseNone}
+		return trace{step: StepUpdated, transactionID: "", phase: PhaseNone}
 	}
 
 	found := trace{
