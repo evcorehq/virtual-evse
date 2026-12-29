@@ -75,9 +75,9 @@ A code audit made fleets, containers and the command line more reliable.
   channel closes, and none of the next start.
 - The channel of `Station.Events` always closes, also when the broker is lost.
   A slow reader no longer holds up the others or a reboot: the station keeps
-  its events until it reads them.
-- `Pause`, `Resume` and `CarFault` without a car do nothing, as `SetDemand`
-  does. Before, EVerest got a command for a car that was not there.
+  its events until it reads them or the channel closes.
+- `Pause`, `Resume` and `CarFault` without a car do nothing. Before, EVerest
+  got a command for a car that was not there.
 - A station with another OCPP version than before in the same folder starts
   without the old settings files.
 - A file name with `[` or `]` in the folder no longer hides the OCPP log.
