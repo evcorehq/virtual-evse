@@ -154,6 +154,25 @@ func versionsText(state *vevseapi.Fleet) string {
 	return "\n\n" + table(lines)
 }
 
+// lastText returns the summary of a fleet that stopped, with the last error of
+// each station.
+func lastText(state *vevseapi.Fleet) string {
+	lines := []string{"STATION\tOCPP\tLAST ERROR"}
+
+	for _, one := range state.GetStations() {
+		if one.GetError() != "" {
+			lines = append(lines, fmt.Sprintf("%s\t%s\t%s",
+				one.GetStationId(), one.GetOcppVersion(), one.GetError()))
+		}
+	}
+
+	if len(lines) == header {
+		return summaryText(state)
+	}
+
+	return summaryText(state) + "\n\n" + table(lines)
+}
+
 // machineText returns the load of the machine.
 func machineText(now *vevseapi.Machine) string {
 	const gigabyte = 1 << 30
