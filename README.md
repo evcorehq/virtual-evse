@@ -466,6 +466,7 @@ event per charging session:
 
 - Apart from `wrong-card`, an event happens at a random moment of the
   charge. `--speed` shortens these times too.
+- `car-pause` and `network-loss` end earlier when the next event comes.
 - An event that ends the session is the last one of that session. The
   session counts as ended by an event, not as failed.
 - `--seed 42` repeats the same events for the same script and events file.

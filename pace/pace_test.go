@@ -110,6 +110,19 @@ func TestWait_endsWithItsContext(t *testing.T) {
 	})
 }
 
+// A wait of no time ends with its context too.
+func TestWait_noTimeLeft(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	err := newClock(t, pace.MinSpeed).Wait(ctx, stopped)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v, want Canceled", err)
+	}
+}
+
 func TestSpeed_outOfRange(t *testing.T) {
 	t.Parallel()
 
