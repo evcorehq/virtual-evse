@@ -127,15 +127,17 @@ message Profile {
   // The HTTP Basic password, for security profiles 1 and 2: 16 to 40
   // characters.
   string basic_auth_password = 5;
-  // The number of EVSEs, 1 to 100, with one connector each.
+  // The number of EVSEs, 1 to 100, with one connector each. The upper
+  // limit is one of virtual-evse, not of OCPP.
   int32 evses = 6;
   // The EVerest connector type, for example "cType2".
   string connector_type = 7;
-  // The maximum current per phase of each EVSE, 0.1 to 1000 ampere.
+  // The maximum current per phase of each EVSE, at least 0.1 ampere.
   double max_current_a = 8;
   // Reported in BootNotification. The vendor and the model have 1 to 20
   // bytes, the firmware version 1 to 50. OCPP 1.6 allows only printable
-  // ASCII characters.
+  // ASCII characters. EVerest is stricter than OCPP here: it needs a
+  // firmware version, and OCPP 2.x allows a vendor of 50.
   string vendor = 9;
   string model = 10;
   string firmware_version = 11;
