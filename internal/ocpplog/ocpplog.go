@@ -6,7 +6,6 @@
 //
 // The log is EVerest's record of the frames it sent and received, so the
 // checks see the station's side of the connection: what the CSMS answered.
-// Phase 4 of the roadmap replaces it with the OCPP recorder.
 package ocpplog
 
 import (
@@ -26,8 +25,6 @@ var ErrMalformed = errors.New("ocpplog: malformed frame")
 
 // Frame is one OCPP-J message in the log.
 type Frame struct {
-	// Time is the time stamp EVerest wrote, as written.
-	Time string
 	// Sent is true for a frame the station sent, false for one it received.
 	Sent bool
 	// Message is the message in the frame.
@@ -86,9 +83,7 @@ func Parse(log io.Reader, version profile.Version) ([]Frame, error) {
 				err)
 		}
 
-		frames[index] = Frame{
-			Time: msg.Time, Sent: msg.Sent, Message: message,
-		}
+		frames[index] = Frame{Sent: msg.Sent, Message: message}
 	}
 
 	return frames, nil
