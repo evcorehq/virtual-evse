@@ -77,11 +77,16 @@ with the section names of Conventional Changelog. The project follows
 - A station with an identity above 25 characters can boot: its serial number
   is the first 25 characters of the identity.
 - `carsim` refuses an infinite current.
+- `mqtt.Connect` returns when its context ends. Before, a broker that did not
+  answer could hold it for ever.
+- The relay takes a saved address only when it is a loopback address with a
+  port, and never leaves half a file.
 
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version
   of each station.
+- The README of `backend` shows where the container backend is.
 
 ## [v0.2.0] - 2026-12-29
 
