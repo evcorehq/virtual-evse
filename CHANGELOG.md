@@ -50,7 +50,21 @@ with the section names of Conventional Changelog. The project follows
 
 - The quick start names the folder to work in, and how to see the OCPP version
   of each station.
+- The roadmap, the testing guide and the package overview match the code
+  again.
 - The README of `backend` shows where the container backend is.
+
+### Build System
+
+- `rig/fleet.sh` no longer ends early when many stations failed.
+- `rig/session.sh` skips the token step for the target `none`, unless
+  `CONTROL_URL` is set.
+- `make test-fuzz` fails when a package with fuzz tests does not compile.
+- `make proto-check` also works with changes that are not committed yet.
+- `image/check.sh` fails when `ldd` fails.
+- CI marks the line of a compile error that `go vet` finds.
+- The Session workflow also runs for changes of `internal/relay`, `chance`,
+  `mqtt`, `profile`, `vevseapi` and `go.mod`.
 
 ## [v0.2.0] - 2026-12-29
 
