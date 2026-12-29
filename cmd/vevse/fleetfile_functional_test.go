@@ -204,8 +204,9 @@ func TestConfig_wrong(t *testing.T) {
 		"nested profile":   "profile: {evses: [1]}",
 		"profile field":    "profile: {name: cp}",
 		"nested address":   "csms-url: {1.6: [ws://a/]}",
-		"two addresses":    `csms-url: {1.6: "ws://a/,2.1=ws://b/"}`,
-		"script step":      "profile: {stationId: cp}\nscript: [dance]",
+		"two addresses": "profile: {stationId: cp}\n" +
+			`csms-url: {1.6: "ws://a/,2.1=ws://b/"}`,
+		"script step": "profile: {stationId: cp}\nscript: [dance]",
 	} {
 		_, err := planOf(t, argConfig, configFile(t, text))
 		if !errors.Is(err, errUsage) {

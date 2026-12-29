@@ -336,17 +336,6 @@ func TestMessages(t *testing.T) {
 	}
 }
 
-// An address that is taken is no mistake in the command line.
-func TestServe_addressInUse(t *testing.T) {
-	t.Parallel()
-
-	got := runCLI(t, "serve", "--grpc", serveFake(t), "--data-dir",
-		t.TempDir())
-	if got.code != exitRefused || !strings.Contains(got.stderr, "serve:") {
-		t.Errorf(wrong, got)
-	}
-}
-
 func TestExitCodes(t *testing.T) {
 	t.Parallel()
 

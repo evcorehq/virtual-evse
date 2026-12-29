@@ -160,7 +160,7 @@ func (m *Model) wheel(target pane, lines int) {
 	case target == mainPane && m.side == fleetPane:
 		m.answers.SetCursor(m.answers.Cursor() + lines)
 	case target == mainPane && m.traffic != nil:
-		m.traffic.view.SetYOffset(m.traffic.view.YOffset() + lines)
+		m.traffic.wheel(lines)
 	default:
 	}
 }

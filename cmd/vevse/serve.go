@@ -87,10 +87,30 @@ func newServe() *cobra.Command {
 	return cmd
 }
 
-func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
-	if !filepath.IsAbs(flags.dataDir) {
+// check finds the mistakes in the command line that no other part reports as
+// one.
+func (f *serveFlags) check(ctx context.Context) error {
+	if !filepath.IsAbs(f.dataDir) {
 		return fmt.Errorf("%w: --data-dir %q is not absolute", errUsage,
-			flags.dataDir)
+			f.dataDir)
+	}
+
+	_, port, err := net.SplitHostPort(f.grpc)
+	if err == nil {
+		_, err = net.DefaultResolver.LookupPort(ctx, "tcp", port)
+	}
+
+	if err != nil {
+		return fmt.Errorf("%w: --grpc %q: %w", errUsage, f.grpc, err)
+	}
+
+	return nil
+}
+
+func serve(ctx context.Context, flags *serveFlags, cmd *cobra.Command) error {
+	err := flags.check(ctx)
+	if err != nil {
+		return err
 	}
 
 	newStation, err := flags.newStation()

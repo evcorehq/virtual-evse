@@ -20,7 +20,8 @@ with the section names of Conventional Changelog. The project follows
 - The fleet screen forgets the marks of an old fleet. Before, an action could
   go to every station of the new one.
 - The fleet screen shows the messages of a station again after it restarted,
-  and the list of events stays on the chosen event.
+  and stays at the message that the user reads. The list of events stays on
+  the chosen event.
 - `vevse messages --output json` prints valid JSON for a message that is not
   JSON.
 - A comma in a mapping of the fleet file is an error. Before, it was read as

@@ -882,13 +882,44 @@ func TestStation_startsAgain(t *testing.T) {
 	wantTexts(t, model, "{3}", "no connection to the station")
 
 	model.Update(tickMsg{})
-	wantTexts(t, model, "{3}")
+	wantTexts(t, model, "{3}", "connecting to the station")
+	wantNone(t, model, "live")
 
 	number := len(model.traffic.messages) + 1
 
 	arrive(model, 1) // the first message of the new stream
 	wantTexts(t, model, fmt.Sprintf("{%d}", number))
 	wantNone(t, model, "{3}")
+}
+
+// The new stream brings the old messages in more than one update. The user
+// still gets back to the line that they read.
+func TestStation_startsAgainWhileReading(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 1)
+	open(model, cp1)
+	arrive(model, 60)
+	press(model, "0", keyUp, keyUp, keyUp)
+
+	place := model.traffic.view.YOffset()
+
+	model.Update(trafficMsg{from: model.traffic, messages: nil})
+	model.Update(tickMsg{})
+	arrive(model, 10)
+	arrive(model, 40)
+	arrive(model, 10)
+
+	if got := model.traffic.view.YOffset(); got != place {
+		t.Errorf("shows line %d, want %d", got, place)
+	}
+
+	arrive(model, 5)
+	wantTexts(t, model, "8 newer below")
+
+	press(model, "end")
+	arrive(model, 1)
+	wantTexts(t, model, "{66}", "live")
 }
 
 func TestStation_ended(t *testing.T) {
