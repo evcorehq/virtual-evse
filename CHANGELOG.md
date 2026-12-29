@@ -12,6 +12,14 @@ with the section names of Conventional Changelog. The project follows
 
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
+- The fleet screen keeps the selected station while its state changes and a
+  filter is on. Before, the next action went to another station.
+- The fleet screen takes no action while the terminal is too small to show it.
+- A question on the fleet screen closes when another fleet starts.
+- A long station identity no longer breaks the lines of the fleet screen, and
+  zoom keeps the place in the messages.
+- A mark while another panel is zoomed goes on to the station below, and three
+  quick presses of `+` make the fleet three steps faster.
 - A late `StopFleet` leaves the stations of the next fleet alone.
 - The fleet screen also sees that a station has a new history when its first
   message has no time.

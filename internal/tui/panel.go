@@ -51,7 +51,11 @@ func (p panel) render(colors *theme, width, height int) string {
 
 // top returns the top border with the title and the note in it.
 func (p panel) top(colors *theme, border lipgloss.Style, width int) string {
-	left := border.Render("╭─") + space + colors.strong.Render(p.title) + space
+	const least = 6 // the corners, their lines and the spaces
+
+	title := lipgloss.NewStyle().Inline(true).MaxWidth(width - least).
+		Render(p.title)
+	left := border.Render("╭─") + space + colors.strong.Render(title) + space
 	right := border.Render("─╮")
 
 	if p.note != "" {

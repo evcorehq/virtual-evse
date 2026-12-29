@@ -30,17 +30,26 @@ const (
 	shortWidth = 8
 )
 
-// visible returns the stations that pass the filter: those with its text in
-// their identity, their state or their OCPP version.
+// visible returns the stations that pass the filter. The selected one stays
+// while the user does not type, also when its state changes: an action must
+// not go to another station.
 func (m *Model) visible() []*vevseapi.FleetStation {
-	text := strings.ToLower(m.filter.Value())
-
 	return slices.DeleteFunc(slices.Clone(m.fleet.GetStations()),
 		func(one *vevseapi.FleetStation) bool {
-			return !strings.Contains(strings.ToLower(one.GetStationId()),
-				text) && !strings.Contains(one.GetState(), text) &&
-				!strings.Contains(one.GetOcppVersion(), text)
+			isKept := one.GetStationId() == m.selected && !m.filter.Focused()
+
+			return !isKept && !m.passes(one)
 		})
+}
+
+// passes says whether a station has the text of the filter in its identity,
+// its state or its OCPP version.
+func (m *Model) passes(one *vevseapi.FleetStation) bool {
+	text := strings.ToLower(m.filter.Value())
+
+	return strings.Contains(strings.ToLower(one.GetStationId()), text) ||
+		strings.Contains(one.GetState(), text) ||
+		strings.Contains(one.GetOcppVersion(), text)
 }
 
 // place returns the row of the selected station, or -1.
@@ -72,7 +81,9 @@ func (m *Model) selectEvent() {
 	}
 
 	m.selected = entries[row].GetStationId()
-	if m.place() < none {
+
+	row = m.place()
+	if row < none || !m.passes(m.visible()[row]) {
 		m.filter.Reset()
 	}
 }
@@ -84,7 +95,7 @@ func (m *Model) toggleMark() tea.Cmd {
 		m.marked[m.selected] = true
 	}
 
-	m.stations.MoveDown(1)
+	m.stations.SetCursor(m.place() + 1)
 	m.selectStation()
 
 	return nil
@@ -93,7 +104,8 @@ func (m *Model) toggleMark() tea.Cmd {
 // toggleAll marks every station that passes the filter, or none when all of
 // them are marked.
 func (m *Model) toggleAll() tea.Cmd {
-	stations := m.visible()
+	stations := slices.DeleteFunc(m.visible(),
+		func(one *vevseapi.FleetStation) bool { return !m.passes(one) })
 	hasAll := !slices.ContainsFunc(stations,
 		func(one *vevseapi.FleetStation) bool {
 			return !m.marked[one.GetStationId()]

@@ -292,14 +292,21 @@ func (t *traffic) paint(colors *theme) {
 
 // resize gives the view its size.
 func (t *traffic) resize(width, height int) {
-	isLive := t.view.AtBottom()
+	isLive, place := t.view.AtBottom(), t.dropped+t.view.YOffset()
+	if t.place != noPlace {
+		isLive, place = false, t.place
+	}
 
 	t.view.SetWidth(width)
 	t.view.SetHeight(height)
 
 	if isLive {
 		t.view.GotoBottom()
+
+		return
 	}
+
+	t.moveTo(place)
 }
 
 // scroll takes a key that moves the view.
