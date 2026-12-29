@@ -68,13 +68,7 @@ func (f *fakeStation) PresentToken(evse int, token station.Token) error {
 }
 
 func (f *fakeStation) Reboot(context.Context) error {
-	f.mu.Lock()
-	for _, stream := range f.streams {
-		close(stream)
-	}
-
-	f.streams = nil
-	f.mu.Unlock()
+	f.endStreams()
 
 	return f.do("reboot")
 }
@@ -87,6 +81,18 @@ func (f *fakeStation) Events(context.Context) (<-chan station.Event, error) {
 	f.streams = append(f.streams, stream)
 
 	return stream, nil
+}
+
+// endStreams ends the events, as a stopped station does.
+func (f *fakeStation) endStreams() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, stream := range f.streams {
+		close(stream)
+	}
+
+	f.streams = nil
 }
 
 func parseScript(t *testing.T, text string) script.Script {
@@ -160,14 +166,7 @@ func runAt(
 		t.Fatal(err)
 	}
 
-	defer func() { // the fake ends its streams, as a stopped station does
-		fake.mu.Lock()
-		defer fake.mu.Unlock()
-
-		for _, stream := range fake.streams {
-			close(stream)
-		}
-	}()
+	defer fake.endStreams()
 
 	//nolint:wrapcheck // the test reads the error
 	return parseScript(t, text).Run(t.Context(), script.Config{
@@ -236,6 +235,8 @@ func TestRun_stepWithoutALine(t *testing.T) {
 
 	fake := newFake()
 	fake.fail = doPause
+
+	defer fake.endStreams()
 
 	clock, err := pace.New(evse1)
 	if err != nil {

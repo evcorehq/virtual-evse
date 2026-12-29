@@ -793,6 +793,34 @@ func TestDo_whileTheStationStarts(t *testing.T) {
 		})
 }
 
+func TestDo_beforeTheStationIsUp(t *testing.T) {
+	t.Parallel()
+
+	const launch = 20 * time.Second
+
+	runFleet(t, testPlan(t, charge, once), friendly(), nil,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			group.mu.Lock()
+			group.slow = launch
+			group.mu.Unlock()
+
+			after(launch - time.Second)
+
+			err := group.Do(t.Context(), stepOf(t, resume), firstID)
+			if !errors.Is(err, fleet.ErrNotUp) {
+				t.Errorf("during the launch: got %v, want ErrNotUp", err)
+			}
+
+			after(time.Minute)
+
+			err = group.Do(t.Context(), stepOf(t, resume), firstID)
+			if err != nil {
+				t.Errorf("after the launch: %v", err)
+			}
+		})
+}
+
 // The refusal counts also when another transaction of the session went well.
 func TestRun_refusedAfterAGoodTransaction(t *testing.T) {
 	t.Parallel()
