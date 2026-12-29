@@ -4,7 +4,9 @@ package fleet
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -24,6 +26,8 @@ const (
 	lossTime = 30 * time.Second
 	// faultTime is the time from a car-fault until the car leaves.
 	faultTime = 10 * time.Second
+	// never is the moment after the last event.
+	never = time.Duration(math.MaxInt64)
 )
 
 // wrongCard is a card that no fleet has.
@@ -106,34 +110,49 @@ func (c *charger) happenAll(
 		return err
 	}
 
-	charge := chargingTime(c.car.Script)
+	charge := float64(chargingTime(c.car.Script))
 
 	var spent time.Duration
 
-	for _, event := range events {
-		due := time.Duration(event.At * float64(charge))
+	for index, event := range events {
+		due := momentOf(events, index, charge)
 
-		err = c.fleet.clock.Wait(ctx, max(none, due-spent))
+		err = c.fleet.clock.Wait(ctx, due-spent)
 		if err != nil {
 			return err //nolint:wrapcheck // the session is over
 		}
 
-		took, err := c.happen(outer, ctx, event.Kind)
+		room := momentOf(events, index+one, charge) - due
+
+		took, err := c.happen(outer, ctx, event.Kind, room)
 		if err != nil {
 			return fmt.Errorf("%s: %w", event.Kind, err)
 		}
 
-		spent = max(spent, due) + took
+		spent = due + took
 	}
 
 	return nil
 }
 
+// momentOf returns when an event is due, in the time of the script since the
+// start of the charge. After the last one nothing is due.
+func momentOf(
+	events []chance.Event, index int, charge float64,
+) time.Duration {
+	if index == len(events) {
+		return never
+	}
+
+	return time.Duration(events[index].At * charge)
+}
+
 // happen makes one event happen. It returns the time of the script that the
-// event took.
+// event took, which is at most room: the next event keeps its moment.
 func (c *charger) happen(
 	outer, ctx context.Context,
 	kind chance.Kind,
+	room time.Duration,
 ) (time.Duration, error) {
 	if kind == chance.WrongCard {
 		return none, nil // it is over, see reader
@@ -144,26 +163,51 @@ func (c *charger) happen(
 	//nolint:exhaustive // happenLast does the others
 	switch kind {
 	case chance.CarPause:
-		return pauseTime, c.inTurn(ctx, c.bay.Pause, pauseTime, c.bay.Resume)
+		took := min(pauseTime, room)
+
+		return took, c.pauseCar(ctx, took)
 	case chance.NetworkLoss:
-		return lossTime, c.loseNetwork(ctx)
+		took := min(lossTime, room)
+
+		return took, c.loseNetwork(outer, ctx, took)
 	default:
-		return none, c.happenLast(outer, ctx, kind)
+		return none, c.happenLast(outer, kind)
 	}
+}
+
+// pauseCar makes the car stop charging for a while.
+func (c *charger) pauseCar(ctx context.Context, took time.Duration) error {
+	err := c.bay.Pause(onlyEVSE)
+	if err != nil {
+		return err
+	}
+
+	err = c.fleet.clock.Wait(ctx, took)
+	if err != nil {
+		return err //nolint:wrapcheck // the session is over
+	}
+
+	return c.bay.Resume(onlyEVSE)
 }
 
 // loseNetwork cuts the network for a while. It brings the network back also
 // when the session ends before, since the CSMS must get its last messages.
-func (c *charger) loseNetwork(ctx context.Context) error {
+func (c *charger) loseNetwork(
+	outer, ctx context.Context, took time.Duration,
+) error {
 	err := c.bay.NetworkDown()
 	if err != nil {
 		return err
 	}
 
-	waitErr := c.fleet.clock.Wait(ctx, lossTime)
+	waitErr := c.fleet.clock.Wait(ctx, took)
 
 	err = c.bay.NetworkUp()
 	if err != nil {
+		if ctx.Err() != nil {
+			c.noteFailure(outer, "network-up", err)
+		}
+
 		return err
 	}
 
@@ -172,55 +216,63 @@ func (c *charger) loseNetwork(ctx context.Context) error {
 
 // happenLast makes an event happen that ends the session.
 func (c *charger) happenLast(
-	outer, ctx context.Context,
+	outer context.Context,
 	kind chance.Kind,
 ) error {
-	if kind == chance.Reboot {
-		outer, cancel := context.WithTimeout(outer, bootLimit)
+	//nolint:exhaustive // happen does the others
+	switch kind {
+	case chance.Reboot:
+		ctx, cancel := context.WithTimeout(outer, bootLimit)
 		defer cancel()
 
-		err := c.bay.rebootAfter(outer, c.endSession)
+		err := c.bay.rebootAfter(ctx, c.endSession)
 		if err != nil {
-			// The session has ended, so its error does not say this.
-			c.note("reboot failed: " + err.Error())
+			c.noteFailure(outer, string(kind), err)
+		}
+
+		return err
+	case chance.CarFault:
+		return c.breakCar(outer)
+	default:
+		err := c.bay.Unplug(onlyEVSE)
+		if err == nil {
+			c.endSession()
 		}
 
 		return err
 	}
+}
 
-	leave := c.bay.Unplug
-	if kind == chance.CarFault {
-		leave = func(int) error {
-			return c.inTurn(ctx, c.bay.CarFault, faultTime, c.bay.Unplug)
-		}
+// breakCar makes the car leak current. That ends the script, so that the car
+// leaves some time later, and not when the script says so.
+func (c *charger) breakCar(outer context.Context) error {
+	err := c.bay.CarFault(onlyEVSE)
+	if err != nil {
+		return err
 	}
 
-	err := leave(onlyEVSE)
-	if err == nil {
-		c.endSession()
+	c.endSession()
+
+	err = c.fleet.clock.Wait(outer, faultTime)
+	if err != nil {
+		return err //nolint:wrapcheck // the fleet is over
+	}
+
+	err = c.bay.Unplug(onlyEVSE)
+	if err != nil {
+		c.noteFailure(outer, "unplug", err)
 	}
 
 	return err
 }
 
-// inTurn does one action, waits, and does the next.
-func (c *charger) inTurn(
-	ctx context.Context,
-	first func(evse int) error,
-	wait time.Duration,
-	next func(evse int) error,
-) error {
-	err := first(onlyEVSE)
-	if err != nil {
-		return err
+// noteFailure logs an error that comes after the end of the session, which
+// cannot have it any more. The end of the fleet is no failure, but a station
+// can stop because of the error.
+func (c *charger) noteFailure(outer context.Context, what string, err error) {
+	if outer.Err() == nil || errors.Is(context.Cause(outer), errStopped) {
+		c.note(what + " failed: " + err.Error())
 	}
-
-	err = c.fleet.clock.Wait(ctx, wait)
-	if err != nil {
-		return err //nolint:wrapcheck // the session is over
-	}
-
-	return next(onlyEVSE)
 }
 
 func (c *charger) noteEvent(kind chance.Kind) {

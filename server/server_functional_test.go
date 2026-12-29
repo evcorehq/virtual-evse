@@ -601,18 +601,24 @@ func TestWatchMessages(t *testing.T) {
 	client, stations, _ := connect(t)
 	start(t, client)
 
-	err := stations.LogMessage(stationID, "boot1",
-		"2026-12-21T12:00:00.5Z: ChargePoint>CentralSystem Heartbeat ",
-		`[2, "h1", "Heartbeat", {}]`)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
 	defer cancel()
 
 	stream, err := client.WatchMessages(ctx,
 		&vevseapi.WatchMessagesRequest{StationId: stationID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The header comes before the first message.
+	header, err := stream.Header()
+	if err != nil || header == nil {
+		t.Fatalf("header: got %v, %v", header, err)
+	}
+
+	err = stations.LogMessage(stationID, "boot1",
+		"2026-12-21T12:00:00.5Z: ChargePoint>CentralSystem Heartbeat ",
+		`[2, "h1", "Heartbeat", {}]`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -649,7 +655,13 @@ func (s *slowStation) Start(context.Context) error {
 	return nil
 }
 
-func (s *slowStation) Stop(context.Context) error { return <-s.stops }
+func (s *slowStation) Stop(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ctx.Err() //nolint:wrapcheck // a fake
+	}
+
+	return <-s.stops
+}
 
 func (s *slowStation) Reboot(context.Context) error {
 	s.rebooting <- struct{}{}
@@ -661,7 +673,7 @@ func (s *slowStation) Reboot(context.Context) error {
 
 // Messages brings the accepted BootNotification, for which a fleet waits.
 func (*slowStation) Messages(
-	context.Context,
+	ctx context.Context,
 ) (<-chan station.Message, error) {
 	texts := []string{
 		`[2,"b1","BootNotification",` +
@@ -676,6 +688,8 @@ func (*slowStation) Messages(
 			Time: time.Time{}, Sent: index == first, Text: text,
 		}
 	}
+
+	context.AfterFunc(ctx, func() { close(boot) })
 
 	return boot, nil
 }

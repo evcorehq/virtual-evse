@@ -178,7 +178,7 @@ stop_usage
 {
 	echo
 	"$HERE/rig/usage.sh" report "$OUT/usage.tsv"
-} | tee -a "$OUT/summary.txt"
+} | tee -a "$OUT/summary.txt" || failed=1
 
 # The server stops its stations and removes their containers.
 stop_server

@@ -50,7 +50,8 @@ type StationServiceClient interface {
 	// StartStation powers a station on and returns once every EVSE is up.
 	StartStation(ctx context.Context, in *StartStationRequest, opts ...grpc.CallOption) (*StartStationResponse, error)
 	// StopStation powers a station off. The server keeps its folder, so the
-	// next start boots the same station again.
+	// next start boots the same station again. After an error the server still
+	// knows the station, so call it again.
 	StopStation(ctx context.Context, in *StopStationRequest, opts ...grpc.CallOption) (*StopStationResponse, error)
 	// PlugIn connects a car to an EVSE. It charges once the session is
 	// authorized.
@@ -70,12 +71,13 @@ type StationServiceClient interface {
 	PresentToken(ctx context.Context, in *PresentTokenRequest, opts ...grpc.CallOption) (*PresentTokenResponse, error)
 	// CarFault makes the car at an EVSE leak current to earth, so the
 	// residual current device of the station reports an error. The car stays
-	// plugged in: unplug it to end the fault.
+	// plugged in: unplug it to end the fault. Without a car it does nothing.
 	CarFault(ctx context.Context, in *CarFaultRequest, opts ...grpc.CallOption) (*CarFaultResponse, error)
 	// RebootStation cuts the power of a station and starts it again. It
 	// returns once every EVSE is up. No car is plugged in afterwards. The
 	// WatchEvents streams of the station end, and the WatchMessages streams
-	// go on. A station that does not come back is stopped and forgotten.
+	// go on. A station that does not come back is stopped and forgotten. When
+	// that stop fails, the server still knows the station.
 	RebootStation(ctx context.Context, in *RebootStationRequest, opts ...grpc.CallOption) (*RebootStationResponse, error)
 	// NetworkDown cuts the connection of a station to its CSMS and refuses
 	// new ones until NetworkUp. The station goes on, also through a reboot. It
@@ -281,7 +283,8 @@ type StationServiceServer interface {
 	// StartStation powers a station on and returns once every EVSE is up.
 	StartStation(context.Context, *StartStationRequest) (*StartStationResponse, error)
 	// StopStation powers a station off. The server keeps its folder, so the
-	// next start boots the same station again.
+	// next start boots the same station again. After an error the server still
+	// knows the station, so call it again.
 	StopStation(context.Context, *StopStationRequest) (*StopStationResponse, error)
 	// PlugIn connects a car to an EVSE. It charges once the session is
 	// authorized.
@@ -301,12 +304,13 @@ type StationServiceServer interface {
 	PresentToken(context.Context, *PresentTokenRequest) (*PresentTokenResponse, error)
 	// CarFault makes the car at an EVSE leak current to earth, so the
 	// residual current device of the station reports an error. The car stays
-	// plugged in: unplug it to end the fault.
+	// plugged in: unplug it to end the fault. Without a car it does nothing.
 	CarFault(context.Context, *CarFaultRequest) (*CarFaultResponse, error)
 	// RebootStation cuts the power of a station and starts it again. It
 	// returns once every EVSE is up. No car is plugged in afterwards. The
 	// WatchEvents streams of the station end, and the WatchMessages streams
-	// go on. A station that does not come back is stopped and forgotten.
+	// go on. A station that does not come back is stopped and forgotten. When
+	// that stop fails, the server still knows the station.
 	RebootStation(context.Context, *RebootStationRequest) (*RebootStationResponse, error)
 	// NetworkDown cuts the connection of a station to its CSMS and refuses
 	// new ones until NetworkUp. The station goes on, also through a reboot. It
