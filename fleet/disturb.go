@@ -179,7 +179,13 @@ func (c *charger) happenLast(
 		outer, cancel := context.WithTimeout(outer, bootLimit)
 		defer cancel()
 
-		return c.bay.rebootAfter(outer, c.endSession)
+		err := c.bay.rebootAfter(outer, c.endSession)
+		if err != nil {
+			// The session has ended, so its error does not say this.
+			c.note("reboot failed: " + err.Error())
+		}
+
+		return err
 	}
 
 	leave := c.bay.Unplug

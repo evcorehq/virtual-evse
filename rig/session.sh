@@ -19,7 +19,8 @@
 #   OCPP_VERSION  1.6 (default), 2.0.1 or 2.1
 #   CSMS_URL      OCPP-J endpoint (default: the target's, see below)
 #   CONTROL_URL   the target's control adapter (Octane control contract);
-#                 empty skips the token step (default http://127.0.0.1:8100)
+#                 empty skips the token step (default http://127.0.0.1:8100,
+#                 or empty for the target none)
 #   STATION_ID    station identity (default VEVSE16, VEVSE201 or VEVSE21)
 #   TOKEN         idTag, registered as Accepted (default AABBCCDD)
 #   KEEP_UP=1     leave the target running
@@ -53,13 +54,14 @@ case "$OCPP_VERSION" in
 	;;
 *) echo "unknown OCPP version $OCPP_VERSION" >&2; exit 2 ;;
 esac
-CONTROL_URL="${CONTROL_URL-http://127.0.0.1:8100}"
+DEFAULT_CONTROL=http://127.0.0.1:8100
 case "$TARGET" in
 citrineos-v2.1.0) DEFAULT_URL=ws://127.0.0.1:8081/ ;;
 engine) DEFAULT_URL=ws://127.0.0.1:9000/ ;;
-none) DEFAULT_URL="" ;;
+none) DEFAULT_URL="" DEFAULT_CONTROL="" ;;
 *) echo "unknown target $TARGET" >&2; exit 2 ;;
 esac
+CONTROL_URL="${CONTROL_URL-$DEFAULT_CONTROL}"
 CSMS_URL="${CSMS_URL:-$DEFAULT_URL}"
 if [ -z "$CSMS_URL" ]; then
 	echo "target none needs CSMS_URL" >&2

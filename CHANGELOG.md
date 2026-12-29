@@ -19,6 +19,10 @@ with the section names of Conventional Changelog. The project follows
   character, and a `MaxCurrentA` that is infinite or below 0.1. Before, such a
   station started but could not connect or boot.
 
+### Features
+
+- `fleet.Plan.ProfileOf` returns the profile of one station of a fleet.
+
 ### Bug Fixes
 
 - `Station.Messages` delivers the last messages of a station before the
@@ -44,12 +48,49 @@ with the section names of Conventional Changelog. The project follows
 - A station with an identity above 25 characters can boot: its serial number
   is the first 25 characters of the identity.
 - `carsim` refuses an infinite current.
+- After a failed `StopStation` the server still knows the station, so a client
+  can try again. Before, its container kept running and no call could reach
+  it.
+- A station that is stopped while it starts does not keep running, and
+  `StartStation` returns `Aborted`. When the station cannot be stopped, it
+  keeps running, and a client can stop it.
+- `StopFleet` and `RebootStation` no longer forget a station that they could
+  not stop.
+- A station that `StopFleet` stops while it reboots does not come back. The
+  reboot then returns `Aborted`.
+- `StopFleet` leaves a station alone that a client started before the fleet.
+- The status message of a station in a container has its text once.
+- An overloaded machine stops the failed stations of a fleet first ([ADR
+  0021](docs/adr/0021-stop-failed-chargers-first.md)). Before, their
+  containers kept running and the guard stopped a station that worked.
+- A station that waits for its turn does not start when the machine became
+  busy in the meantime.
+- A session whose transaction the CSMS refused fails at once, not after 60 s.
+- An action by hand on a station that still starts returns `ErrNotUp`. It
+  could stop the server before.
+- The log of the fleet says when a reboot at the end of a session failed.
+- After a failed reading, `machine` reports no old load.
+- The error of an action by hand no longer names a `line 0`.
 
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version
   of each station.
 - The README of `backend` shows where the container backend is.
+- The roadmap, the testing guide and the package overview match the code
+  again.
+
+### Build System
+
+- `rig/fleet.sh` no longer ends early when many stations failed.
+- `rig/session.sh` skips the token step for the target `none`, unless
+  `CONTROL_URL` is set.
+- `make test-fuzz` fails when a package with fuzz tests does not compile.
+- `make proto-check` also works with changes that are not committed yet.
+- `image/check.sh` fails when `ldd` fails.
+- CI marks the line of a compile error that `go vet` finds.
+- The Session workflow also runs for changes of `internal/relay`, `chance`,
+  `mqtt`, `profile`, `vevseapi` and `go.mod`.
 
 ## [v0.2.0] - 2026-12-29
 
