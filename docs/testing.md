@@ -241,7 +241,8 @@ CI runs the same commands. Run `make check` before pushing.
 - Guard of the machine: the tests of `fleet` change the load of a machine that
   does not exist, on a fake clock. `machine` reads hand-written `/proc` text.
 - Network cut: `internal/relay` runs between a client and an echo server,
-  both on the loopback.
+  both on the loopback. A test checks that a new connection ends after its
+  request and without a reset, since a reset can stop EVerest.
 - Terminal interface: the unit tests of `internal/tui` send keys and
   messages to the model and read the screen. Its functional tests call a
   hand-written server. A test of `cmd/vevse` runs the whole program on a

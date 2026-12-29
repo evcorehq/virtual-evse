@@ -23,9 +23,10 @@ proxy is `internal/relay`, an HTTP reverse proxy of the Go standard library:
 
 - It runs beside EVerest, on the loopback, also inside the container of a
   station. It changes only `Host` and `Origin`, which must name the CSMS.
-- A cut ends every connection without a WebSocket close and refuses new ones.
-  The station notices at once. A network that swallows the packets is not
-  simulated.
+- A cut ends every connection without a WebSocket close. A new connection ends
+  after its handshake request, without an answer: an earlier end can stop
+  EVerest for ever ([upstream.md](../upstream.md)). The station notices at
+  once. A network that swallows the packets is not simulated.
 - It is off by default, since the station then has the address of the relay in
   `CentralSystemURI`. The stations of a fleet always have it.
 - It passes on `ws://` only, for security profiles 0 and 1.
