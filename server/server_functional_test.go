@@ -475,25 +475,28 @@ func TestWatchEvents(t *testing.T) {
 type remote struct {
 	server.Station
 
-	err error
+	err  error
+	stop error // the answer to Stop
 }
 
 func (*remote) Start(context.Context) error { return nil }
 
-func (r *remote) Stop(context.Context) error { return r.err }
+func (r *remote) Stop(context.Context) error { return r.stop }
 
 func (r *remote) PlugIn(int) error { return r.err }
 
 func (r *remote) Reboot(context.Context) error { return r.err }
 
 // remoteServer returns a server with one started [remote] station.
-func remoteServer(t *testing.T, failure error) *server.Server {
+func remoteServer(t *testing.T, failure, stopFailure error) *server.Server {
 	t.Helper()
 
 	srv, err := server.New(server.Config{NewStation: func(
 		server.Setup,
 	) (server.Station, error) {
-		return &remote{Station: nil, err: failure}, nil
+		return &remote{
+			Station: nil, err: failure, stop: stopFailure,
+		}, nil
 	}, Machine: nil})
 	if err != nil {
 		t.Fatal(err)
@@ -512,7 +515,8 @@ func remoteServer(t *testing.T, failure error) *server.Server {
 func TestServer_keepsTheStatusOfARemoteStation(t *testing.T) {
 	t.Parallel()
 
-	srv := remoteServer(t, status.Error(codes.InvalidArgument, "no such EVSE"))
+	failure := status.Error(codes.InvalidArgument, "no such EVSE")
+	srv := remoteServer(t, failure, failure)
 
 	_, err := srv.PlugIn(t.Context(), &vevseapi.PlugInRequest{
 		StationId: stationID, Evse: evse1,
@@ -561,24 +565,31 @@ func TestRebootStation(t *testing.T) {
 func TestRebootStation_forgetsAStationThatDoesNotComeBack(t *testing.T) {
 	t.Parallel()
 
-	for code, forgotten := range map[codes.Code]bool{
-		codes.DeadlineExceeded:   true,
-		codes.FailedPrecondition: false, // it did not run
+	for _, test := range []struct {
+		code      codes.Code
+		stop      error
+		forgotten bool
+	}{
+		{codes.DeadlineExceeded, nil, true},
+		{codes.DeadlineExceeded, station.ErrNotRunning, true},
+		{codes.DeadlineExceeded, errStop, false}, // it may still run
+		{codes.FailedPrecondition, nil, false},   // it did not run
 	} {
-		srv := remoteServer(t, status.Error(code, "reboot failed"))
+		srv := remoteServer(t, status.Error(test.code, "reboot failed"),
+			test.stop)
 
 		_, err := srv.RebootStation(t.Context(),
 			&vevseapi.RebootStationRequest{StationId: stationID})
-		if status.Code(err) != code {
-			t.Errorf("got %v, want %s", err, code)
+		if status.Code(err) != test.code {
+			t.Errorf("got %v, want %s", err, test.code)
 		}
 
 		_, err = srv.PlugIn(t.Context(), &vevseapi.PlugInRequest{
 			StationId: stationID, Evse: evse1,
 		})
-		if (status.Code(err) == codes.NotFound) != forgotten {
-			t.Errorf("%s: PlugIn: got %v, want forgotten %t", code, err,
-				forgotten)
+		if (status.Code(err) == codes.NotFound) != test.forgotten {
+			t.Errorf("%s: PlugIn: got %v, want forgotten %t", test.code,
+				err, test.forgotten)
 		}
 	}
 }
@@ -665,11 +676,11 @@ func startRequest() *vevseapi.StartStationRequest {
 	}
 }
 
-// StopAll forgets a station that still starts. The start then stops it.
+// StopAll leaves a station that still starts to its start, which stops it.
 func TestStartStation_stoppedWhileItStarts(t *testing.T) {
 	t.Parallel()
 
-	srv, slow := slowServer(t, station.ErrNotRunning, nil)
+	srv, slow := slowServer(t, nil)
 	started := make(chan error, one)
 
 	go func() {
@@ -694,6 +705,89 @@ func TestStartStation_stoppedWhileItStarts(t *testing.T) {
 	if len(slow.stops) != none {
 		t.Error("the station that started late still runs")
 	}
+}
+
+// When the start cannot stop it, the client still can.
+func TestStartStation_stoppedWhileItStartsAgain(t *testing.T) {
+	t.Parallel()
+
+	srv, slow := slowServer(t, errStop, nil)
+	started := make(chan error, one)
+
+	go func() {
+		_, err := srv.StartStation(t.Context(), startRequest())
+		started <- err
+	}()
+
+	<-slow.starting
+
+	err := srv.StopAll(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	close(slow.start)
+
+	err = <-started
+	if codeOf(err) != codes.Aborted ||
+		!strings.Contains(err.Error(), errStop.Error()) {
+		t.Errorf("got %v, want Aborted with the reason", err)
+	}
+
+	got := []codes.Code{stop(t, srv), stop(t, srv)}
+	if !slices.Equal(got, []codes.Code{codes.OK, codes.NotFound}) {
+		t.Errorf("stop: got %v, want OK, NotFound", got)
+	}
+}
+
+// A station does not run while it reboots. The server must not forget it.
+func TestStopStation_whileItReboots(t *testing.T) {
+	t.Parallel()
+
+	srv, slow := slowServer(t, station.ErrNotRunning, nil)
+	close(slow.start)
+
+	_, err := srv.StartStation(t.Context(), startRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := []codes.Code{stop(t, srv), stop(t, srv)}
+	if !slices.Equal(got, []codes.Code{codes.FailedPrecondition, codes.OK}) {
+		t.Errorf("got %v, want FailedPrecondition, OK", got)
+	}
+}
+
+// A station can be of a type that Go cannot compare.
+func TestStopStation_notComparable(t *testing.T) {
+	t.Parallel()
+
+	_, slow := slowServer(t, nil)
+	close(slow.start)
+
+	srv, err := server.New(server.Config{NewStation: func(
+		server.Setup,
+	) (server.Station, error) {
+		return listStation{Station: slow, list: nil}, nil
+	}, Machine: nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = srv.StartStation(t.Context(), startRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := stop(t, srv); got != codes.OK {
+		t.Errorf("got %v, want OK", got)
+	}
+}
+
+type listStation struct {
+	server.Station
+
+	list []int
 }
 
 // A client can try again after a stop that failed.

@@ -406,7 +406,7 @@ func TestStartFleet_checksEachAddress(t *testing.T) {
 			return nil, profile.ErrInvalidProfile
 		}
 
-		return &remote{Station: nil, err: nil}, nil
+		return &remote{Station: nil, err: nil, stop: nil}, nil
 	}, Machine: nil})
 	if err != nil {
 		t.Fatal(err)

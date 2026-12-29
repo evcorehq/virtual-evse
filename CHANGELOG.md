@@ -18,7 +18,10 @@ with the section names of Conventional Changelog. The project follows
   can try again. Before, its container kept running and no call could reach
   it.
 - A station that is stopped while it starts does not keep running.
-  `StartStation` then returns `Aborted`.
+  `StartStation` then returns `Aborted`. When the station cannot be stopped,
+  the server still knows it.
+- `StopFleet` and `RebootStation` no longer forget a station that they could
+  not stop.
 - `StopFleet` leaves a station alone that a client started before the fleet.
 - The status message of a station in a container has its text once.
 
