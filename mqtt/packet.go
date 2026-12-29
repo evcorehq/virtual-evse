@@ -33,6 +33,7 @@ const (
 	publishQoSMask    = 0x06      // section 3.3.1.2
 	maxRemainingBytes = 4         // section 2.2.3
 	maxRemaining      = 268435455 // section 2.2.3
+	maxPacket         = 1 << 20   // our own limit, for the memory it takes
 	maxStringLength   = 65535     // section 1.5.3
 	lengthPrefixBytes = 2
 	connackLength     = 2
@@ -130,7 +131,8 @@ func encodeDisconnect() []byte {
 	return packet(packetDisconnect, noFlags, nil)
 }
 
-// readPacket reads one control packet.
+// readPacket reads one control packet. A connection that ends gives the error
+// of the reader, without [ErrProtocol].
 func readPacket(reader *bufio.Reader) (rawPacket, error) {
 	first, err := reader.ReadByte()
 	if err != nil {
@@ -142,11 +144,16 @@ func readPacket(reader *bufio.Reader) (rawPacket, error) {
 		return rawPacket{}, err
 	}
 
+	if length > maxPacket {
+		return rawPacket{}, fmt.Errorf("%w: a packet of %d bytes, over %d",
+			ErrProtocol, length, maxPacket)
+	}
+
 	body := make([]byte, length)
 
 	_, err = io.ReadFull(reader, body)
 	if err != nil {
-		return rawPacket{}, protocolError(err)
+		return rawPacket{}, cutShort(err)
 	}
 
 	return rawPacket{
@@ -163,7 +170,7 @@ func readRemaining(reader *bufio.Reader) (int, error) {
 	for position := range maxRemainingBytes {
 		digit, err := reader.ReadByte()
 		if err != nil {
-			return noLength, protocolError(err)
+			return noLength, cutShort(err)
 		}
 
 		length |= int(digit&varintMask) << (varintShift * position)
@@ -175,6 +182,15 @@ func readRemaining(reader *bufio.Reader) (int, error) {
 
 	return noLength, fmt.Errorf("%w: remaining length over %d",
 		ErrProtocol, maxRemaining)
+}
+
+// cutShort wraps the error of a read inside a packet.
+func cutShort(cause error) error {
+	if errors.Is(cause, io.EOF) {
+		cause = io.ErrUnexpectedEOF
+	}
+
+	return fmt.Errorf("mqtt: inside a packet: %w", cause)
 }
 
 // protocolError wraps cause in ErrProtocol.
@@ -298,8 +314,13 @@ func validLevel(level string, last bool) bool {
 
 // Match reports whether topic matches the topic filter, with the
 // wildcards + (one level) and # (this level and every level below) of
-// MQTT 3.1.1 section 4.7.
+// MQTT 3.1.1 section 4.7. A filter that starts with a wildcard matches no
+// topic that starts with $, such as $SYS/broker/uptime (section 4.7.2).
 func Match(filter, topic string) bool {
+	if strings.HasPrefix(topic, "$") && !strings.HasPrefix(filter, "$") {
+		return false
+	}
+
 	filterLevels := strings.Split(filter, separator)
 	topicLevels := strings.Split(topic, separator)
 

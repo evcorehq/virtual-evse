@@ -12,12 +12,15 @@ starts EVerest through a runtime backend, and then talks to EVerest over MQTT
 only (ADR 0002). [Station.Start] returns once every EVSE can take a session: the
 EVerest API modules report ready and every EVSE reports [Enabled]. Then:
 
-- [Station.PlugIn], [Station.Unplug], [Station.SetDemand], [Station.Pause] and
-  [Station.Resume] drive the simulated car through the carsim commands (ADR
-  0006).
+- [Station.PlugIn], [Station.Unplug], [Station.SetDemand], [Station.Pause],
+  [Station.Resume] and [Station.CarFault] drive the simulated car through the
+  carsim commands (ADR 0006).
 - [Station.PresentToken] shows an RFID card through auth_token_provider_API.
 - [Station.Events] streams the session events of every EVSE from
-  evse_manager_consumer_API.
+  evse_manager_consumer_API, and [Station.Messages] the OCPP messages from the
+  log of EVerest.
+- [Station.NetworkDown] and [Station.NetworkUp] cut the connection to the CSMS
+  and bring it back, and [Station.Reboot] cuts the power.
 
 The API never sends an OCPP message. EVerest decides which OCPP messages a
 physical event causes, as a real charger would.
@@ -153,11 +156,15 @@ then run `make readmes`._
 
 [DialBroker]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#DialBroker
 [Enabled]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Enabled
+[Station.CarFault]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.CarFault
 [Station.Events]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Events
+[Station.Messages]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Messages
 [Station.NetworkDown]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.NetworkDown
+[Station.NetworkUp]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.NetworkUp
 [Station.Pause]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Pause
 [Station.PlugIn]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.PlugIn
 [Station.PresentToken]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.PresentToken
+[Station.Reboot]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Reboot
 [Station.Resume]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Resume
 [Station.SetDemand]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.SetDemand
 [Station.Start]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Start

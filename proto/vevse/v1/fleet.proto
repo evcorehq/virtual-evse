@@ -20,7 +20,9 @@ option go_package = "github.com/evcorehq/virtual-evse/vevseapi;vevseapi";
 //   - INVALID_ARGUMENT: a wrong plan, action or speed.
 //   - NOT_FOUND: no fleet runs, or it has no station with that identity.
 //   - ALREADY_EXISTS: a fleet runs already.
-//   - FAILED_PRECONDITION: a station that the action needs is not up.
+//   - FAILED_PRECONDITION: a station that the action needs is not up, or the
+//     machine cannot take the stations.
+//   - DEADLINE_EXCEEDED: a station took too long to stop.
 //   - INTERNAL: anything else.
 
 // FleetService runs a fleet of virtual charging stations.
@@ -45,7 +47,10 @@ service FleetService {
   rpc SetFleetSpeed(SetFleetSpeedRequest) returns (SetFleetSpeedResponse);
 
   // StopFleet stops the scripts and the stations, and returns the last
-  // state of the fleet.
+  // state of the fleet. It waits for a station that reboots. After an error
+  // the server still knows the fleet, so call it again. The server goes on
+  // when the client gives up: ask GetFleet first, since another fleet can
+  // run by then.
   rpc StopFleet(StopFleetRequest) returns (StopFleetResponse);
 }
 
@@ -53,7 +58,8 @@ service FleetService {
 message StartFleetRequest {
   // The profile that every station shares. Its station_id is the start of
   // each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
-  // needs one EVSE, and security profile 0 or 1.
+  // needs one EVSE, and security profile 0 or 1. Without a meter_interval,
+  // or with 0, its stations take 60 seconds.
   Profile profile = 1;
   // The power a newly plugged-in car draws.
   Demand demand = 2;

@@ -4,16 +4,12 @@ package fleet
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/machine"
 )
-
-// errShed ends the part of a station that the guard stopped.
-var errShed = errors.New("stopped to protect the machine")
 
 const (
 	// guardEvery is the time between two looks at the machine, and

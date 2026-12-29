@@ -107,6 +107,8 @@ type entry struct {
 	// isRebooting tells that Reboot runs. It stops the station and starts
 	// it again.
 	isRebooting bool
+	// rebooted closes at the end of the last reboot. It is nil without one.
+	rebooted chan struct{}
 	// isUnwanted tells that the station is to stop. No reboot begins any
 	// more. A start or a reboot that already runs stops it at its end.
 	isUnwanted bool
@@ -305,24 +307,8 @@ func (s *Server) RebootStation(
 		return nil, err
 	}
 
-	err = statusOf(s.reboot(ctx, req.GetStationId(), found))
-
-	s.mu.Lock()
-	wasStopped := found.isUnwanted // reboot did what is left to do
-	s.mu.Unlock()
-
-	// FailedPrecondition: it did not run, so nothing changed.
-	if err != nil && status.Code(err) != codes.FailedPrecondition &&
-		!wasStopped {
-		ctx, cancel := context.WithTimeout(
-			context.WithoutCancel(ctx), stopLimit)
-		defer cancel()
-
-		// The reboot error is reported.
-		_ = s.discard(ctx, req.GetStationId(), found)
-	}
-
-	return &vevseapi.RebootStationResponse{}, err
+	return &vevseapi.RebootStationResponse{},
+		s.reboot(ctx, req.GetStationId(), found)
 }
 
 // WatchMessages streams the station's OCPP-J messages until the client
@@ -398,11 +384,11 @@ const stopTogether = 16
 // the first error, after it has tried every station.
 func (s *Server) StopAll(ctx context.Context) error {
 	s.mu.Lock()
-	fleetRun := s.fleet
+	run := s.fleet
 	s.fleet = nil
 	s.mu.Unlock()
 
-	fleetRun.end()
+	run.end()
 
 	s.mu.Lock()
 	running := maps.Clone(s.stations)
@@ -466,20 +452,27 @@ func (s *Server) discard(
 }
 
 // reboot reboots a station, unless it is to stop or an earlier stop failed.
-// When it is to stop in the meantime, reboot stops it.
+// When it is to stop in the meantime, or does not come back, reboot stops
+// it. The error is a gRPC status.
 func (s *Server) reboot(
 	ctx context.Context, stationID string, found *entry,
 ) error {
 	s.mu.Lock()
-	isRefused := found.isUnwanted || found.isLeft || found.isRebooting
-	found.isRebooting = found.isRebooting || !isRefused
-	s.mu.Unlock()
 
+	isRefused := found.isUnwanted || found.isLeft || found.isRebooting
 	if isRefused {
-		return station.ErrNotRunning
+		s.mu.Unlock()
+
+		return statusOf(station.ErrNotRunning)
 	}
 
-	err := found.station.Reboot(ctx)
+	rebooted := make(chan struct{})
+	defer close(rebooted)
+
+	found.isRebooting, found.rebooted = true, rebooted
+	s.mu.Unlock()
+
+	err := statusOf(found.station.Reboot(ctx))
 
 	s.mu.Lock()
 	found.isRebooting = false
@@ -490,7 +483,17 @@ func (s *Server) reboot(
 		return s.giveUp(ctx, stationID, found)
 	}
 
-	return err //nolint:wrapcheck // the caller makes it a status
+	// FailedPrecondition: it did not run, so nothing changed.
+	if err != nil && status.Code(err) != codes.FailedPrecondition {
+		ctx, cancel := context.WithTimeout(
+			context.WithoutCancel(ctx), stopLimit)
+		defer cancel()
+
+		// The reboot error is reported.
+		_ = s.discard(ctx, stationID, found)
+	}
+
+	return err
 }
 
 // member is a station of a fleet. The server knows when the fleet reboots it.
@@ -543,7 +546,7 @@ func (s *Server) launch(
 
 	found := &entry{
 		station: vevse, ready: false, inFleet: inFleet,
-		isRebooting: false, isUnwanted: false, isLeft: false,
+		rebooted: nil, isRebooting: false, isUnwanted: false, isLeft: false,
 	}
 
 	err = s.reserve(stationID, found)
@@ -591,11 +594,11 @@ func (s *Server) giveUp(
 	err := s.discard(ctx, stationID, found)
 	if err != nil {
 		return status.Errorf(codes.Aborted, "station %s was stopped while "+
-			"it started, and still runs: %v", stationID, err)
+			"it started or rebooted, and still runs: %v", stationID, err)
 	}
 
 	return status.Errorf(codes.Aborted,
-		"station %s was stopped while it started", stationID)
+		"station %s was stopped while it started or rebooted", stationID)
 }
 
 // reserve records a starting station, unless one of that identity runs.
@@ -687,7 +690,10 @@ func statusOf(err error) error {
 		errors.Is(err, station.ErrNoRelay),
 		errors.Is(err, fleet.ErrNotUp):
 		code = codes.FailedPrecondition
-	case errors.Is(err, station.ErrNotReady):
+	case errors.Is(err, context.Canceled):
+		code = codes.Canceled
+	case errors.Is(err, station.ErrNotReady),
+		errors.Is(err, context.DeadlineExceeded):
 		code = codes.DeadlineExceeded
 	default:
 	}

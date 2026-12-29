@@ -110,6 +110,7 @@ line 2: invalid script: unknown action "fly"
 | [`ParseStep`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ParseStep) | ParseStep reads one action with its arguments, such as "token AABBCCDD". |
 | [`ErrNoCard`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ErrNoCard) | ErrNoCard is the error of \[Run\] for a "token" step without an ID when the station has no card of its own. |
 | [`ErrNoEvent`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ErrNoEvent) | ErrNoEvent is the error that \[Run\] wraps when a "wait-for" event did not come in time. |
+| [`ErrEventsEnded`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ErrEventsEnded) | ErrEventsEnded is the error that \[Run\] wraps when a "wait-for" event cannot come any more, for example because the station stopped. |
 | [`ErrInvalid`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ErrInvalid) | ErrInvalid is the error that Parse and ParseStep wrap. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script).

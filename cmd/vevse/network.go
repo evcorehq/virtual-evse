@@ -10,12 +10,10 @@ import (
 )
 
 func newNetworkCmd(opts *options) *cobra.Command {
-	network := &cobra.Command{
-		Use:   "network",
-		Short: "Cut the connection of a station to its CSMS",
-		Long: "network works on a station of a fleet, or on one that " +
-			"started with --relay.",
-	}
+	network := newGroup("network",
+		"Cut the connection of a station to its CSMS",
+		"network works on a station of a fleet, or on one that started "+
+			"with --relay.")
 
 	var lost, found target
 
