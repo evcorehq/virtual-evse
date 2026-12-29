@@ -30,6 +30,8 @@ const (
 	fakeBroker  = "broker"
 	fakeManager = "manager"
 	argsFile    = "manager-args"
+	// termFile is what the fake manager writes after SIGTERM.
+	termFile = "manager-ended"
 	// envStubborn makes the fake manager ignore SIGTERM.
 	envStubborn = "VEVSE_STUBBORN"
 	stationName = "cp003"
@@ -105,6 +107,11 @@ func runFakeManager() int {
 	}
 
 	awaitTerm()
+
+	err = os.WriteFile(termFile, []byte("ended"), argsMode)
+	if err != nil {
+		return exitFailed
+	}
 
 	return exitOK
 }
@@ -189,6 +196,9 @@ func TestProcess_startStop(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A test that fails must not leave the broker to the next one.
+	t.Cleanup(func() { _ = process.Stop(context.Background(), stationName) })
+
 	got := awaitFile(t, filepath.Join(dir, argsFile))
 	want := "--prefix " + prefix + " --config " +
 		filepath.Join(dir, "config.yaml") + " env-ok"
@@ -217,6 +227,39 @@ func TestProcess_startStop(t *testing.T) {
 	}
 
 	checkLogs(t, dir)
+
+	_, err = os.Stat(filepath.Join(dir, termFile))
+	if err != nil {
+		t.Errorf("the manager could not end by itself: %v", err)
+	}
+}
+
+// A broker that never listens holds up the start only until its context ends.
+//
+// Not parallel: the broker address is fixed.
+//
+//nolint:paralleltest // see above
+func TestProcess_silentBroker(t *testing.T) {
+	const script = "#!/bin/sh\nexec sleep 60\n"
+
+	broker := filepath.Join(t.TempDir(), fakeBroker)
+
+	err := os.WriteFile(broker, []byte(script), binMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), pollEvery)
+	defer cancel()
+
+	process := &backend.Process{Prefix: t.TempDir(), Broker: broker}
+
+	err = process.Start(ctx, backend.Station{
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("got %v, want DeadlineExceeded", err)
+	}
 }
 
 // A station of OCPP 2.x needs its device model from the installation, before

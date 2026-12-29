@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -44,6 +45,9 @@ const (
 	// cleanUp bounds the removal of a container, also when the context of
 	// the caller has ended.
 	cleanUp = 30 * time.Second
+	// lastOutput is how long Exec waits for the output of a command that has
+	// ended.
+	lastOutput = time.Second
 )
 
 // Runner runs a command and returns what it prints.
@@ -57,10 +61,17 @@ type Runner func(
 func Exec(ctx context.Context, name string, args ...string) (string, error) {
 	// The command is always "docker"; its arguments come from this package.
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // see above
+	// docker can be a script. A child of it that goes on does not hold up
+	// Exec.
+	cmd.WaitDelay = lastOutput
 
 	out, err := cmd.Output()
 	if err == nil {
 		return strings.TrimSpace(string(out)), nil
+	}
+
+	if ctx.Err() != nil { // that is why docker was killed
+		return "", fmt.Errorf("%w: %w", ErrDocker, ctx.Err())
 	}
 
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
@@ -78,7 +89,7 @@ func Exec(ctx context.Context, name string, args ...string) (string, error) {
 // never while another server uses the folder.
 func Sweep(ctx context.Context, run Runner, dataDir string) error {
 	out, err := run(ctx, docker, "ps", "--all", "--quiet",
-		"--filter", "label="+label(LabelDataDir, dataDir))
+		"--filter", "label="+ownerLabel(dataDir))
 	if err != nil {
 		return fmt.Errorf("container: list old containers: %w", err)
 	}
@@ -113,7 +124,7 @@ func runArgs(cfg Config) []string {
 	args := []string{
 		"run", "--detach",
 		"--name", containerName(stationID),
-		flagLabel, label(LabelDataDir, cfg.DataDir),
+		flagLabel, ownerLabel(cfg.DataDir),
 		flagLabel, label(LabelStation, stationID),
 		"--publish", publish,
 		"--add-host", hostGateway,
@@ -132,11 +143,17 @@ func label(name, value string) string {
 	return name + "=" + value
 }
 
+// ownerLabel returns the label of the server with the data folder, however the
+// path is written.
+func ownerLabel(dataDir string) string {
+	return label(LabelDataDir, filepath.Clean(dataDir))
+}
+
 // containerName turns a station identity into a container name. Docker
 // allows a-z, A-Z, 0-9 and _.- in a name; an identity may also hold *=+|@
-// (OCPP-J section 3.1.1), which become a dash. Such a name
-// has a checksum at the end, which keeps cp+1 and cp=1 apart, and a dot
-// after vevse, which no name of another identity has there.
+// (OCPP-J section 3.1.1), which become a dash. Such a name has a checksum at
+// the end, which keeps cp+1 and cp=1 apart, and a dot after vevse, which no
+// name of another identity has there.
 func containerName(stationID string) string {
 	name := strings.Map(func(char rune) rune {
 		if strings.ContainsRune("*=+|@", char) {

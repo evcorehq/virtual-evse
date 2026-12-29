@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -45,12 +46,18 @@ const (
 	cmdRemove = "rm"
 	cmdPort   = "port"
 	cmdList   = "ps"
+	force     = "--force"
 	dataDir   = "/data"
 	first     = 0
 	one       = 1
 )
 
-var errDocker = errors.New("no docker")
+var (
+	errDocker = errors.New("no docker")
+	// errNameTaken has the text of docker.
+	errNameTaken = errors.New(
+		`conflict. The container name "/vevse-cp001" is already in use`)
+)
 
 // fakeDocker answers "docker port" with the address of the fake container
 // and records every command.
@@ -64,10 +71,14 @@ type fakeDocker struct {
 }
 
 func (f *fakeDocker) run(
-	_ context.Context,
+	ctx context.Context,
 	_ string,
 	args ...string,
 ) (string, error) {
+	if ctx.Err() != nil { // no command runs any more
+		return "", ctx.Err() //nolint:wrapcheck // a fake
+	}
+
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -245,7 +256,7 @@ func TestStation_startAndStop(t *testing.T) {
 		t.Errorf("EVerest stopped %d times before the removal, want 1", got)
 	}
 
-	wantLast := []string{cmdRemove, "--force", "vevse-cp001"}
+	wantLast := []string{cmdRemove, force, "vevse-cp001"}
 	if got := docker.last(); !slices.Equal(got, wantLast) {
 		t.Errorf("last command: got %v, want %v", got, wantLast)
 	}
@@ -411,8 +422,7 @@ func TestStart_keepsAContainerOfSomebodyElse(t *testing.T) {
 	t.Parallel()
 
 	docker, _ := inside(t)
-	docker.fail[cmdRun] = errors.New( //nolint:err113 // docker's own text
-		`Conflict. The container name "/vevse-cp001" is already in use`)
+	docker.fail[cmdRun] = errNameTaken
 
 	vevse, err := container.New(config(t, docker))
 	if err != nil {
@@ -426,6 +436,54 @@ func TestStart_keepsAContainerOfSomebodyElse(t *testing.T) {
 
 	if slices.Contains(docker.commands(), cmdRemove) {
 		t.Error("Start removed a container that it did not create")
+	}
+}
+
+// An earlier start can leave a container that docker could not remove.
+func TestStart_afterOneThatLeftItsContainer(t *testing.T) {
+	t.Parallel()
+
+	docker, _ := inside(t)
+	cfg := config(t, docker)
+	docker.left = "0ldc0ffee"
+	docker.setFailure(cmdRun, errNameTaken)
+
+	// The name is free after the removal.
+	cfg.Run = func(
+		ctx context.Context, name string, args ...string,
+	) (string, error) {
+		if args[first] == cmdRemove {
+			docker.setFailure(cmdRun, nil)
+		}
+
+		return docker.run(ctx, name, args...)
+	}
+
+	vevse, err := container.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{cmdRun, cmdList, cmdRemove, cmdRun, cmdPort}
+	if got := docker.commands(); !slices.Equal(got, want) {
+		t.Errorf("docker %v, want %v", got, want)
+	}
+
+	wantFilter(t, docker.calls[one], container.LabelDataDir, cfg.DataDir)
+	wantFilter(t, docker.calls[one], container.LabelStation, stationID)
+}
+
+// wantFilter checks that a "docker ps" filters by a label.
+func wantFilter(t *testing.T, list []string, name, value string) {
+	t.Helper()
+
+	if !slices.Contains(list, "label="+label(name, value)) {
+		t.Errorf("ps %v does not filter by %s", list, name)
 	}
 }
 
@@ -467,19 +525,19 @@ func TestSweep(t *testing.T) {
 		t.Errorf("nothing left: commands %v, want only ps", got)
 	}
 
-	if !slices.Contains(docker.last(),
-		"label="+label(container.LabelDataDir, dataDir)) {
-		t.Errorf("ps %v does not filter by data folder", docker.last())
-	}
+	wantFilter(t, docker.last(), container.LabelDataDir, dataDir)
 
 	docker.left = "aaa\nbbb"
 
-	err = container.Sweep(t.Context(), docker.run, dataDir)
+	// The folder can be written in another way than before.
+	err = container.Sweep(t.Context(), docker.run, dataDir+"/")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := []string{cmdRemove, "--force", "aaa", "bbb"}
+	wantFilter(t, docker.calls[one], container.LabelDataDir, dataDir)
+
+	want := []string{cmdRemove, force, "aaa", "bbb"}
 	if got := docker.last(); !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
@@ -517,6 +575,39 @@ func TestExec(t *testing.T) {
 	_, err = container.Exec(t.Context(), "no-such-program")
 	if !errors.Is(err, container.ErrDocker) {
 		t.Errorf("got %v, want ErrDocker", err)
+	}
+}
+
+// A caller sees that the time ran out, also when docker is a script whose child
+// goes on.
+func TestExec_endsWithItsContext(t *testing.T) {
+	t.Parallel()
+
+	const (
+		script = "#!/bin/sh\nsleep 60\n"
+		mode   = 0o700
+	)
+
+	program := filepath.Join(t.TempDir(), "docker")
+
+	err := os.WriteFile(program, []byte(script), mode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), pushEvery)
+	defer cancel()
+
+	began := time.Now()
+
+	_, err = container.Exec(ctx, program)
+	if !errors.Is(err, context.DeadlineExceeded) ||
+		!errors.Is(err, container.ErrDocker) {
+		t.Errorf("got %v, want ErrDocker and DeadlineExceeded", err)
+	}
+
+	if took := time.Since(began); took > waitLimit {
+		t.Errorf("Exec took %s", took)
 	}
 }
 
