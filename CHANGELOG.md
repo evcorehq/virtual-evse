@@ -13,6 +13,11 @@ with the section names of Conventional Changelog. The project follows
 - The container of a station with a character that Docker does not allow has a
   dot and a checksum in its name: `cp+1` runs in `vevse.cp-1-7b8812f2`.
   Before, `cp+1` and `cp-1` had the same name. Other names stay as they were.
+- `profile`: `Validate` refuses a `Vendor` or `Model` above 20 bytes, a
+  `FirmwareVersion` above 50, a `CSMSURL` without a host name or with a query
+  or a fragment, a `ConnectorType` with a quote, a backslash or a control
+  character, and a `MaxCurrentA` that is infinite or below 0.1. Before, such a
+  station started but could not connect or boot.
 
 ### Bug Fixes
 
@@ -22,6 +27,9 @@ with the section names of Conventional Changelog. The project follows
   the CSMS addresses `0.0.0.0` and `[::]`, before it starts.
 - The removal of the container that reads the load of the machine ends after
   30 s.
+- A station with an identity above 25 characters can boot: its serial number
+  is the first 25 characters of the identity.
+- `carsim` refuses an infinite current.
 
 ### Documentation
 
