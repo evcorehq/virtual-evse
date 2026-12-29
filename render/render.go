@@ -309,7 +309,11 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 				"FirmwareVersion":           prof.FirmwareVersion,
 				"LogMessagesFormat":         "log",
 				"NetworkConnectionProfiles": string(connections),
-				"SupportedOcppVersions":     subprotocol(prof.OCPPVersion),
+				// Without it a station that loses its power never reports
+				// the end of its transaction (docs/upstream.md).
+				"ResumeTransactionsOnBoot": true,
+
+				"SupportedOcppVersions": subprotocol(prof.OCPPVersion),
 			},
 			"SampledDataCtrlr": {
 				"TxUpdatedInterval": int(prof.MeterInterval.Seconds()),

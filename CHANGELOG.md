@@ -40,6 +40,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A station of OCPP 2.0.1 or 2.1 that loses its power during a charge reports the
+  end of the transaction at the next boot, with the reason `PowerLoss`, as one
+  of OCPP 1.6 does.
 - `vevse tui` names the action of OCPP 2.0.1 messages and of the messages that
   only OCPP 2.1 has.
 
