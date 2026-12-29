@@ -198,7 +198,7 @@ func baseURL(prof profile.Profile) string {
 }
 
 // maxSerialLength is the longest serial number in BootNotification: a
-// CiString25Type (OCPP 1.6 section 6.7), a string[25] (OCPP 2.0.1 and 2.1
+// CiString25Type (OCPP 1.6 section 6.3), a string[25] (OCPP 2.0.1 and 2.1
 // Part 2, ChargingStationType).
 const maxSerialLength = 25
 

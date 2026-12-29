@@ -125,15 +125,17 @@ type Profile struct {
 	// The HTTP Basic password, for security profiles 1 and 2: 16 to 40
 	// characters.
 	BasicAuthPassword string `protobuf:"bytes,5,opt,name=basic_auth_password,json=basicAuthPassword,proto3" json:"basic_auth_password,omitempty"`
-	// The number of EVSEs, 1 to 100, with one connector each.
+	// The number of EVSEs, 1 to 100, with one connector each. The upper
+	// limit is one of virtual-evse, not of OCPP.
 	Evses int32 `protobuf:"varint,6,opt,name=evses,proto3" json:"evses,omitempty"`
 	// The EVerest connector type, for example "cType2".
 	ConnectorType string `protobuf:"bytes,7,opt,name=connector_type,json=connectorType,proto3" json:"connector_type,omitempty"`
-	// The maximum current per phase of each EVSE, 0.1 to 1000 ampere.
+	// The maximum current per phase of each EVSE, at least 0.1 ampere.
 	MaxCurrentA float64 `protobuf:"fixed64,8,opt,name=max_current_a,json=maxCurrentA,proto3" json:"max_current_a,omitempty"`
 	// Reported in BootNotification. The vendor and the model have 1 to 20
 	// bytes, the firmware version 1 to 50. OCPP 1.6 allows only printable
-	// ASCII characters.
+	// ASCII characters. EVerest is stricter than OCPP here: it needs a
+	// firmware version, and OCPP 2.x allows a vendor of 50.
 	Vendor          string `protobuf:"bytes,9,opt,name=vendor,proto3" json:"vendor,omitempty"`
 	Model           string `protobuf:"bytes,10,opt,name=model,proto3" json:"model,omitempty"`
 	FirmwareVersion string `protobuf:"bytes,11,opt,name=firmware_version,json=firmwareVersion,proto3" json:"firmware_version,omitempty"`

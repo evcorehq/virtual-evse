@@ -5,6 +5,7 @@ package profile
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -54,36 +55,38 @@ const (
 	maxPasswordLength = 40
 )
 
-// The number of EVSEs of a station. maxEVSEs is far above that of a real
-// station. EVerest starts several processes for each one.
+// The number of EVSEs of a station. OCPP has no upper limit. maxEVSEs is a
+// limit of virtual-evse: EVerest starts several processes for each EVSE.
 const (
 	minEVSEs = 1
 	maxEVSEs = 100
 )
 
 // The most characters of the fields of BootNotification. OCPP 1.6 section
-// 6.7: chargePointVendor and chargePointModel are a CiString20Type,
+// 6.3: chargePointVendor and chargePointModel are a CiString20Type,
 // firmwareVersion is a CiString50Type. OCPP 2.0.1 and 2.1 Part 2 allow a
-// vendorName of 50; the stricter limit applies to every version.
+// vendorName of 50, but libocpp has the limit of 20 for them too. The
+// firmware version is optional in every OCPP version. libocpp always sends
+// it and refuses an empty one (docs/upstream.md).
 const (
 	maxVendorLength   = 20
 	maxModelLength    = 20
 	maxFirmwareLength = 50
 )
 
-// The current per phase. minCurrentA is the smallest one that EVerest gets:
-// the render package writes one decimal. maxCurrentA is far above that of a
-// real AC connector.
-const (
-	minCurrentA = 0.1
-	maxCurrentA = 1000
-)
+// minCurrentA is the smallest current that EVerest gets: the render package
+// writes one decimal.
+const minCurrentA = 0.1
 
 // The TCP ports.
 const (
 	minPort = 1
 	maxPort = 65535
 )
+
+// plusInf is the sign of the infinity that a huge current gives for all EVSEs
+// together.
+const plusInf = 1
 
 // noInterval sends no periodic meter values.
 const noInterval = 0
@@ -123,18 +126,20 @@ type Profile struct {
 	// Security profiles 1 and 2 need it, with 16 to 40 characters. The
 	// others do not use it.
 	BasicAuthPassword string
-	// EVSEs is the number of EVSEs, 1 to 100, with one connector each.
+	// EVSEs is the number of EVSEs, 1 to 100, with one connector each. The
+	// upper limit is one of virtual-evse, not of OCPP.
 	EVSEs int
 	// ConnectorType is the EVerest connector type of every connector, for
 	// example "cType2". It has no quote, backslash or control character.
 	ConnectorType string
 	// MaxCurrentA is the maximum current per phase of each EVSE, in ampere.
-	// It is 0.1 to 1000.
+	// It is at least 0.1.
 	MaxCurrentA float64
 	// Vendor, Model and FirmwareVersion are reported in BootNotification.
 	// Vendor and Model have 1 to 20 bytes, FirmwareVersion 1 to 50. With
 	// OCPP 1.6 they have only printable ASCII characters. Any other one takes
-	// more than one byte.
+	// more than one byte. EVerest is stricter than OCPP here: it needs a
+	// firmware version, and OCPP 2.x allows a vendor of 50.
 	Vendor          string
 	Model           string
 	FirmwareVersion string
@@ -291,9 +296,10 @@ func (p Profile) checkEVSEs() error {
 		return invalid("ConnectorType",
 			"%q has a quote, a backslash or a control character",
 			p.ConnectorType)
-	case !(p.MaxCurrentA >= minCurrentA && p.MaxCurrentA <= maxCurrentA):
-		return invalid("MaxCurrentA", "%g is not %g to %d", p.MaxCurrentA,
-			minCurrentA, maxCurrentA) // NaN is not either
+	case !(p.MaxCurrentA >= minCurrentA) || // NaN is not either
+		math.IsInf(p.MaxCurrentA*float64(p.EVSEs), plusInf):
+		return invalid("MaxCurrentA", "%g is not a current of %g or more",
+			p.MaxCurrentA, minCurrentA)
 	default:
 		return nil
 	}

@@ -89,7 +89,7 @@ func TestValidate_limits(t *testing.T) {
 		longestName     = 20
 		longestFirmware = 50
 		leastCurrentA   = 0.1
-		mostCurrentA    = 1000
+		highCurrentA    = 3000 // no limit of OCPP
 		mostEVSEs       = 100
 	)
 
@@ -108,8 +108,8 @@ func TestValidate_limits(t *testing.T) {
 		"least current": func(p *profile.Profile) {
 			p.MaxCurrentA = leastCurrentA
 		},
-		"most current": func(p *profile.Profile) {
-			p.MaxCurrentA = mostCurrentA
+		"high current": func(p *profile.Profile) {
+			p.MaxCurrentA = highCurrentA
 			p.EVSEs = mostEVSEs
 		},
 		"last port": func(p *profile.Profile) {
@@ -236,15 +236,16 @@ func TestValidate_invalidCurrent(t *testing.T) {
 
 	const (
 		roundsToNothing = 0.04
-		tooHigh         = 1000.1
+		manyEVSEs       = 2 // together they have an infinite current
 	)
 
 	for _, current := range []float64{
 		zero, negative, roundsToNothing, math.NaN(), math.Inf(oneEVSE),
-		math.MaxFloat64, tooHigh,
+		math.MaxFloat64,
 	} {
 		prof := valid()
 		prof.MaxCurrentA = current
+		prof.EVSEs = manyEVSEs
 
 		err := prof.Validate()
 		if !errors.Is(err, profile.ErrInvalidProfile) {

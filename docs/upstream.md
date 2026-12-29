@@ -77,6 +77,7 @@ authorize, start, meter values, stop). The same on 2026-12-25 with OCPP 2.1.
 | The periodic event streams of OCPP 2.1 (use cases N11 to N14, the only ones with a SEND message) are not implemented | `lib/everest/ocpp/doc/v2/ocpp_2x_status.md` | `2026.10.0` |
 | The 1.6 JSON has the sections `Internal`, `Core` and `Security`, with `ChargePointId`, `CentralSystemURI`, `SecurityProfile` and `AuthorizationKey` | `lib/everest/ocpp/config/v16/config-docker.json` | `2026.10.0` |
 | libocpp checks the password also when the security profile does not use it: at least 8 characters in 1.6, 16 to 40 in 2.x. The renderer leaves it out with security profiles 0 and 3 | `v16/profile_schemas/Security.json`, `common/component_config/standardized/SecurityCtrlr.json` in `lib/everest/ocpp/config` | `2026.10.0` |
+| libocpp needs a firmware version of 1 to 50 characters and a vendor of 1 to 20, for every OCPP version. In OCPP the firmware version is optional (1.6 section 6.3, 2.x `ChargingStationType`), and 2.x allows a vendor of 50 | `v16/profile_schemas/Internal.json`, `common/component_config/standardized/InternalCtrlr.json` in `lib/everest/ocpp/config` | `2026.10.0` |
 | libocpp adds the station identity to `CentralSystemURI` and to `ocppCsmsUrl` | not yet checked | - |
 | `EvManager` and `EvseManager` work without the ISO 15118 modules when `ac_hlc_enabled` is false | `EvManager/manifest.yaml`, `EvseManager/manifest.yaml` | `2026.10.0` |
 
