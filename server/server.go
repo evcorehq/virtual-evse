@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"time"
 
@@ -103,7 +104,11 @@ type entry struct {
 	station Station
 	ready   bool
 	inFleet bool // the fleet started it, not a client
-	// isUnwanted tells launch to stop the station once it has started.
+	// isRebooting tells that Reboot runs. It stops the station and starts
+	// it again.
+	isRebooting bool
+	// isUnwanted tells that the station is to stop. No reboot begins any
+	// more. A start or a reboot that already runs stops it at its end.
 	isUnwanted bool
 	// isLeft tells that a stop failed, so a part of it may still run.
 	isLeft bool
@@ -300,10 +305,12 @@ func (s *Server) RebootStation(
 		return nil, err
 	}
 
-	err = statusOf(found.station.Reboot(ctx))
+	err = statusOf(s.reboot(ctx, req.GetStationId(), found))
 
-	// FailedPrecondition: it did not run, so nothing changed.
-	if err != nil && status.Code(err) != codes.FailedPrecondition {
+	// FailedPrecondition: it did not run, so nothing changed. Aborted: it
+	// is stopped already.
+	if err != nil && status.Code(err) != codes.FailedPrecondition &&
+		status.Code(err) != codes.Aborted {
 		ctx, cancel := context.WithTimeout(
 			context.WithoutCancel(ctx), stopLimit)
 		defer cancel()
@@ -395,24 +402,10 @@ func (s *Server) StopAll(ctx context.Context) error {
 	fleetRun.end()
 
 	s.mu.Lock()
-	running := map[string]*entry{}
-
-	for stationID, found := range s.stations {
-		if found.wantStop() {
-			running[stationID] = found
-		}
-	}
+	running := maps.Clone(s.stations)
 	s.mu.Unlock()
 
 	return s.stopEach(ctx, running)
-}
-
-// wantStop tells whether the caller has to stop the station. If not, launch
-// stops it. The caller holds mu of the server.
-func (e *entry) wantStop() bool {
-	e.isUnwanted = !e.ready
-
-	return e.ready
 }
 
 // stopEach stops the stations, some at a time, and forgets them. It keeps
@@ -445,10 +438,20 @@ func (s *Server) stopEach(
 	return first
 }
 
-// discard stops a station and forgets it, also when it does not run.
+// discard stops a station and forgets it, also when it does not run. One that
+// starts or reboots is stopped as soon as it is up.
 func (s *Server) discard(
 	ctx context.Context, stationID string, found *entry,
 ) error {
+	s.mu.Lock()
+	found.isUnwanted = true
+	isBusy := !found.ready || found.isRebooting
+	s.mu.Unlock()
+
+	if isBusy {
+		return nil
+	}
+
 	err := s.stop(ctx, stationID, found)
 	if errors.Is(err, station.ErrNotRunning) {
 		s.release(stationID, found)
@@ -458,6 +461,44 @@ func (s *Server) discard(
 
 	return err
 }
+
+// reboot reboots a station, unless it is to stop or an earlier stop failed.
+// When it is to stop in the meantime, reboot stops it.
+func (s *Server) reboot(
+	ctx context.Context, stationID string, found *entry,
+) error {
+	s.mu.Lock()
+	isRefused := found.isUnwanted || found.isLeft || found.isRebooting
+	found.isRebooting = found.isRebooting || !isRefused
+	s.mu.Unlock()
+
+	if isRefused {
+		return station.ErrNotRunning
+	}
+
+	err := found.station.Reboot(ctx)
+
+	s.mu.Lock()
+	found.isRebooting = false
+	isUnwanted := found.isUnwanted
+	s.mu.Unlock()
+
+	if isUnwanted {
+		return s.giveUp(ctx, stationID, found)
+	}
+
+	return err //nolint:wrapcheck // the caller makes it a status
+}
+
+// member is a station of a fleet. The server knows when the fleet reboots it.
+type member struct {
+	Station
+
+	reboot func(ctx context.Context) error
+}
+
+// Reboot reboots the station.
+func (m *member) Reboot(ctx context.Context) error { return m.reboot(ctx) }
 
 // stop stops a station and forgets it. After an error the server still knows
 // it. A station that does not run can be one that reboots, so that is an
@@ -483,7 +524,8 @@ func (s *Server) stop(
 }
 
 // launch builds a station, records it and starts it. Its error is a gRPC
-// status.
+// status. A reboot of the station that it returns is one that the server
+// knows.
 //
 //nolint:ireturn // the backends share this interface
 func (s *Server) launch(
@@ -498,7 +540,7 @@ func (s *Server) launch(
 
 	found := &entry{
 		station: vevse, ready: false, inFleet: inFleet,
-		isUnwanted: false, isLeft: false,
+		isRebooting: false, isUnwanted: false, isLeft: false,
 	}
 
 	err = s.reserve(stationID, found)
@@ -517,7 +559,11 @@ func (s *Server) launch(
 		return nil, s.giveUp(ctx, stationID, found)
 	}
 
-	return vevse, nil
+	return &member{
+		Station: vevse, reboot: func(ctx context.Context) error {
+			return s.reboot(ctx, stationID, found)
+		},
+	}, nil
 }
 
 // confirm marks a station as started. It returns false when the station was
@@ -531,8 +577,8 @@ func (s *Server) confirm(found *entry) bool {
 	return !found.isUnwanted
 }
 
-// giveUp stops a station that was to stop while it started, and returns the
-// status of that start.
+// giveUp stops a station that was to stop while it started or rebooted, and
+// returns the status of that call.
 func (s *Server) giveUp(
 	ctx context.Context, stationID string, found *entry,
 ) error {

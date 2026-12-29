@@ -628,14 +628,17 @@ func TestWatchMessages(t *testing.T) {
 	}
 }
 
-// slowStation is a station whose Start waits, and whose Stop gives one
-// result after the other.
+// slowStation is a station whose Start and Reboot wait, and whose Stop gives
+// one result after the other.
 type slowStation struct {
 	server.Station
 
 	starting chan struct{}
 	start    chan struct{}
 	stops    chan error
+
+	rebooting chan struct{}
+	reboot    chan struct{}
 }
 
 func (s *slowStation) Start(context.Context) error {
@@ -647,12 +650,42 @@ func (s *slowStation) Start(context.Context) error {
 
 func (s *slowStation) Stop(context.Context) error { return <-s.stops }
 
+func (s *slowStation) Reboot(context.Context) error {
+	s.rebooting <- struct{}{}
+
+	<-s.reboot
+
+	return nil
+}
+
+// Messages brings the accepted BootNotification, for which a fleet waits.
+func (*slowStation) Messages(
+	context.Context,
+) (<-chan station.Message, error) {
+	texts := []string{
+		`[2,"b1","BootNotification",` +
+			`{"chargePointModel":"m","chargePointVendor":"v"}]`,
+		`[3,"b1",{"currentTime":"2026-12-25T00:00:00Z",` +
+			`"interval":300,"status":"Accepted"}]`,
+	}
+	boot := make(chan station.Message, len(texts))
+
+	for index, text := range texts {
+		boot <- station.Message{
+			Time: time.Time{}, Sent: index == first, Text: text,
+		}
+	}
+
+	return boot, nil
+}
+
 func slowServer(t *testing.T, stops ...error) (*server.Server, *slowStation) {
 	t.Helper()
 
 	slow := &slowStation{
 		Station: nil, starting: make(chan struct{}),
 		start: make(chan struct{}), stops: make(chan error, len(stops)),
+		rebooting: make(chan struct{}), reboot: make(chan struct{}),
 	}
 	for _, err := range stops {
 		slow.stops <- err
@@ -755,6 +788,98 @@ func TestStopStation_whileItReboots(t *testing.T) {
 	got := []codes.Code{stop(t, srv), stop(t, srv)}
 	if !slices.Equal(got, []codes.Code{codes.FailedPrecondition, codes.OK}) {
 		t.Errorf("got %v, want FailedPrecondition, OK", got)
+	}
+}
+
+// StopAll leaves a station that reboots to its reboot, which stops it.
+func TestRebootStation_stoppedWhileItReboots(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		stops []error
+		left  codes.Code // the answer to StopStation afterwards
+	}{
+		"stops":         {[]error{nil}, codes.NotFound},
+		"does not stop": {[]error{errStop, nil}, codes.OK},
+	} {
+		srv, slow := slowServer(t, test.stops...)
+		close(slow.start)
+
+		_, err := srv.StartStation(t.Context(), startRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		stopDuringReboot(t, srv, slow, func() error {
+			_, err := srv.RebootStation(t.Context(),
+				&vevseapi.RebootStationRequest{StationId: stationID})
+
+			return err //nolint:wrapcheck // the test looks at the status
+		})
+
+		if got := stop(t, srv); got != test.left {
+			t.Errorf("%s: stop afterwards: got %v, want %v", name, got,
+				test.left)
+		}
+	}
+}
+
+// The same holds for a reboot that comes from the fleet.
+func TestDoAction_stoppedWhileItReboots(t *testing.T) {
+	t.Parallel()
+
+	srv, slow := slowServer(t, nil)
+	close(slow.start)
+
+	plan := fleetPlan()
+	plan.Count, plan.Script, plan.Sessions = one, "", none
+
+	_, err := srv.StartFleet(t.Context(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stopDuringReboot(t, srv, slow, func() error {
+		for {
+			_, err := srv.DoAction(t.Context(), &vevseapi.DoActionRequest{
+				StationIds: []string{stationID}, Action: "reboot",
+			})
+			if codeOf(err) != codes.FailedPrecondition {
+				return err //nolint:wrapcheck // the test looks at the status
+			}
+
+			time.Sleep(pushEvery) // the station is not up yet
+		}
+	})
+
+	if got := stop(t, srv); got != codes.NotFound {
+		t.Errorf("stop afterwards: got %v, want NotFound", got)
+	}
+}
+
+// stopDuringReboot calls StopAll while reboot runs, which then has to end
+// with Aborted.
+func stopDuringReboot(
+	t *testing.T, srv *server.Server, slow *slowStation, reboot func() error,
+) {
+	t.Helper()
+
+	rebooted := make(chan error, one)
+
+	go func() { rebooted <- reboot() }()
+
+	<-slow.rebooting
+
+	err := srv.StopAll(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	slow.reboot <- struct{}{}
+
+	err = <-rebooted
+	if codeOf(err) != codes.Aborted {
+		t.Errorf("reboot: got %v, want Aborted", err)
 	}
 }
 

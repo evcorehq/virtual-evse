@@ -258,9 +258,9 @@ func (s *Server) currentFleet() (*fleetRun, error) {
 	return s.fleet, nil
 }
 
-// takeStations returns the named stations of the fleet that run. One that is
-// starting is stopped as soon as it is up. A client can have started a
-// station with the same identity before the fleet. That one is not taken.
+// takeStations returns the named stations of the fleet. A client can have
+// started a station with the same identity before the fleet. That one is not
+// taken.
 func (s *Server) takeStations(stationIDs []string) map[string]*entry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -269,7 +269,7 @@ func (s *Server) takeStations(stationIDs []string) map[string]*entry {
 
 	for _, stationID := range stationIDs {
 		found, ok := s.stations[stationID]
-		if ok && found.inFleet && found.wantStop() {
+		if ok && found.inFleet {
 			taken[stationID] = found
 		}
 	}

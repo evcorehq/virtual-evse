@@ -36,11 +36,13 @@ A code audit made fleets, containers and the command line more reliable.
 - After a failed `StopStation` the server still knows the station, so a client
   can try again. Before, its container kept running and no call could reach
   it.
-- A station that is stopped while it starts does not keep running.
-  `StartStation` then returns `Aborted`. When the station cannot be stopped,
-  the server still knows it.
+- A station that is stopped while it starts does not keep running, and
+  `StartStation` returns `Aborted`. When the station cannot be stopped, it
+  keeps running, and a client can stop it.
 - `StopFleet` and `RebootStation` no longer forget a station that they could
   not stop.
+- A station that `StopFleet` stops while it reboots does not come back. The
+  reboot then returns `Aborted`.
 - `StopFleet` leaves a station alone that a client started before the fleet.
 - The status message of a station in a container has its text once.
 - `Station.Stop` tries again when Docker could not remove the container
