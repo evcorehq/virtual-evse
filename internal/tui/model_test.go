@@ -656,6 +656,33 @@ func TestMark_zoomedEvents(t *testing.T) {
 	}
 }
 
+// A station can appear while the table of the stations is hidden.
+func TestMark_zoomedNewStation(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+	press(model, "0", "z")
+	model.selected = "cp006"
+	model.Update(fleetMsg{fleet: testFleet(7), err: nil})
+	model.toggleMark()
+
+	if model.selected != "cp007" || !model.marked["cp006"] {
+		t.Errorf("selects %s, marks %v, want cp007 and cp006",
+			model.selected, model.marked)
+	}
+}
+
+// A speed that the server refuses is no base for the next key.
+func TestSpeed_limit(t *testing.T) {
+	t.Parallel()
+
+	model := withFleet(t, 6)
+	press(model, "+", "+", "+", "+", "+", "+")
+	wantTexts(t, model, "speed 11x…")
+	press(model, "-")
+	wantTexts(t, model, "speed 9x…")
+}
+
 func TestActions(t *testing.T) {
 	t.Parallel()
 
@@ -985,7 +1012,10 @@ func TestStation_zoom(t *testing.T) {
 
 	place := model.traffic.view.YOffset()
 
-	press(model, "z", "z")
+	press(model, "z")
+	wantTexts(t, model, "paused")
+	wantNone(t, model, "live")
+	press(model, "z")
 	arrive(model, 1)
 
 	if got := model.traffic.view.YOffset(); got != place {

@@ -95,8 +95,11 @@ func (m *Model) toggleMark() tea.Cmd {
 		m.marked[m.selected] = true
 	}
 
-	m.stations.SetCursor(m.place() + 1)
-	m.selectStation()
+	// The table can be hidden, and then it does not know a new station yet.
+	stations := m.visible()
+	if row := m.place() + 1; row < len(stations) {
+		m.selected = stations[row].GetStationId()
+	}
 
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -115,9 +116,12 @@ func reason(err error) string {
 }
 
 // setSpeed asks the server for a speed. The server knows the limits. The
-// next key counts from this speed, also before the server has answered.
+// next key counts from this speed, also before the server has answered, unless
+// the server refuses it.
 func (m *Model) setSpeed(speed int32) tea.Cmd {
-	m.fleet.Speed = speed
+	if speed >= pace.MinSpeed && speed <= pace.MaxSpeed {
+		m.fleet.Speed = speed
+	}
 
 	return m.call(fmt.Sprintf("speed %dx", speed),
 		func(ctx context.Context) error {

@@ -352,6 +352,8 @@ func (t *traffic) panel(colors *theme) panel {
 		note = "no connection to the station"
 	case t.isOld:
 		note = "connecting to the station"
+	case t.place != noPlace:
+		note = "paused" // the next messages come below
 	default:
 	}
 
