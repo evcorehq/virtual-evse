@@ -99,7 +99,7 @@ func TestValidate_limits(t *testing.T) {
 			p.StationID = strings.Repeat(letter, longestID)
 		},
 		"longest boot fields": func(p *profile.Profile) {
-			p.Vendor = strings.Repeat("é", longestName)
+			p.Vendor = strings.Repeat(letter, longestName)
 			p.Model = strings.Repeat(letter, longestName)
 			p.FirmwareVersion = strings.Repeat(letter, longestFirmware)
 		},
@@ -197,6 +197,9 @@ func invalidBootFields() []invalidCase {
 		{vendor, func(p *profile.Profile) { p.Vendor = "" }},
 		{vendor, func(p *profile.Profile) {
 			p.Vendor = strings.Repeat(letter, tooLongName)
+		}},
+		{vendor, func(p *profile.Profile) {
+			p.Vendor = "ééééééééééé" // 11 characters, 22 bytes
 		}},
 		{model, func(p *profile.Profile) { p.Model = "" }},
 		{model, func(p *profile.Profile) {

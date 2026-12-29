@@ -115,7 +115,8 @@ type Profile struct {
 	// It is at least 0.1.
 	MaxCurrentA float64
 	// Vendor, Model and FirmwareVersion are reported in BootNotification.
-	// Vendor and Model have 1 to 20 characters, FirmwareVersion at most 50.
+	// Vendor and Model have 1 to 20 bytes, FirmwareVersion at most 50. A
+	// character outside ASCII takes more than one byte.
 	Vendor          string
 	Model           string
 	FirmwareVersion string
@@ -277,9 +278,11 @@ func (p Profile) checkBootFields() error {
 	)
 }
 
+// checkLength counts bytes. OCPP 1.6 allows only ASCII in a CiString, and a
+// consumer that counts bytes refuses a longer text.
 func checkLength(field, text string, longest int) error {
-	if utf8.RuneCountInString(text) > longest {
-		return invalid(field, "longer than %d characters", longest)
+	if len(text) > longest {
+		return invalid(field, "longer than %d bytes", longest)
 	}
 
 	return nil

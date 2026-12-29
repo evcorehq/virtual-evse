@@ -10,7 +10,7 @@ with the section names of Conventional Changelog. The project follows
 
 ### BREAKING CHANGES
 
-- `profile`: `Validate` refuses a `Vendor` or `Model` above 20 characters, a
+- `profile`: `Validate` refuses a `Vendor` or `Model` above 20 bytes, a
   `FirmwareVersion` above 50, a `CSMSURL` without a host name or with a query
   or a fragment, a `ConnectorType` with a quote, a backslash or a control
   character, and a `MaxCurrentA` that is infinite or below 0.1. Before, such a
