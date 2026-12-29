@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- The container of a station with a character that Docker does not allow has a
+  dot and a checksum in its name: `cp+1` runs in `vevse.cp-1-7b8812f2`.
+  Before, `cp+1` and `cp-1` had the same name. Other names stay as they were.
+
 ### Features
 
 - `fleet.Plan.ProfileOf` returns the profile of one station of a fleet.
@@ -24,6 +30,12 @@ with the section names of Conventional Changelog. The project follows
   not stop.
 - `StopFleet` leaves a station alone that a client started before the fleet.
 - The status message of a station in a container has its text once.
+- `Station.Stop` tries again when Docker could not remove the container
+  before.
+- A station in a container refuses the relay with a TLS security profile, and
+  the CSMS addresses `0.0.0.0` and `[::]`, before it starts.
+- The removal of the container that reads the load of the machine ends after
+  30 s.
 
 ### Documentation
 
