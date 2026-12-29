@@ -245,7 +245,7 @@ func TestView_smallTerminal(t *testing.T) {
 	wantTexts(t, model, cursor+cp1, "OCPP messages", "wrong-card")
 
 	press(model, "1")
-	wantTexts(t, model, "Longest")
+	wantTexts(t, model, "Aut…", "Longest")
 
 	press(model, "?")
 	wantTexts(t, model, "plug in")

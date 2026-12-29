@@ -52,7 +52,9 @@ func tuiConfig(
 	var fields []tui.Field
 
 	flags.VisitAll(func(flag *pflag.Flag) {
-		if flag.Name != "help" {
+		switch flag.Name {
+		case "help", flagConfig:
+		default:
 			fields = append(fields, tui.Field{
 				Label: flag.Name, Hint: flag.Usage,
 				Value: flag.Value.String(),

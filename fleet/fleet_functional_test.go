@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,7 @@ const (
 	csmsDelay = 100 * time.Millisecond
 	firstID   = "cp001"
 	secondID  = "cp002"
+	oneDone   = "done: 1 completed, 0 failed, 0 ended"
 	normal    = 1
 	fast      = 10
 	twoTimes  = 2
@@ -260,6 +262,7 @@ type bench struct {
 	csms   csms
 	mu     sync.Mutex
 	fakes  map[string]*fakeStation
+	urls   map[string]string // the CSMS address of each station
 	launch error
 	load   machine.Load
 	noLoad error
@@ -292,6 +295,7 @@ func (b *bench) start(
 
 	fake := newFake(b.csms, prof.OCPPVersion)
 	b.fakes[prof.StationID] = fake
+	b.urls[prof.StationID] = prof.CSMSURL
 
 	return fake, nil
 }
@@ -348,7 +352,7 @@ func testPlan(t *testing.T, text string, sessions int) fleet.Plan {
 			Model: "virtual-evse", FirmwareVersion: "0.1",
 			BasicAuthPassword: "", MeterInterval: never,
 		},
-		Versions: nil, RandomVersions: false,
+		Versions: nil, RandomVersions: false, CSMSURLs: nil,
 		Count: stations, Script: steps, Sessions: sessions,
 		Ramp: time.Minute, Speed: normal, Random: nil, Seed: never,
 	}
@@ -369,6 +373,7 @@ func runFleet(
 		group := &bench{
 			Fleet: nil, csms: answers, mu: sync.Mutex{},
 			fakes: map[string]*fakeStation{}, launch: launch,
+			urls: map[string]string{},
 			load: machine.Load{
 				CPUs: never, CPU: never, Memory: never, Free: never,
 			},
@@ -510,7 +515,7 @@ func TestSetSpeed_shortensTheWaits(t *testing.T) {
 			}
 
 			after(tenth)
-			group.want(t, firstID, "done: 1 completed, 0 failed, 0 ended")
+			group.want(t, firstID, oneDone)
 		})
 }
 
@@ -579,6 +584,32 @@ func TestRun_mixedVersions(t *testing.T) {
 		})
 }
 
+// The stations of one version can have a CSMS address of their own.
+func TestRun_addressOfAVersion(t *testing.T) {
+	t.Parallel()
+
+	const own = "ws://new/"
+
+	plan := versionsPlan(t)
+	shared := plan.Profile.CSMSURL
+	plan.CSMSURLs = map[profile.Version]string{profile.OCPP201: own}
+	want := map[string]string{
+		firstID: shared, secondID: own, thirdID: shared,
+	}
+
+	runFleet(t, plan, friendly(), nil, func(t *testing.T, group *bench) {
+		t.Helper()
+		after(time.Hour)
+
+		group.mu.Lock()
+		defer group.mu.Unlock()
+
+		if !maps.Equal(group.urls, want) {
+			t.Errorf("addresses = %v, want %v", group.urls, want)
+		}
+	})
+}
+
 // A CSMS can refuse the token of an OCPP 2.x transaction at its start, or
 // while it runs.
 func TestRun_refusedEvents(t *testing.T) {
@@ -594,13 +625,38 @@ func TestRun_refusedEvents(t *testing.T) {
 				t.Helper()
 				after(time.Hour)
 
-				for _, stationID := range []string{secondID, "cp003"} {
+				for _, stationID := range []string{secondID, thirdID} {
 					group.want(t, stationID, "done: 0 completed, 2 failed, "+
 						"0 ended: the CSMS refused TransactionEvent: "+
 						"sent, answered Blocked")
 				}
 			})
 	}
+}
+
+// The refusal counts also when another transaction of the session went well.
+func TestRun_refusedAfterAGoodTransaction(t *testing.T) {
+	t.Parallel()
+
+	plan := versionsPlan(t)
+	plan.Script = append(plan.Script, plan.Script...)
+	plan.Sessions = normal
+
+	runFleet(t, plan, friendly(), nil, func(t *testing.T, group *bench) {
+		t.Helper()
+		after(csmsDelay * queue * twoTimes) // in the first charge of all
+
+		fake := group.fake(secondID)
+
+		fake.mu.Lock()
+		fake.csms.laterStatus = blocked
+		fake.mu.Unlock()
+
+		after(time.Hour)
+		group.want(t, secondID, "done: 0 completed, 1 failed, 0 ended: "+
+			"the CSMS refused TransactionEvent: sent, answered Blocked")
+		group.want(t, thirdID, oneDone)
+	})
 }
 
 func TestRun_goesOnAfterAFailedStep(t *testing.T) {
@@ -688,7 +744,7 @@ func TestDo_scriptGoesOn(t *testing.T) {
 			group.do(t, unplug, firstID)
 			after(time.Hour)
 
-			group.want(t, firstID, "done: 1 completed, 0 failed, 0 ended")
+			group.want(t, firstID, oneDone)
 
 			// The unplug of the script finds no car.
 			group.wantActions(t, firstID, "plug-in, token EC000001, unplug")

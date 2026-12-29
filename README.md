@@ -244,6 +244,55 @@ vevse fleet run --profile fleet.json --count 30 --ocpp 1.6,2.0.1,2.1 --script se
 - `fleet status` and the summary count the sessions and the answers of the CSMS
   per version.
 
+The stations connect to the `csmsUrl` of the profile. `--csms-url` replaces it:
+
+| Value | Effect |
+| --- | --- |
+| `--csms-url ws://csms:9000/` | One address for all stations |
+| `--csms-url 1.6=ws://old:9000/,2.1=ws://new:9000/` | One address per version. A version that is not in the list takes the address of the profile |
+
+#### Config file
+
+A YAML file can hold the options, so the command stays short
+([ADR 0018](docs/adr/0018-config-file-of-a-fleet.md)):
+
+```yaml
+# fleet.yml
+profile:
+  stationId: cp
+  evses: 1
+  connectorType: cType2
+  maxCurrentA: 32
+  vendor: evcore
+  model: virtual-evse
+  firmwareVersion: 0.1
+ocpp: [1.6, 2.0.1, 2.1]
+csms-url:
+  1.6: ws://csms.example:9016/
+  2.0.1: ws://csms.example:9201/
+  2.1: ws://csms.example:9021/
+count: 30
+script:
+  - plug-in
+  - token
+  - wait 10m
+  - unplug
+sessions: 5
+speed: 10
+```
+
+```sh
+vevse fleet list --config fleet.yml
+vevse fleet run --config fleet.yml
+vevse fleet run -f fleet.yml --count 3   # the command line wins
+```
+
+- Every flag of `fleet run` is a key of the file, without the `--`.
+- `profile`, `script` and `random` hold a path, or the content itself. A path
+  starts at the folder of the file.
+- An unknown key is an error, so a typing mistake does not go unseen.
+- `fleet start`, `fleet list` and `vevse tui` take the same file.
+
 The evcore engine refuses a station that it does not know. With
 [`tcsms`](https://github.com/evcorehq/tcsms), its program
 `tcsms-load` creates all of them from the output of `fleet list`:
@@ -394,6 +443,7 @@ Every package uses only the standard library, except these:
 | `github.com/spf13/pflag` | `cmd/vevse` | The flags of cobra, which `vevse tui` shows as a form |
 | `charm.land/fang/v2` | `cmd/vevse` | Styles the help and the errors of the CLI, and adds `vevse man` ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
 | `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/huh/v2`, `charm.land/lipgloss/v2` | `internal/tui`, `cmd/vevse` | The terminal interface, as in tcsms ([ADR 0013](docs/adr/0013-user-surfaces.md)) |
+| `go.yaml.in/yaml/v3` | `cmd/vevse` | Reads the config file of a fleet ([ADR 0018](docs/adr/0018-config-file-of-a-fleet.md)) |
 | `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J messages of a station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
 | `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |

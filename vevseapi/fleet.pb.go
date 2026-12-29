@@ -65,8 +65,12 @@ type StartFleetRequest struct {
 	// Gives each station one of ocpp_versions at random instead, so a small
 	// fleet can miss one.
 	RandomVersions bool `protobuf:"varint,12,opt,name=random_versions,json=randomVersions,proto3" json:"random_versions,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The base URL of the CSMS for the stations of a version, by version.
+	// The other stations take the csms_url of the profile. Each version must
+	// be one of the fleet.
+	CsmsUrls      map[string]string `protobuf:"bytes,13,rep,name=csms_urls,json=csmsUrls,proto3" json:"csms_urls,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartFleetRequest) Reset() {
@@ -181,6 +185,13 @@ func (x *StartFleetRequest) GetRandomVersions() bool {
 		return x.RandomVersions
 	}
 	return false
+}
+
+func (x *StartFleetRequest) GetCsmsUrls() map[string]string {
+	if x != nil {
+		return x.CsmsUrls
+	}
+	return nil
 }
 
 // GetMachineRequest has no fields.
@@ -1138,7 +1149,7 @@ var File_vevse_v1_fleet_proto protoreflect.FileDescriptor
 
 const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\n" +
-	"\x14vevse/v1/fleet.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16vevse/v1/station.proto\"\x89\x03\n" +
+	"\x14vevse/v1/fleet.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16vevse/v1/station.proto\"\x8e\x04\n" +
 	"\x11StartFleetRequest\x12+\n" +
 	"\aprofile\x18\x01 \x01(\v2\x11.vevse.v1.ProfileR\aprofile\x12(\n" +
 	"\x06demand\x18\x02 \x01(\v2\x10.vevse.v1.DemandR\x06demand\x12\x14\n" +
@@ -1152,7 +1163,11 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\x05force\x18\n" +
 	" \x01(\bR\x05force\x12#\n" +
 	"\rocpp_versions\x18\v \x03(\tR\focppVersions\x12'\n" +
-	"\x0frandom_versions\x18\f \x01(\bR\x0erandomVersions\"\x13\n" +
+	"\x0frandom_versions\x18\f \x01(\bR\x0erandomVersions\x12F\n" +
+	"\tcsms_urls\x18\r \x03(\v2).vevse.v1.StartFleetRequest.CsmsUrlsEntryR\bcsmsUrls\x1a;\n" +
+	"\rCsmsUrlsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x13\n" +
 	"\x11GetMachineRequest\"f\n" +
 	"\x12GetMachineResponse\x12+\n" +
 	"\amachine\x18\x01 \x01(\v2\x11.vevse.v1.MachineR\amachine\x12#\n" +
@@ -1238,7 +1253,7 @@ func file_vevse_v1_fleet_proto_rawDescGZIP() []byte {
 	return file_vevse_v1_fleet_proto_rawDescData
 }
 
-var file_vevse_v1_fleet_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_vevse_v1_fleet_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_vevse_v1_fleet_proto_goTypes = []any{
 	(*StartFleetRequest)(nil),     // 0: vevse.v1.StartFleetRequest
 	(*GetMachineRequest)(nil),     // 1: vevse.v1.GetMachineRequest
@@ -1257,43 +1272,45 @@ var file_vevse_v1_fleet_proto_goTypes = []any{
 	(*FleetStation)(nil),          // 14: vevse.v1.FleetStation
 	(*FleetAnswers)(nil),          // 15: vevse.v1.FleetAnswers
 	(*FleetEntry)(nil),            // 16: vevse.v1.FleetEntry
-	(*Profile)(nil),               // 17: vevse.v1.Profile
-	(*Demand)(nil),                // 18: vevse.v1.Demand
-	(*durationpb.Duration)(nil),   // 19: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
+	nil,                           // 17: vevse.v1.StartFleetRequest.CsmsUrlsEntry
+	(*Profile)(nil),               // 18: vevse.v1.Profile
+	(*Demand)(nil),                // 19: vevse.v1.Demand
+	(*durationpb.Duration)(nil),   // 20: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
 }
 var file_vevse_v1_fleet_proto_depIdxs = []int32{
-	17, // 0: vevse.v1.StartFleetRequest.profile:type_name -> vevse.v1.Profile
-	18, // 1: vevse.v1.StartFleetRequest.demand:type_name -> vevse.v1.Demand
-	19, // 2: vevse.v1.StartFleetRequest.ramp:type_name -> google.protobuf.Duration
-	3,  // 3: vevse.v1.GetMachineResponse.machine:type_name -> vevse.v1.Machine
-	13, // 4: vevse.v1.GetFleetResponse.fleet:type_name -> vevse.v1.Fleet
-	13, // 5: vevse.v1.StopFleetResponse.fleet:type_name -> vevse.v1.Fleet
-	20, // 6: vevse.v1.Fleet.started:type_name -> google.protobuf.Timestamp
-	14, // 7: vevse.v1.Fleet.stations:type_name -> vevse.v1.FleetStation
-	15, // 8: vevse.v1.Fleet.answers:type_name -> vevse.v1.FleetAnswers
-	16, // 9: vevse.v1.Fleet.log:type_name -> vevse.v1.FleetEntry
-	3,  // 10: vevse.v1.Fleet.machine:type_name -> vevse.v1.Machine
-	19, // 11: vevse.v1.FleetAnswers.average:type_name -> google.protobuf.Duration
-	19, // 12: vevse.v1.FleetAnswers.longest:type_name -> google.protobuf.Duration
-	20, // 13: vevse.v1.FleetEntry.time:type_name -> google.protobuf.Timestamp
-	0,  // 14: vevse.v1.FleetService.StartFleet:input_type -> vevse.v1.StartFleetRequest
-	1,  // 15: vevse.v1.FleetService.GetMachine:input_type -> vevse.v1.GetMachineRequest
-	5,  // 16: vevse.v1.FleetService.GetFleet:input_type -> vevse.v1.GetFleetRequest
-	7,  // 17: vevse.v1.FleetService.DoAction:input_type -> vevse.v1.DoActionRequest
-	9,  // 18: vevse.v1.FleetService.SetFleetSpeed:input_type -> vevse.v1.SetFleetSpeedRequest
-	11, // 19: vevse.v1.FleetService.StopFleet:input_type -> vevse.v1.StopFleetRequest
-	4,  // 20: vevse.v1.FleetService.StartFleet:output_type -> vevse.v1.StartFleetResponse
-	2,  // 21: vevse.v1.FleetService.GetMachine:output_type -> vevse.v1.GetMachineResponse
-	6,  // 22: vevse.v1.FleetService.GetFleet:output_type -> vevse.v1.GetFleetResponse
-	8,  // 23: vevse.v1.FleetService.DoAction:output_type -> vevse.v1.DoActionResponse
-	10, // 24: vevse.v1.FleetService.SetFleetSpeed:output_type -> vevse.v1.SetFleetSpeedResponse
-	12, // 25: vevse.v1.FleetService.StopFleet:output_type -> vevse.v1.StopFleetResponse
-	20, // [20:26] is the sub-list for method output_type
-	14, // [14:20] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	18, // 0: vevse.v1.StartFleetRequest.profile:type_name -> vevse.v1.Profile
+	19, // 1: vevse.v1.StartFleetRequest.demand:type_name -> vevse.v1.Demand
+	20, // 2: vevse.v1.StartFleetRequest.ramp:type_name -> google.protobuf.Duration
+	17, // 3: vevse.v1.StartFleetRequest.csms_urls:type_name -> vevse.v1.StartFleetRequest.CsmsUrlsEntry
+	3,  // 4: vevse.v1.GetMachineResponse.machine:type_name -> vevse.v1.Machine
+	13, // 5: vevse.v1.GetFleetResponse.fleet:type_name -> vevse.v1.Fleet
+	13, // 6: vevse.v1.StopFleetResponse.fleet:type_name -> vevse.v1.Fleet
+	21, // 7: vevse.v1.Fleet.started:type_name -> google.protobuf.Timestamp
+	14, // 8: vevse.v1.Fleet.stations:type_name -> vevse.v1.FleetStation
+	15, // 9: vevse.v1.Fleet.answers:type_name -> vevse.v1.FleetAnswers
+	16, // 10: vevse.v1.Fleet.log:type_name -> vevse.v1.FleetEntry
+	3,  // 11: vevse.v1.Fleet.machine:type_name -> vevse.v1.Machine
+	20, // 12: vevse.v1.FleetAnswers.average:type_name -> google.protobuf.Duration
+	20, // 13: vevse.v1.FleetAnswers.longest:type_name -> google.protobuf.Duration
+	21, // 14: vevse.v1.FleetEntry.time:type_name -> google.protobuf.Timestamp
+	0,  // 15: vevse.v1.FleetService.StartFleet:input_type -> vevse.v1.StartFleetRequest
+	1,  // 16: vevse.v1.FleetService.GetMachine:input_type -> vevse.v1.GetMachineRequest
+	5,  // 17: vevse.v1.FleetService.GetFleet:input_type -> vevse.v1.GetFleetRequest
+	7,  // 18: vevse.v1.FleetService.DoAction:input_type -> vevse.v1.DoActionRequest
+	9,  // 19: vevse.v1.FleetService.SetFleetSpeed:input_type -> vevse.v1.SetFleetSpeedRequest
+	11, // 20: vevse.v1.FleetService.StopFleet:input_type -> vevse.v1.StopFleetRequest
+	4,  // 21: vevse.v1.FleetService.StartFleet:output_type -> vevse.v1.StartFleetResponse
+	2,  // 22: vevse.v1.FleetService.GetMachine:output_type -> vevse.v1.GetMachineResponse
+	6,  // 23: vevse.v1.FleetService.GetFleet:output_type -> vevse.v1.GetFleetResponse
+	8,  // 24: vevse.v1.FleetService.DoAction:output_type -> vevse.v1.DoActionResponse
+	10, // 25: vevse.v1.FleetService.SetFleetSpeed:output_type -> vevse.v1.SetFleetSpeedResponse
+	12, // 26: vevse.v1.FleetService.StopFleet:output_type -> vevse.v1.StopFleetResponse
+	21, // [21:27] is the sub-list for method output_type
+	15, // [15:21] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_vevse_v1_fleet_proto_init() }
@@ -1308,7 +1325,7 @@ func file_vevse_v1_fleet_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vevse_v1_fleet_proto_rawDesc), len(file_vevse_v1_fleet_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -6,23 +6,30 @@ package server_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/internal/testutil"
+	"github.com/evcorehq/virtual-evse/profile"
+	"github.com/evcorehq/virtual-evse/server"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 const (
-	fleetScript = "plug-in\ntoken\nunplug"
-	twoStations = 2
-	charging    = "charging"
-	first       = 0
-	fast        = 5
-	tooFast     = 11
-	dance       = "dance"
+	fleetScript   = "plug-in\ntoken\nunplug"
+	twoStations   = 2
+	threeStations = 3
+	version201    = "2.0.1"
+	version21     = "2.1"
+	charging      = "charging"
+	first         = 0
+	fast          = 5
+	tooFast       = 11
+	dance         = "dance"
 )
 
 func fleetPlan() *vevseapi.StartFleetRequest {
@@ -34,7 +41,7 @@ func fleetPlan() *vevseapi.StartFleetRequest {
 		Profile: prof, Demand: testDemand(), Count: twoStations,
 		Script: fleetScript, Sessions: one, Ramp: durationpb.New(none),
 		Speed: none, Random: "", Seed: none, Force: true,
-		OcppVersions: nil, RandomVersions: false,
+		OcppVersions: nil, RandomVersions: false, CsmsUrls: nil,
 	}
 }
 
@@ -264,7 +271,7 @@ func TestStartFleet_versions(t *testing.T) {
 	client := vevseapi.NewFleetServiceClient(conn)
 
 	req := fleetPlan()
-	req.OcppVersions = []string{"2.1", "2.0.1"}
+	req.OcppVersions = []string{version21, version201}
 
 	_, err := client.StartFleet(t.Context(), req)
 	if err != nil {
@@ -285,6 +292,45 @@ func TestStartFleet_versions(t *testing.T) {
 
 	if now.GetFleet().GetSeed() != none {
 		t.Error("a sequence has a seed")
+	}
+}
+
+// The backend checks the CSMS address of each version before any station
+// starts.
+func TestStartFleet_checksEachAddress(t *testing.T) {
+	t.Parallel()
+
+	const own, wrongAddress = "ws://new/", "ws://refused/"
+
+	var checked []string
+
+	srv, err := server.New(server.Config{NewStation: func(
+		setup server.Setup,
+	) (server.Station, error) {
+		checked = append(checked, setup.Profile.CSMSURL)
+		if setup.Profile.CSMSURL == wrongAddress {
+			return nil, profile.ErrInvalidProfile
+		}
+
+		return &remote{Station: nil, err: nil}, nil
+	}, Machine: nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := fleetPlan()
+	req.OcppVersions = []string{"1.6", version201, version21}
+	req.Count = threeStations
+	req.CsmsUrls = map[string]string{version201: own, version21: wrongAddress}
+
+	_, err = srv.StartFleet(t.Context(), req)
+	if status.Code(err) != codes.InvalidArgument {
+		t.Errorf("got %v, want InvalidArgument", err)
+	}
+
+	want := []string{req.GetProfile().GetCsmsUrl(), own, wrongAddress}
+	if !slices.Equal(checked, want) {
+		t.Errorf("checked %v, want %v", checked, want)
 	}
 }
 

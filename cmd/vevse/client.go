@@ -184,7 +184,12 @@ func readProfile(path string, prof *vevseapi.Profile) error {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
 
-	err = protojson.Unmarshal(data, prof)
+	return parseProfile(path, data, prof)
+}
+
+// parseProfile reads the JSON of a profile. path names it in an error.
+func parseProfile(path string, data []byte, prof *vevseapi.Profile) error {
+	err := protojson.Unmarshal(data, prof)
 	if err != nil {
 		return fmt.Errorf("%w: profile %s: %w", errUsage, path, err)
 	}

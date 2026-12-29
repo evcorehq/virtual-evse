@@ -231,7 +231,7 @@ func checkSession2(t *testing.T, version profile.Version, extra string) {
 [3, "s1", {"idTokenInfo": {"status": "Invalid"}}]
 
 ` + ended21 + extra + `t7: CentralSystem>ChargePoint  R
-[3, "e1", {}]
+[3, "e1", {"idTokenInfo": {"status": "Invalid"}}]
 
 `
 

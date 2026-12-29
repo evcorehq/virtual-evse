@@ -26,13 +26,12 @@ const (
 	stopLimit = 2 * time.Minute
 	// folderForm names the folder of a fleet by its start, so that each
 	// fleet has new stations.
-	folderForm   = "fleet-20060102-150405"
-	unsetSpeed   = 0
-	unsetSeed    = 0
-	firstSeed    = 1
-	seeds        = 1_000_000
-	normalSpeed  = 1
-	firstStation = 0
+	folderForm  = "fleet-20060102-150405"
+	unsetSpeed  = 0
+	unsetSeed   = 0
+	firstSeed   = 1
+	seeds       = 1_000_000
+	normalSpeed = 1
 )
 
 var errNoFleet = status.Error(codes.NotFound, "no fleet runs")
@@ -101,11 +100,7 @@ func (s *Server) StartFleet(
 
 	// The backend checks the rest, such as the CSMS address, before any
 	// station starts.
-	first := group.Status().Stations[firstStation]
-	setup.Profile.StationID = first.StationID
-	setup.Profile.OCPPVersion = first.OCPPVersion
-
-	_, err = s.newStation(setup)
+	err = s.checkStations(setup, group, plan.CSMSURLs)
 	if err != nil {
 		return nil, statusOf(err)
 	}
@@ -116,6 +111,30 @@ func (s *Server) StartFleet(
 	}
 
 	return &vevseapi.StartFleetResponse{}, nil
+}
+
+// checkStations builds each station of the fleet and starts none.
+func (s *Server) checkStations(
+	setup Setup, group *fleet.Fleet, csmsURLs map[profile.Version]string,
+) error {
+	shared := setup.Profile.CSMSURL
+
+	for _, member := range group.Status().Stations {
+		setup.Profile.StationID = member.StationID
+		setup.Profile.OCPPVersion = member.OCPPVersion
+		setup.Profile.CSMSURL = shared
+
+		if own, ok := csmsURLs[member.OCPPVersion]; ok {
+			setup.Profile.CSMSURL = own
+		}
+
+		_, err := s.newStation(setup)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // runFleet records the fleet and runs it, unless another one runs.
@@ -274,6 +293,7 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 	plan := fleet.Plan{
 		Profile:  profileOf(req.GetProfile()),
 		Versions: versionsOf(req), RandomVersions: req.GetRandomVersions(),
+		CSMSURLs: csmsURLsOf(req),
 		Count:    int(req.GetCount()),
 		Script:   nil,
 		Sessions: int(req.GetSessions()),
@@ -314,6 +334,16 @@ func versionsOf(req *vevseapi.StartFleetRequest) []profile.Version {
 	}
 
 	return versions
+}
+
+func csmsURLsOf(req *vevseapi.StartFleetRequest) map[profile.Version]string {
+	csmsURLs := map[profile.Version]string{}
+
+	for version, csmsURL := range req.GetCsmsUrls() {
+		csmsURLs[profile.Version(version)] = csmsURL
+	}
+
+	return csmsURLs
 }
 
 // seedOf returns the seed, or a new one when there is none. A new one is

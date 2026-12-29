@@ -41,7 +41,7 @@ func validPlan() fleet.Plan {
 			FirmwareVersion:   "0.1",
 			MeterInterval:     none,
 		},
-		Versions: nil, RandomVersions: false,
+		Versions: nil, RandomVersions: false, CSMSURLs: nil,
 		Count: fleet.MaxCount, Script: nil, Sessions: none, Ramp: none,
 		Speed: pace.MinSpeed, Random: nil, Seed: none,
 	}
@@ -75,6 +75,12 @@ func TestPlan_validate(t *testing.T) {
 			p.Count = one
 		},
 		"random, no list": func(p *fleet.Plan) { p.RandomVersions = true },
+		"address of no station": func(p *fleet.Plan) {
+			p.CSMSURLs = map[profile.Version]string{profile.OCPP21: "ws://b/"}
+		},
+		"wrong address": func(p *fleet.Plan) {
+			p.CSMSURLs = map[profile.Version]string{profile.OCPP16: "csms"}
+		},
 		"no script": func(p *fleet.Plan) {
 			p.Random = chance.Table{chance.Reboot: one}
 		},

@@ -88,6 +88,10 @@ message StartFleetRequest {
   // Gives each station one of ocpp_versions at random instead, so a small
   // fleet can miss one.
   bool random_versions = 12;
+  // The base URL of the CSMS for the stations of a version, by version.
+  // The other stations take the csms_url of the profile. Each version must
+  // be one of the fleet.
+  map<string, string> csms_urls = 13;
 }
 
 // GetMachineRequest has no fields.

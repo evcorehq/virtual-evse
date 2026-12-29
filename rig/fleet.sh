@@ -88,22 +88,32 @@ trap cleanup EXIT
 
 (cd "$HERE" && go build -o "$OUT/vevse" ./cmd/vevse)
 
-cat >"$OUT/profile.json" <<JSON
-{"ocppVersion":"1.6","stationId":"$PREFIX","csmsUrl":"$CSMS_URL","evses":1,
- "connectorType":"cType2","maxCurrentA":32,"vendor":"evcore","model":"virtual-evse",
- "firmwareVersion":"0.1"}
-JSON
-
 # At 10x a session of 11 minutes takes a little more than 1 minute, so a
 # meter value goes out.
-cat >"$OUT/script.txt" <<'SCRIPT'
-plug-in
-wait 30s
-token
-wait-for ChargingStarted 60s
-wait 11m
-unplug
-SCRIPT
+cat >"$OUT/fleet.yml" <<YAML
+profile:
+  stationId: "$PREFIX"
+  csmsUrl: "$CSMS_URL"
+  evses: 1
+  connectorType: cType2
+  maxCurrentA: 32
+  vendor: evcore
+  model: virtual-evse
+  firmwareVersion: 0.1
+ocpp: "$OCPP"
+count: $STATIONS
+script:
+  - plug-in
+  - wait 30s
+  - token
+  - wait-for ChargingStarted 60s
+  - wait 11m
+  - unplug
+sessions: $SESSIONS
+ramp: $RAMP
+speed: 10
+force: true
+YAML
 
 RANDOM_FLAGS=()
 if [ -n "${RANDOM_EVENTS:-}" ]; then
@@ -111,8 +121,7 @@ if [ -n "${RANDOM_EVENTS:-}" ]; then
 	RANDOM_FLAGS=(--random "$OUT/random.txt")
 fi
 
-vevse --output json fleet list --profile "$OUT/profile.json" --ocpp "$OCPP" \
-	--count "$STATIONS" |
+vevse --output json fleet list --config "$OUT/fleet.yml" |
 	jq --raw-output '.[] | [.station_id, .card, .ocpp_version] | @tsv' \
 		>"$OUT/list.txt"
 while read -r station card version; do
@@ -137,9 +146,8 @@ done
 USAGE_PID=$!
 
 failed=0
-vevse fleet run --profile "$OUT/profile.json" --ocpp "$OCPP" \
-	"${RANDOM_FLAGS[@]}" --count "$STATIONS" --script "$OUT/script.txt" --sessions "$SESSIONS" --ramp "$RAMP" \
-	--speed 10 --force | tee "$OUT/summary.txt" || failed=1
+vevse fleet run --config "$OUT/fleet.yml" "${RANDOM_FLAGS[@]}" |
+	tee "$OUT/summary.txt" || failed=1
 
 stop_usage
 {

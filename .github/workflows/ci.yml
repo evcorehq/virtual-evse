@@ -70,7 +70,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: make lint-levels
 
-      # bats runs the tests beside the shell scripts (scripts/*.bats). The
+      # bats runs the tests beside the shell scripts (scripts and rig). The
       # version is pinned, so a new release cannot break CI.
       - name: Install bats
         if: ${{ !cancelled() }}
