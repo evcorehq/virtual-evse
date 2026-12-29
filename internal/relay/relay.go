@@ -190,7 +190,7 @@ func save(path, address string) error {
 	part := path + ".part"
 
 	err := errors.Join(os.MkdirAll(filepath.Dir(path), dirMode),
-		os.WriteFile(part, []byte(address+"\n"), fileMode))
+		writeSynced(part, address+"\n"))
 	if err == nil {
 		err = os.Rename(part, path)
 	}
@@ -200,6 +200,21 @@ func save(path, address string) error {
 	}
 
 	return nil
+}
+
+// writeSynced writes a file and waits until the disk has it, so that a
+// rename after it never shows an empty file.
+func writeSynced(path, text string) error {
+	//nolint:gosec // the station's folder
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC,
+		fileMode)
+	if err != nil {
+		return err //nolint:wrapcheck // the caller wraps it
+	}
+
+	_, err = file.WriteString(text)
+
+	return errors.Join(err, file.Sync(), file.Close())
 }
 
 // proxy passes a request on. A CSMS that does not answer gives the station

@@ -106,7 +106,8 @@ func Dial(ctx context.Context, address, clientID string) (*Client, error) {
 }
 
 // Connect runs the MQTT handshake on an open connection and returns the
-// client that owns it. The client closes conn when it is closed. When
+// client that owns it. It clears a deadline that conn has. The client closes
+// conn when it is closed. When
 // Connect returns an error, conn stays open and the caller closes it. The
 // client id has at most 65535 bytes (MQTT 3.1.1 section 1.5.3).
 func Connect(
@@ -134,6 +135,8 @@ func Connect(
 	if err != nil {
 		return nil, err
 	}
+
+	_ = conn.SetDeadline(time.Time{}) // one that the caller had set
 
 	client := &Client{
 		conn:     conn,

@@ -449,6 +449,41 @@ func TestConnect_cancelled(t *testing.T) {
 	}
 }
 
+// A deadline of the caller ends with the handshake.
+func TestConnect_clearsTheDeadline(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		clientEnd, brokerEnd := net.Pipe()
+		far := broker{t: t, conn: brokerEnd, reader: bufio.NewReader(brokerEnd)}
+
+		err := clientEnd.SetDeadline(time.Now().Add(time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		go func() {
+			far.expect(packetConnect)
+			far.send(packet(packetConnack, noFlags, []byte(connackOK)))
+		}()
+
+		client, err := Connect(t.Context(), clientEnd, clientName)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		time.Sleep(testWait) // before the first PINGREQ
+		synctest.Wait()
+
+		if client.Err() != nil {
+			t.Errorf("got %v, want a client that runs", client.Err())
+		}
+
+		_ = brokerEnd.Close()
+		_ = client.Close()
+	})
+}
+
 // MQTT 3.1.1 section 3.1.2.10: a client that has nothing to send sends
 // PINGREQ within the keep alive interval.
 func TestClientKeepsAlive(t *testing.T) {
