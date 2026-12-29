@@ -30,7 +30,8 @@ silicon.
    ```
 
    `go install` writes to `$(go env GOPATH)/bin`, or to `GOBIN` if you set it.
-   That folder must be in your `PATH`.
+   That folder must be in your `PATH`. Run all the commands below in the folder
+   `virtual-evse`, in each terminal.
 
 2. Set the address of your CSMS in [examples/station.json](examples/station.json).
    `ws://host.docker.internal:9000/` is port 9000 of your own machine. On Linux
@@ -67,7 +68,8 @@ silicon.
 
 Then try three stations, one of each OCPP version. Set the address of your CSMS
 in [examples/fleet.yml](examples/fleet.yml) too. `fleet list` prints the
-stations and the cards that your CSMS must know:
+stations and the cards that your CSMS must know. With `--output json` it also
+prints the OCPP version of each station:
 
 ```sh
 vevse fleet list --config examples/fleet.yml
