@@ -48,7 +48,7 @@ type charger struct {
 	status StationStatus
 	bay    *bay                    // nil while the station is not up
 	end    context.CancelCauseFunc // ends the script; nil without one
-	leave  context.CancelCauseFunc // ends the part in the fleet
+	leave  context.CancelFunc      // ends the part in the fleet
 	left   bool                    // the guard stopped the station
 	// launched says that the station runs, also after it has failed.
 	launched bool
@@ -88,7 +88,7 @@ func (c *charger) run(
 ) {
 	// Nobody ends this context when the station is done: actions by hand go
 	// on until the fleet ends.
-	ctx, leave := context.WithCancelCause(ctx)
+	ctx, leave := context.WithCancel(ctx)
 
 	c.mu.Lock()
 	c.leave = leave
@@ -110,24 +110,18 @@ func (c *charger) run(
 	}
 
 	c.update(func(s *StationStatus) { s.State = Starting })
-	ctx, err := c.start(ctx)
+	running, err := c.start(ctx)
 
 	<-turns
 
 	if err == nil {
-		err = c.sessions(ctx)
+		err = c.sessions(running)
 	}
 
-	if err != nil && !c.isOver(ctx) {
+	// Only the fleet and the guard end ctx, and that is no failure.
+	if err != nil && ctx.Err() == nil {
 		c.fail(err)
 	}
-}
-
-// isOver reports whether the fleet or the guard ended the station's part.
-func (*charger) isOver(ctx context.Context) bool {
-	cause := context.Cause(ctx)
-
-	return errors.Is(cause, context.Canceled) || errors.Is(cause, errShed)
 }
 
 // shed ends the station's part in the fleet. A station that is done or has
@@ -147,7 +141,7 @@ func (c *charger) shed(reason string) {
 	c.note(reason)
 
 	if leave != nil {
-		leave(errShed)
+		leave()
 	}
 }
 
@@ -185,7 +179,13 @@ func (c *charger) start(ctx context.Context) (context.Context, error) {
 	bootCtx, stop := context.WithTimeout(ctx, bootLimit)
 	defer stop()
 
-	return ctx, c.ledger.awaitBoot(bootCtx)
+	err = c.ledger.awaitBoot(bootCtx)
+	if err != nil {
+		//nolint:wrapcheck // the reason is ours
+		return ctx, cmp.Or(context.Cause(ctx), err)
+	}
+
+	return ctx, nil
 }
 
 // sessions runs the sessions of the plan. Without a script the station
@@ -380,6 +380,7 @@ func (c *charger) endWith(reason error) {
 func (c *charger) fail(err error) {
 	c.mu.Lock()
 	c.bay = nil
+	c.launched = c.launched && !errors.Is(err, errStopped)
 	c.status.State = Failed
 	c.status.Step = ""
 	c.status.Error = err.Error()

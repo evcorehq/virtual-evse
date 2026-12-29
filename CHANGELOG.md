@@ -13,6 +13,18 @@ with the section names of Conventional Changelog. The project follows
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
 - A late `StopFleet` leaves the stations of the next fleet alone.
+- A random event also ends the session when the charge is short. Before,
+  `car-fault` counted as completed when the script unplugged the car within
+  10 s, and a `car-pause` or `network-loss` moved the next event past the end.
+  Now they end when the next event comes.
+- On a busy machine the fleet does not stop stations that had stopped by
+  themselves. Before, each of them cost a turn.
+- A station of a fleet that stops before its first BootNotification is
+  accepted fails with "the station stopped", not with the CSMS as the reason.
+- The log of the fleet has the reason when the network of a station does not
+  come back after the end of a session. It has no failed reboot any more when
+  the fleet stops during one.
+- `fleet`: the stations do not fail when the context of `Run` has a deadline.
 - The fleet screen also sees that a station has a new history when its first
   message has no time.
 - The Home key keeps the fleet screen at the first message while the messages

@@ -83,6 +83,7 @@ type fakeStation struct {
 	sent     int
 	open     int // the transaction that runs, or never
 	failNext string
+	bootTime time.Duration // how long a reboot takes
 }
 
 func newFake(answers csms, version profile.Version) *fakeStation {
@@ -90,6 +91,7 @@ func newFake(answers csms, version profile.Version) *fakeStation {
 		csms: answers, version: version, mu: sync.Mutex{},
 		messages: make(chan station.Message, queue),
 		closed:   false, done: nil, sent: never, open: never, failNext: "",
+		bootTime: never,
 	}
 
 	request := `{"chargePointModel":"m","chargePointVendor":"v"}`
@@ -161,8 +163,22 @@ func tokenAnswer(status string) string {
 	return fmt.Sprintf(`{"idTokenInfo":{"status":"%s"}}`, status)
 }
 
-func (f *fakeStation) Reboot(context.Context) error {
-	return f.act(reboot, f.stopTransaction)
+func (f *fakeStation) Reboot(ctx context.Context) error {
+	err := f.act(reboot, f.stopTransaction)
+	if err != nil {
+		return err
+	}
+
+	f.mu.Lock()
+	wait := f.bootTime
+	f.mu.Unlock()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err() //nolint:wrapcheck // a fake
+	case <-time.After(wait):
+		return nil
+	}
 }
 
 func (*fakeStation) Events(

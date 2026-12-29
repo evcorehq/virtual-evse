@@ -16,13 +16,14 @@ import (
 )
 
 const (
-	thirdID  = "cp003"
-	three    = 3
-	memory   = 16 << 30
-	fullCPU  = 1.0
-	oneByte  = 1
-	calmText = "charging: 0 completed, 0 failed, 0 ended"
-	busyText = "0 completed, 0 failed, 0 ended: stopped, the machine is " +
+	thirdID   = "cp003"
+	three     = 3
+	memory    = 16 << 30
+	fullCPU   = 1.0
+	oneByte   = 1
+	isStopped = "stopped: "
+	calmText  = "charging: 0 completed, 0 failed, 0 ended"
+	busyText  = "0 completed, 0 failed, 0 ended: stopped, the machine is " +
 		"busy: CPU at 100%, 16.0 GB free"
 	// patience is longer than the guard waits before it stops a station.
 	patience = 16 * time.Second
@@ -63,11 +64,11 @@ func TestGuard_stopsTheNewest(t *testing.T) {
 			after(patience)
 			group.want(t, firstID, calmText)
 			group.want(t, secondID, calmText)
-			group.want(t, thirdID, "stopped: "+busyText)
+			group.want(t, thirdID, isStopped+busyText)
 
 			after(time.Minute)
 			group.want(t, firstID, calmText)
-			group.want(t, secondID, "stopped: "+busyText)
+			group.want(t, secondID, isStopped+busyText)
 
 			err := group.Do(t.Context(), stepOf(t, unplug), thirdID)
 			if !errors.Is(err, fleet.ErrNotUp) {
@@ -252,9 +253,7 @@ func TestGuard_stopsFailedStationsFirst(t *testing.T) {
 		func(t *testing.T, group *bench) {
 			t.Helper()
 			after(time.Second)
-			group.mu.Lock()
-			group.csms.boot = "" // no answer to the next stations
-			group.mu.Unlock()
+			group.answerBoot("") // no answer to the next stations
 
 			after(allFail)
 			group.want(t, thirdID, noBoot)
@@ -270,6 +269,108 @@ func TestGuard_stopsFailedStationsFirst(t *testing.T) {
 
 			group.want(t, firstID, calmText)
 		})
+}
+
+// The order is: failed, done, and then the newest one that works (ADR 0021).
+func TestGuard_order(t *testing.T) {
+	t.Parallel()
+
+	const (
+		stations = 4
+		ramp     = 20 * time.Minute // a start every 5 minutes
+		// The first station is done after 10 minutes. The last two charge.
+		later    = 14 * time.Minute
+		fourthID = "cp004"
+	)
+
+	plan := guardPlan(t, ramp)
+	plan.Count = stations
+
+	runFleet(t, plan, friendly(), nil, func(t *testing.T, group *bench) {
+		t.Helper()
+		after(time.Minute)
+		group.answerBoot("") // the second station fails
+		after(ramp / stations)
+		group.answerBoot(friendly().boot)
+		after(later - ramp/stations + time.Minute)
+		group.set(fullCPU, memory)
+
+		for _, stationID := range []string{secondID, firstID, fourthID} {
+			wasStopped := group.fake(stationID).isStopped()
+
+			after(patience - time.Second)
+
+			if wasStopped || !group.fake(stationID).isStopped() {
+				t.Errorf("%s did not stop in its turn", stationID)
+			}
+		}
+
+		group.want(t, thirdID, calmText)
+	})
+}
+
+// answerBoot sets the answer to the BootNotification of the next stations.
+func (b *bench) answerBoot(answer string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.csms.boot = answer
+}
+
+// A station that stopped by itself needs nothing, so the guard goes on to one
+// that does.
+func TestGuard_skipsStoppedStations(t *testing.T) {
+	t.Parallel()
+
+	runFleet(t, guardPlan(t, never), friendly(), nil,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(time.Second)
+			group.fake(firstID).stop()
+			after(time.Second)
+			group.set(fullCPU, memory)
+			after(patience)
+			group.want(t, thirdID, isStopped+busyText)
+		})
+}
+
+// A station that did not start has nothing to stop: halt would panic.
+func TestGuard_skipsFailedLaunches(t *testing.T) {
+	t.Parallel()
+
+	runFleet(t, guardPlan(t, never), friendly(), errLaunch,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(time.Second)
+			group.set(fullCPU, memory)
+			after(patience)
+			group.want(t, thirdID, isStopped+busyText)
+		})
+}
+
+// A station that starts makes the machine busy for a while, so nothing stops
+// then.
+func TestGuard_waitsForStarts(t *testing.T) {
+	t.Parallel()
+
+	slow := newBench(friendly(), nil)
+	slow.slow = time.Minute
+	slow.set(never, memory)
+
+	plan := guardPlan(t, twoTimes*time.Minute)
+
+	runBench(t, plan, slow, func(t *testing.T, group *bench) {
+		t.Helper()
+		// The second station starts after 40 s, for a minute.
+		after(time.Minute + time.Second)
+		group.set(fullCPU, memory)
+		after(patience + aLook)
+		group.want(t, firstID, calmText)
+
+		if group.station(t, secondID).State != fleet.Starting {
+			t.Error("the second station does not start any more")
+		}
+	})
 }
 
 func (f *fakeStation) isStopped() bool {
