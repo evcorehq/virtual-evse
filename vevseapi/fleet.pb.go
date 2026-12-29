@@ -30,7 +30,8 @@ type StartFleetRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The profile that every station shares. Its station_id is the start of
 	// each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
-	// needs one EVSE, and security profile 0 or 1.
+	// needs one EVSE, and security profile 0 or 1. Without a meter_interval
+	// its stations take 60 seconds.
 	Profile *Profile `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
 	// The power a newly plugged-in car draws.
 	Demand *Demand `protobuf:"bytes,2,opt,name=demand,proto3" json:"demand,omitempty"`

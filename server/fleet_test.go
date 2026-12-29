@@ -19,7 +19,7 @@ func runWith() (*fleetRun, *entry) {
 	}
 	member := &entry{
 		station: nil, ready: true, inFleet: true,
-		isRebooting: false, isUnwanted: false, isLeft: false,
+		rebooted: nil, isRebooting: false, isUnwanted: false, isLeft: false,
 	}
 
 	return run, member
