@@ -36,7 +36,7 @@ func everestBase() fstest.MapFS {
 			"AllowSecurityLevelZeroConnections", "ChargeBoxSerialNumber",
 			"ChargePointModel", "ChargePointVendor", "FirmwareVersion",
 			"LogMessagesFormat", "NetworkConnectionProfiles",
-			"SupportedOcppVersions"),
+			"ResumeTransactionsOnBoot", "SupportedOcppVersions"),
 		fileSampled: components("SampledDataCtrlr", "TxUpdatedInterval"),
 		fileSecurity: components("SecurityCtrlr",
 			"Identity", "SecurityProfile", "BasicAuthPassword"),

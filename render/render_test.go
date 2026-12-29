@@ -307,6 +307,7 @@ func checkDeviceModel(t *testing.T, version profile.Version, sub, enum string) {
 		"InternalCtrlr.SupportedOcppVersions":             sub,
 		"InternalCtrlr.ChargePointVendor":                 vendor,
 		"InternalCtrlr.AllowSecurityLevelZeroConnections": false,
+		"InternalCtrlr.ResumeTransactionsOnBoot":          true,
 		"SecurityCtrlr.Identity":                          stationID,
 		"SecurityCtrlr.BasicAuthPassword":                 password,
 	} {
