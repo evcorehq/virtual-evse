@@ -5,7 +5,6 @@
 package container_test
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -89,6 +88,13 @@ func (f *fakeDocker) run(
 	default:
 		return "", nil
 	}
+}
+
+func (f *fakeDocker) setFailure(command string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.fail[command] = err
 }
 
 // commands returns the docker subcommands, in order.
@@ -208,7 +214,7 @@ func started(
 func TestStation_startAndStop(t *testing.T) {
 	t.Parallel()
 
-	docker, _ := inside(t)
+	docker, stations := inside(t)
 	vevse, cfg := started(t, docker)
 
 	want := []string{
@@ -235,6 +241,10 @@ func TestStation_startAndStop(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if got := len(stations.Runtime.Stopped()); got != one {
+		t.Errorf("EVerest stopped %d times before the removal, want 1", got)
+	}
+
 	wantLast := []string{cmdRemove, "--force", "vevse-cp001"}
 	if got := docker.last(); !slices.Equal(got, wantLast) {
 		t.Errorf("last command: got %v, want %v", got, wantLast)
@@ -242,6 +252,36 @@ func TestStation_startAndStop(t *testing.T) {
 
 	if !errors.Is(vevse.Stop(t.Context()), station.ErrNotRunning) {
 		t.Error("second Stop: want ErrNotRunning")
+	}
+}
+
+// Stop tries again to remove a container that docker could not remove.
+func TestStop_again(t *testing.T) {
+	t.Parallel()
+
+	docker, _ := inside(t)
+	vevse, _ := started(t, docker)
+
+	docker.setFailure(cmdRemove, errDocker)
+
+	err := vevse.Stop(t.Context())
+	if !errors.Is(err, errDocker) {
+		t.Errorf("got %v, want errDocker", err)
+	}
+
+	if !errors.Is(vevse.Start(t.Context()), station.ErrRunning) {
+		t.Error("Start next to the old container: want ErrRunning")
+	}
+
+	docker.setFailure(cmdRemove, nil)
+
+	err = vevse.Stop(t.Context())
+	if err != nil {
+		t.Errorf("second Stop: %v", err)
+	}
+
+	if !errors.Is(vevse.Stop(t.Context()), station.ErrNotRunning) {
+		t.Error("third Stop: want ErrNotRunning")
 	}
 }
 
@@ -259,21 +299,15 @@ func TestStation_actions(t *testing.T) {
 		"pause":   vevse.Pause,
 		"resume":  vevse.Resume,
 		"fault":   vevse.CarFault,
-		// Without a car a demand sends nothing.
-		"demand": func(n int) error {
-			return cmp.Or(vevse.PlugIn(n), vevse.SetDemand(n, demand))
-		},
-		"token": func(n int) error { return vevse.PresentToken(n, token) },
+		"demand":  func(n int) error { return vevse.SetDemand(n, demand) },
+		"token":   func(n int) error { return vevse.PresentToken(n, token) },
 	} {
+		_ = vevse.PlugIn(evse1) // most actions need a car
 		before := len(stations.Bus(stationID).Published())
 
 		err := call(evse1)
-		if err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-
-		if len(stations.Bus(stationID).Published()) == before {
-			t.Errorf("%s: nothing reached EVerest", name)
+		if err != nil || len(stations.Bus(stationID).Published()) == before {
+			t.Errorf("%s: nothing reached EVerest: %v", name, err)
 		}
 
 		err = call(noEVSE)
