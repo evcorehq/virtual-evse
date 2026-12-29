@@ -226,7 +226,8 @@ CI runs the same commands. Run `make check` before pushing.
   car), `mqtt` (packets and topic names), `script`, `chance`, `pace` and
   `machine` (parsers and sums), `internal/ocppfile` and `internal/ocpplog`
   (the message log), `container/container_test.go` (the checks of a
-  configuration, the docker names and mounts) and the `Example` functions.
+  configuration, the docker names and mounts), `server/fleet_test.go` (a late
+  stop while the next fleet starts) and the `Example` functions.
 - Functional tests: `container/container_functional_test.go` replaces the
   docker CLI with a recording `Runner`, a hand-written fake, and the
   container with a `server` on the fakes of `internal/testutil`.
