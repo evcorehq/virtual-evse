@@ -62,8 +62,8 @@ A code audit made fleets, containers and the command line more reliable.
 - The log of the fleet says when a reboot at the end of a session failed.
 - After a failed reading, `machine` reports no old load.
 - The error of an action by hand no longer names a `line 0`.
-- The fleet screen forgets the marks of an old fleet. Before, an action could
-  go to every station of the new one.
+- The fleet screen forgets the marks of stations that the new fleet does not
+  have. Before, an action could go to every station of the new one.
 - The fleet screen shows the messages of a station again after it restarted.
   After a lost connection it stays at the message that the user reads. The
   list of events stays on the chosen event.
