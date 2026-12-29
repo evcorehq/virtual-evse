@@ -155,7 +155,8 @@ failed=0
 vevse fleet run --config "$OUT/fleet.yml" "${DRAWS[@]}" |
 	tee "$OUT/summary.txt" || failed=1
 
-# The transactions of the first stations that failed, as the CSMS saw them.
+# The transactions of the first stations that failed, as the CSMS saw them,
+# and what EVerest logged about the connection.
 if [ "$failed" != 0 ]; then
 	sed -n '/LAST ERROR/,$p' "$OUT/summary.txt" | sed 1d | head -n 4 |
 		while read -r station _; do
@@ -166,6 +167,10 @@ if [ "$failed" != 0 ]; then
 						gsub(/[ \n]+/, " ")
 						print substr($0, 1, 900)
 					}' || true
+			log "connection of $station"
+			find "$DATA" -path "*/$station/*everest.log" -print0 |
+				xargs -0 --no-run-if-empty grep -ahiE 'connect|websocket' |
+				tail -n 60 | cut -c1-300 || true
 		done
 fi
 
