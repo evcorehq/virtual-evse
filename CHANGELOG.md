@@ -23,6 +23,10 @@ with the section names of Conventional Changelog. The project follows
   character, and a `MaxCurrentA` that is infinite or below 0.1. Before, such a
   station started but could not connect or boot.
 
+### Features
+
+- `fleet.Plan.ProfileOf` returns the profile of one station of a fleet.
+
 ### Bug Fixes
 
 - The fleet screen forgets the marks of an old fleet. Before, an action could
@@ -58,12 +62,48 @@ with the section names of Conventional Changelog. The project follows
 - The log of the fleet says when a reboot at the end of a session failed.
 - After a failed reading, `machine` reports no old load.
 - The error of an action by hand no longer names a `line 0`.
+- `Station.Messages` delivers the last messages of a station before the
+  channel closes, and none of the next start.
+- The channel of `Station.Events` always closes, also when the broker is lost.
+  A slow reader no longer holds up the others or a reboot: the station keeps
+  its events until it reads them.
+- `Pause`, `Resume` and `CarFault` without a car do nothing, as `SetDemand`
+  does. Before, EVerest got a command for a car that was not there.
+- A station with another OCPP version than before in the same folder starts
+  without the old settings files.
+- A file name with `[` or `]` in the folder no longer hides the OCPP log.
+- After a failed `StopStation` the server still knows the station, so a client
+  can try again. Before, its container kept running and no call could reach
+  it.
+- A station that is stopped while it starts does not keep running, and
+  `StartStation` returns `Aborted`. When the station cannot be stopped, it
+  keeps running, and a client can stop it.
+- `StopFleet` and `RebootStation` no longer forget a station that they could
+  not stop.
+- A station that `StopFleet` stops while it reboots does not come back. The
+  reboot then returns `Aborted`.
+- `StopFleet` leaves a station alone that a client started before the fleet.
+- The status message of a station in a container has its text once.
 
 ### Documentation
 
 - The quick start names the folder to work in, and how to see the OCPP version
   of each station.
 - The README of `backend` shows where the container backend is.
+- The roadmap, the testing guide and the package overview match the code
+  again.
+
+### Build System
+
+- `rig/fleet.sh` no longer ends early when many stations failed.
+- `rig/session.sh` skips the token step for the target `none`, unless
+  `CONTROL_URL` is set.
+- `make test-fuzz` fails when a package with fuzz tests does not compile.
+- `make proto-check` also works with changes that are not committed yet.
+- `image/check.sh` fails when `ldd` fails.
+- CI marks the line of a compile error that `go vet` finds.
+- The Session workflow also runs for changes of `internal/relay`, `chance`,
+  `mqtt`, `profile`, `vevseapi` and `go.mod`.
 
 ## [v0.2.0] - 2026-12-29
 

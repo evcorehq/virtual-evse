@@ -56,10 +56,11 @@ service StationService {
   rpc SetDemand(SetDemandRequest) returns (SetDemandResponse);
 
   // Pause makes the car at an EVSE stop drawing power while it stays
-  // plugged in.
+  // plugged in. Without a car it does nothing.
   rpc Pause(PauseRequest) returns (PauseResponse);
 
-  // Resume makes a paused car draw its demand again.
+  // Resume makes a paused car draw its demand again. Without a car it does
+  // nothing.
   rpc Resume(ResumeRequest) returns (ResumeResponse);
 
   // PresentToken shows an identification token at an EVSE, as a driver

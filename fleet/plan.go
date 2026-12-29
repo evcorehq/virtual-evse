@@ -142,6 +142,24 @@ func (p Plan) Validate() error {
 	}
 }
 
+// ProfileOf returns the profile of one station: the profile of the plan with
+// the identity, the version and the CSMS address of the station.
+func (p Plan) ProfileOf(identity Identity) profile.Profile {
+	prof := p.Profile
+	prof.StationID = identity.StationID
+	prof.OCPPVersion = identity.OCPPVersion
+
+	if csmsURL, ok := p.CSMSURLs[identity.OCPPVersion]; ok {
+		prof.CSMSURL = csmsURL
+	}
+
+	if prof.MeterInterval == none {
+		prof.MeterInterval = MeterInterval
+	}
+
+	return prof
+}
+
 func (p Plan) checkRest() error {
 	err := p.checkCars()
 	if err != nil {
@@ -267,7 +285,7 @@ func (p Plan) checkProfile() error {
 
 	last := p.Identities()[p.Count-one] // it has the longest identity
 
-	err = p.profileOf(last).Validate()
+	err = p.ProfileOf(last).Validate()
 	if err != nil {
 		return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
 	}
@@ -276,7 +294,7 @@ func (p Plan) checkProfile() error {
 	for _, version := range p.Versions {
 		last.OCPPVersion = version
 
-		err = p.profileOf(last).Validate()
+		err = p.ProfileOf(last).Validate()
 		if err != nil {
 			return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
 		}
@@ -295,21 +313,4 @@ func (p Plan) checkProfile() error {
 
 func invalid(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalidPlan, fmt.Sprintf(format, args...))
-}
-
-// profileOf returns the profile of one station.
-func (p Plan) profileOf(identity Identity) profile.Profile {
-	prof := p.Profile
-	prof.StationID = identity.StationID
-	prof.OCPPVersion = identity.OCPPVersion
-
-	if csmsURL, ok := p.CSMSURLs[identity.OCPPVersion]; ok {
-		prof.CSMSURL = csmsURL
-	}
-
-	if prof.MeterInterval == none {
-		prof.MeterInterval = MeterInterval
-	}
-
-	return prof
 }

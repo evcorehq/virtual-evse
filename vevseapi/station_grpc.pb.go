@@ -60,9 +60,10 @@ type StationServiceClient interface {
 	// SetDemand changes the power the car at an EVSE draws.
 	SetDemand(ctx context.Context, in *SetDemandRequest, opts ...grpc.CallOption) (*SetDemandResponse, error)
 	// Pause makes the car at an EVSE stop drawing power while it stays
-	// plugged in.
+	// plugged in. Without a car it does nothing.
 	Pause(ctx context.Context, in *PauseRequest, opts ...grpc.CallOption) (*PauseResponse, error)
-	// Resume makes a paused car draw its demand again.
+	// Resume makes a paused car draw its demand again. Without a car it does
+	// nothing.
 	Resume(ctx context.Context, in *ResumeRequest, opts ...grpc.CallOption) (*ResumeResponse, error)
 	// PresentToken shows an identification token at an EVSE, as a driver
 	// holds an RFID card to the reader.
@@ -290,9 +291,10 @@ type StationServiceServer interface {
 	// SetDemand changes the power the car at an EVSE draws.
 	SetDemand(context.Context, *SetDemandRequest) (*SetDemandResponse, error)
 	// Pause makes the car at an EVSE stop drawing power while it stays
-	// plugged in.
+	// plugged in. Without a car it does nothing.
 	Pause(context.Context, *PauseRequest) (*PauseResponse, error)
-	// Resume makes a paused car draw its demand again.
+	// Resume makes a paused car draw its demand again. Without a car it does
+	// nothing.
 	Resume(context.Context, *ResumeRequest) (*ResumeResponse, error)
 	// PresentToken shows an identification token at an EVSE, as a driver
 	// holds an RFID card to the reader.

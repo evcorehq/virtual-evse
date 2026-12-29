@@ -63,7 +63,7 @@ func newCharger(
 	return &charger{
 		number:   number,
 		identity: identity,
-		profile:  fleet.plan.profileOf(identity),
+		profile:  fleet.plan.ProfileOf(identity),
 		plan:     fleet.plan,
 		fleet:    fleet,
 		launch:   launch,

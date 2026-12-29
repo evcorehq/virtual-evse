@@ -169,17 +169,12 @@ func (b *Bus) Push(filter string, msg mqtt.Message) {
 	out <- msg
 }
 
-// Published returns the topics the station published, in order.
-func (b *Bus) Published() []string {
+// Published returns the messages the station published, in order.
+func (b *Bus) Published() []mqtt.Message {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	topics := make([]string, len(b.published))
-	for index, msg := range b.published {
-		topics[index] = msg.Topic
-	}
-
-	return topics
+	return slices.Clone(b.published)
 }
 
 // Event returns a session event message of an EVSE.
