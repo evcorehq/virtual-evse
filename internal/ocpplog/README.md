@@ -37,6 +37,7 @@ roadmap replaces it with the OCPP recorder.
 | [`Phase`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#Phase) | Phase is what an Exchange means for a transaction. |
 | [`PhaseNone`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#PhaseNone) | PhaseNone is an exchange that starts, refuses or ends none. |
 | [`PhaseStarted`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#PhaseStarted) | PhaseStarted is the start of a transaction. |
+| [`PhaseStartRefused`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#PhaseStartRefused) | PhaseStartRefused is a token that the CSMS refused at the start. |
 | [`PhaseRefused`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#PhaseRefused) | PhaseRefused is a token that the CSMS refused after the start. |
 | [`PhaseEnded`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#PhaseEnded) | PhaseEnded is the end of a transaction. |
 | [`Result`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/ocpplog#Result) | Result is the outcome of one step. |
