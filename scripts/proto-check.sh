@@ -23,11 +23,12 @@ fi
 buf lint
 
 # state prints the changes of the working tree, which can have some before. git
-# diff leaves out new files, so they get a hash.
+# diff leaves out new files, so the generated ones get a hash.
 state() {
   git status --porcelain
   git --no-pager diff
-  git ls-files --others --exclude-standard -z | xargs -0 git hash-object --
+  git ls-files --others --exclude-standard -z '*.pb.go' |
+    xargs -0 git hash-object --
 }
 
 before="$(state)"
