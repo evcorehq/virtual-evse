@@ -54,8 +54,8 @@ func fakeDocker(t *testing.T) string {
 	log := filepath.Join(folder, "log")
 
 	err := os.WriteFile(filepath.Join(folder, "docker"), []byte(
-		"#!/bin/sh\necho \"$1\" >>"+log+
-			"\nif [ \"$1\" = ps ]; then echo old; fi\n"), executable)
+		"#!/bin/sh\necho \"$1\" >>'"+log+
+			"'\nif [ \"$1\" = ps ]; then echo old; fi\n"), executable)
 	if err != nil {
 		t.Fatal(err)
 	}
