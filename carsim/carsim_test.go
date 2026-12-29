@@ -36,6 +36,7 @@ func TestDemandValidate(t *testing.T) {
 		{"zero current", noAmps, one, carsim.ErrInvalidDemand},
 		{"negative current", minusAmps, one, carsim.ErrInvalidDemand},
 		{"NaN current", math.NaN(), one, carsim.ErrInvalidDemand},
+		{"endless current", math.Inf(one), one, carsim.ErrInvalidDemand},
 		{"two phases", amps, twoPhases, carsim.ErrInvalidDemand},
 	}
 
@@ -52,9 +53,13 @@ func TestDemandValidate(t *testing.T) {
 func TestFault(t *testing.T) {
 	t.Parallel()
 
-	const want = "rcd_current 30;sleep 36000"
-	if got := carsim.Fault(connector1).Payload; got != want {
-		t.Errorf("got %q, want %q", got, want)
+	want := carsim.Command{
+		Topic: "everest_external/nodered/1/carsim/cmd/" +
+			"modify_charging_session",
+		Payload: "rcd_current 30;sleep 36000",
+	}
+	if got := carsim.Fault(connector1); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 
