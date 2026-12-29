@@ -102,6 +102,7 @@ type Server struct {
 type entry struct {
 	station Station
 	ready   bool
+	inFleet bool // the fleet started it, not a client
 }
 
 var (
@@ -147,7 +148,7 @@ func (s *Server) StartStation(
 		Demand:  demandOf(req.GetDemand()),
 		Folder:  "",
 		Relay:   req.GetRelay(),
-	})
+	}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +156,8 @@ func (s *Server) StartStation(
 	return &vevseapi.StartStationResponse{}, nil
 }
 
-// StopStation stops the station and forgets it.
+// StopStation stops the station and forgets it. After an error the server
+// still knows the station, so that the client can try again.
 func (s *Server) StopStation(
 	ctx context.Context,
 	req *vevseapi.StopStationRequest,
@@ -166,11 +168,12 @@ func (s *Server) StopStation(
 	}
 
 	err = vevse.Stop(ctx)
-	if err != nil {
+	// A station that does not run is one that an earlier try stopped.
+	if err != nil && !errors.Is(err, station.ErrNotRunning) {
 		return nil, statusOf(err)
 	}
 
-	s.release(req.GetStationId())
+	s.release(req.GetStationId(), vevse)
 
 	return &vevseapi.StopStationResponse{}, nil
 }
@@ -301,7 +304,7 @@ func (s *Server) RebootStation(
 	if err != nil && status.Code(err) != codes.FailedPrecondition {
 		_ = vevse.Stop(ctx) // the reboot error is reported
 
-		s.release(req.GetStationId())
+		s.release(req.GetStationId(), vevse)
 	}
 
 	return &vevseapi.RebootStationResponse{}, err
@@ -424,7 +427,9 @@ func stopEach(ctx context.Context, running map[string]*entry) error {
 // status.
 //
 //nolint:ireturn // the backends share this interface
-func (s *Server) launch(ctx context.Context, setup Setup) (Station, error) {
+func (s *Server) launch(
+	ctx context.Context, setup Setup, inFleet bool,
+) (Station, error) {
 	stationID := setup.Profile.StationID
 
 	vevse, err := s.newStation(setup)
@@ -432,27 +437,47 @@ func (s *Server) launch(ctx context.Context, setup Setup) (Station, error) {
 		return nil, statusOf(err)
 	}
 
-	err = s.reserve(stationID, vevse)
+	found := &entry{station: vevse, ready: false, inFleet: inFleet}
+
+	err = s.reserve(stationID, found)
 	if err != nil {
 		return nil, err
 	}
 
 	err = vevse.Start(ctx)
 	if err != nil {
-		s.release(stationID)
+		s.release(stationID, vevse)
 
 		return nil, statusOf(err)
 	}
 
-	s.mu.Lock()
-	s.stations[stationID].ready = true
-	s.mu.Unlock()
+	if !s.confirm(stationID, found) {
+		ctx, cancel := context.WithTimeout(
+			context.WithoutCancel(ctx), stopLimit)
+		defer cancel()
+
+		_ = vevse.Stop(ctx) // the status below is the reason
+
+		return nil, status.Errorf(codes.Aborted,
+			"station %s was stopped while it started", stationID)
+	}
 
 	return vevse, nil
 }
 
+// confirm marks a station as started. It returns false when the server
+// forgot the station in the meantime, as StopAll does.
+func (s *Server) confirm(stationID string, found *entry) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	found.ready = true
+
+	return s.stations[stationID] == found
+}
+
 // reserve records a starting station, unless one of that identity runs.
-func (s *Server) reserve(stationID string, vevse Station) error {
+func (s *Server) reserve(stationID string, starting *entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -461,16 +486,20 @@ func (s *Server) reserve(stationID string, vevse Station) error {
 			stationID)
 	}
 
-	s.stations[stationID] = &entry{station: vevse, ready: false}
+	s.stations[stationID] = starting
 
 	return nil
 }
 
-func (s *Server) release(stationID string) {
+// release forgets a station, unless another one has its identity by now.
+func (s *Server) release(stationID string, vevse Station) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	delete(s.stations, stationID)
+	found, ok := s.stations[stationID]
+	if ok && found.station == vevse {
+		delete(s.stations, stationID)
+	}
 }
 
 // lookup returns a started station.
@@ -513,8 +542,7 @@ func statusOf(err error) error {
 
 	// A station in a container answers with a status of its own.
 	if remote, ok := status.FromError(err); ok {
-		return status.Error( //nolint:wrapcheck // a gRPC status
-			remote.Code(), err.Error())
+		return remote.Err() //nolint:wrapcheck // a gRPC status
 	}
 
 	code := codes.Internal
