@@ -10,12 +10,15 @@
 // EVSE reports [Enabled]. Then:
 //
 //   - [Station.PlugIn], [Station.Unplug], [Station.SetDemand],
-//     [Station.Pause] and [Station.Resume] drive the simulated car through
-//     the carsim commands (ADR 0006).
+//     [Station.Pause], [Station.Resume] and [Station.CarFault] drive the
+//     simulated car through the carsim commands (ADR 0006).
 //   - [Station.PresentToken] shows an RFID card through
 //     auth_token_provider_API.
 //   - [Station.Events] streams the session events of every EVSE from
-//     evse_manager_consumer_API.
+//     evse_manager_consumer_API, and [Station.Messages] the OCPP messages
+//     from the log of EVerest.
+//   - [Station.NetworkDown] and [Station.NetworkUp] cut the connection to
+//     the CSMS and bring it back, and [Station.Reboot] cuts the power.
 //
 // The API never sends an OCPP message. EVerest decides which OCPP messages
 // a physical event causes, as a real charger would.

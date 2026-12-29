@@ -129,8 +129,9 @@ func Parse(r io.Reader) (Script, error) {
 	var steps Script
 
 	lines := bufio.NewScanner(r)
+	number := firstLine
 
-	for number := firstLine; lines.Scan(); number++ {
+	for ; lines.Scan(); number++ {
 		words := strings.Fields(lines.Text())
 		if isBlank(words) {
 			continue
@@ -147,7 +148,7 @@ func Parse(r io.Reader) (Script, error) {
 
 	err := lines.Err()
 	if err != nil {
-		return nil, fmt.Errorf(wrapInvalid, ErrInvalid, err)
+		return nil, fmt.Errorf("line %d: %w: %w", number, ErrInvalid, err)
 	}
 
 	if steps == nil {
