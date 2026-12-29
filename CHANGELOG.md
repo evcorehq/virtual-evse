@@ -21,6 +21,16 @@ with the section names of Conventional Changelog. The project follows
 - The commands in the README, `docs/design.md` and `docs/ci.md` work as
   written.
 - A late `StopFleet` leaves the stations of the next fleet alone.
+- After a `StopFleet` that failed, a client can try again. Before, the server
+  had no fleet any more, but kept the stations that still ran.
+- `StopFleet` waits for a station that reboots. Before, the next fleet could
+  not start a station with that identity.
+- The server forgets a station of a fleet that does not come back from a
+  reboot, as `RebootStation` does. Before, nobody could stop or start it.
+- `StartFleet` answers `AlreadyExists` when a fleet runs, also when the
+  machine has no room for another station.
+- A call that runs out of time or is cancelled ends with `DeadlineExceeded`
+  or `Canceled`, not with `Internal`.
 - The fleet screen also sees that a station has a new history when its first
   message has no time.
 - The Home key keeps the fleet screen at the first message while the messages
