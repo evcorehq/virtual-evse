@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/chance"
+	"github.com/evcorehq/virtual-evse/station"
 )
 
 // always is the chance of an event that happens in every session.
@@ -24,7 +25,7 @@ func runWith(
 ) {
 	t.Helper()
 
-	plan := testPlan(t, charge, normal)
+	plan := testPlan(t, charge, once)
 	plan.Random = chance.Table{}
 
 	for _, kind := range kinds {
@@ -38,22 +39,21 @@ func TestRandom_eachEvent(t *testing.T) {
 	t.Parallel()
 
 	const (
-		completed = "done: 1 completed, 0 failed, 0 ended"
-		ended     = "done: 0 completed, 0 failed, 1 ended"
-		start     = "plug-in, token EC000001, "
+		ended = "done: 0 completed, 0 failed, 1 ended"
+		start = "plug-in, token EC000001, "
 	)
 
 	for kind, want := range map[chance.Kind]struct{ state, actions string }{
 		chance.WrongCard: {
-			completed, "plug-in, token DEADBEEF, token EC000001, unplug",
+			oneDone, "plug-in, token DEADBEEF, token EC000001, unplug",
 		},
 		chance.UnplugEarly: {ended, start + unplug},
-		chance.CarPause:    {completed, start + "pause, resume, unplug"},
+		chance.CarPause:    {oneDone, start + "pause, resume, unplug"},
 		chance.NetworkLoss: {
-			completed, start + "network-down, network-up, unplug",
+			oneDone, start + "network-down, network-up, unplug",
 		},
 		chance.CarFault: {ended, start + "car-fault, unplug"},
-		chance.Reboot:   {ended, start + "reboot"},
+		chance.Reboot:   {ended, start + reboot},
 	} {
 		runWith(t, []chance.Kind{kind}, func(t *testing.T, group *bench) {
 			t.Helper()
@@ -88,20 +88,51 @@ func TestRandom_severalInOneSession(t *testing.T) {
 	})
 }
 
-// TestRandom_networkComesBack stops a fleet in the middle of a network loss:
+// TestRandom_networkComesBack ends a session in the middle of a network loss:
 // the CSMS must still get the last messages.
 func TestRandom_networkComesBack(t *testing.T) {
 	t.Parallel()
 
-	runWith(t, []chance.Kind{chance.NetworkLoss, chance.UnplugEarly},
+	runWith(t, []chance.Kind{chance.NetworkLoss},
 		func(t *testing.T, group *bench) {
 			t.Helper()
+			after(time.Second)
+
+			did := group.fake(firstID).actions
+			for !strings.Contains(did(), "network-down") {
+				after(time.Second)
+			}
+
+			group.do(t, reboot, firstID)
+			after(time.Second)
+
+			if !strings.HasSuffix(did(), "network-down, reboot, network-up") {
+				t.Errorf("actions = %s", did())
+			}
+		})
+}
+
+// The session of a failed reboot has ended, so the log has the reason.
+func TestRandom_rebootFails(t *testing.T) {
+	t.Parallel()
+
+	runWith(t, []chance.Kind{chance.Reboot},
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			after(time.Second)
+
+			fake := group.fake(firstID)
+
+			fake.mu.Lock()
+			fake.failNext = reboot
+			fake.mu.Unlock()
+
 			after(time.Hour)
 
-			actions := group.fake(firstID).actions()
-			if strings.Count(actions, "network-down") !=
-				strings.Count(actions, "network-up") {
-				t.Errorf("actions = %s", actions)
+			log := fmt.Sprint(texts(group.Status().Log))
+			if !strings.Contains(log, "reboot failed: "+
+				station.ErrNotRunning.Error()) {
+				t.Errorf("log = %s", log)
 			}
 		})
 }

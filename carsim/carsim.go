@@ -5,6 +5,7 @@ package carsim
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -67,8 +68,9 @@ type Demand struct {
 // Validate checks the demand. It returns an error that wraps
 // [ErrInvalidDemand], or nil.
 func (d Demand) Validate() error {
-	if !(d.CurrentA > noCurrent) { // also refuses NaN
-		return fmt.Errorf("%w: CurrentA %v is not above 0",
+	// The first comparison also refuses NaN.
+	if !(d.CurrentA > noCurrent) || d.CurrentA > math.MaxFloat64 {
+		return fmt.Errorf("%w: CurrentA %v is not a current above 0",
 			ErrInvalidDemand, d.CurrentA)
 	}
 

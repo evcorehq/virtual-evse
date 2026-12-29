@@ -493,9 +493,9 @@ safe number of stations: 74
   busy, or less than 10 % of the memory is free, no station starts.
 - When that lasts 15 s with no station starting, the stations that still wait
   never start. After that, one station stops every 15 s until the load drops:
-  first those that are done, then the newest one. With less than 5 % of the
-  memory free this goes on every 5 s, without the wait. The last station that
-  works stays.
+  first those that have failed, then those that are done, then the newest one.
+  With less than 5 % of the memory free this goes on every 5 s, without the
+  wait. The last station that works stays.
 - A stopped station has the state `stopped` with the reason. The session it
   ran counts neither as completed nor as failed.
 - With Docker Desktop the machine is its virtual machine: the limits are the

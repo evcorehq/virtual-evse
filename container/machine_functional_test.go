@@ -5,10 +5,13 @@
 package container_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/container"
 )
@@ -55,4 +58,36 @@ func TestReadMachine(t *testing.T) {
 	if got := docker.commands(); !slices.Equal(got, want) {
 		t.Errorf("docker %v, want %v", got, want)
 	}
+}
+
+// hang is a docker that starts a container and then answers nothing.
+func hang(ctx context.Context, _ string, args ...string) (string, error) {
+	if args[first] == cmdRun {
+		return "c0ffee", nil
+	}
+
+	<-ctx.Done()
+
+	return "", ctx.Err() //nolint:wrapcheck // as the real one
+}
+
+// A docker that does not answer holds up a reading only for a while.
+func TestReadMachine_dockerHangs(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		began := time.Now()
+
+		_, err := container.ReadMachine(hang, image, dataDir)(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("got %v, want DeadlineExceeded", err)
+		}
+
+		if took := time.Since(began); took > time.Minute {
+			t.Errorf("the reading took %s", took)
+		}
+	})
 }

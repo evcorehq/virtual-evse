@@ -25,6 +25,7 @@ moment can stop for ever (docs/upstream.md).
 | --- | --- |
 | [`Relay`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/relay#Relay) | Relay passes the connections of one station on to its CSMS. |
 | [`Start`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/relay#Start) | Start starts a relay to csmsURL. |
+| [`ErrAddress`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/relay#ErrAddress) | ErrAddress means that the file of the relay holds no loopback address. |
 | [`ErrTLS`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/relay#ErrTLS) | ErrTLS means that the URL of the CSMS needs TLS. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/relay).

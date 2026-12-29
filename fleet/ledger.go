@@ -126,7 +126,9 @@ func (l *ledger) awaitStart(ctx context.Context) error {
 }
 
 // settle waits until every transaction of the session is stopped, at most
-// limit. least is the number of transactions that the session needs.
+// limit. least is the number of transactions that the session needs. A
+// session whose last open transaction was refused cannot recover, so settle
+// does not wait for it.
 func (l *ledger) settle(
 	ctx context.Context,
 	least int,
@@ -135,8 +137,14 @@ func (l *ledger) settle(
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
-	return l.await(ctx, func() error {
+	var cut error
+
+	err := l.await(ctx, func() error {
 		switch {
+		case l.isCut && len(l.open) == none:
+			cut = fmt.Errorf("%w %s", errRefused, l.refusal)
+
+			return nil
 		case l.isCut, l.started < least && l.refusal != "":
 			return fmt.Errorf("%w %s", errRefused, l.refusal)
 		case l.started < least:
@@ -147,6 +155,12 @@ func (l *ledger) settle(
 			return nil
 		}
 	})
+
+	if cut != nil {
+		return cut
+	}
+
+	return err
 }
 
 // await waits until check returns nil. It returns the last error of check

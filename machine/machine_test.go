@@ -194,3 +194,61 @@ func TestMeter_canceled(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// A reading that ends early must not bring back the load of before.
+func TestMeter_forgetsAfterAnError(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		canceled := func() {}
+		read := workFor(time.Minute)
+
+		meter := machine.NewMeter(func(context.Context) (string, error) {
+			canceled()
+
+			return read(), nil
+		})
+
+		atWork := isBusy(t, meter)
+
+		time.Sleep(time.Hour)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		canceled = cancel
+
+		_, err := meter.Load(ctx)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("got %v, want Canceled", err)
+		}
+
+		atRest := isBusy(t, meter)
+		if !atWork || atRest {
+			t.Errorf("busy at work: %t, at rest: %t", atWork, atRest)
+		}
+	})
+}
+
+// workFor returns what a machine reports whose CPUs work for the given time,
+// and rest from then on.
+func workFor(limit time.Duration) func() string {
+	began := time.Now()
+
+	return func() string {
+		passed := time.Since(began)
+		worked := min(passed, limit)
+
+		return proc(int(worked/time.Millisecond),
+			int((passed-worked)/time.Millisecond))
+	}
+}
+
+func isBusy(t *testing.T, meter *machine.Meter) bool {
+	t.Helper()
+
+	load, err := meter.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return load.IsBusy()
+}
