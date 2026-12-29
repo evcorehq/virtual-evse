@@ -55,6 +55,8 @@ const (
 `
 )
 
+const callError = `[4,"1","InternalError","",{}]`
+
 // session checks the whole session of a version.
 func session(
 	t *testing.T, frames []ocpplog.Frame, version profile.Version,
@@ -289,10 +291,10 @@ func TestExchanges(t *testing.T) {
 		"start refused": {
 			startCall, `[3,"1",{"idTagInfo":{"status":"Blocked"},` +
 				`"transactionId":7}]`, false, transaction,
-			ocpplog.PhaseStarted,
+			ocpplog.PhaseStartRefused,
 		},
 		"start with an error": {
-			startCall, `[4,"1","InternalError","",{}]`, false, "",
+			startCall, callError, false, "",
 			ocpplog.PhaseStarted,
 		},
 		"stop": {
@@ -305,7 +307,7 @@ func TestExchanges(t *testing.T) {
 			ocpplog.PhaseNone,
 		},
 		"heartbeat with an error": {
-			heartbeat, `[4,"1","InternalError","",{}]`, false,
+			heartbeat, callError, false,
 			"", ocpplog.PhaseNone,
 		},
 	} {
@@ -357,7 +359,7 @@ func TestExchanges_transactionEvent(t *testing.T) {
 	const (
 		accepted = `[3,"1",{"idTokenInfo":{"status":"Accepted"}}]`
 		blocked  = `[3,"1",{"idTokenInfo":{"status":"Blocked"}}]`
-		broken   = `[4,"1","InternalError","",{}]`
+		broken   = callError
 
 		started, updated, ended = "Started", "Updated", "Ended"
 
@@ -370,7 +372,8 @@ func TestExchanges_transactionEvent(t *testing.T) {
 		phase         ocpplog.Phase
 	}{
 		{started, accepted, true, ocpplog.PhaseStarted},
-		{started, blocked, false, ocpplog.PhaseStarted},
+		{started, blocked, false, ocpplog.PhaseStartRefused},
+		{started, broken, false, ocpplog.PhaseStarted},
 		{updated, emptyResult, true, ocpplog.PhaseNone},
 		{updated, blocked, false, ocpplog.PhaseRefused},
 		{updated, broken, false, ocpplog.PhaseNone},
@@ -396,5 +399,57 @@ func TestExchanges_transactionEvent(t *testing.T) {
 					test.answer, got, err)
 			}
 		}
+	}
+}
+
+// No text of a station or of a CSMS breaks the pairing. A refusal never
+// passes.
+func FuzzExchanges(f *testing.F) {
+	const event = `[2,"1","TransactionEvent",{"eventType":"Started",` +
+		`"timestamp":"2026-12-25T18:00:00Z","seqNo":0,` +
+		`"triggerReason":"Authorized",` +
+		`"transactionInfo":{"transactionId":"T1"}}]`
+
+	f.Add(event, `[3,"1",{"idTokenInfo":{"status":"Accepted"}}]`)
+	f.Add(event, `[3,"1",{"idTokenInfo":{"status":"Blocked"}}]`)
+	f.Add(event, `[3,"1",{"idTokenInfo":1}]`)
+	f.Add(event, callError)
+	f.Add(`[2,"1","TransactionEvent",{"eventType":"Never"}]`, `[3,"1",{}]`)
+	f.Add(`[2,"1","StartTransaction",{"connectorId":1,"idTag":"A",`+
+		`"meterStart":0,"timestamp":"2026-12-25T18:00:00Z"}]`,
+		`[3,"1",{"idTagInfo":{"status":"Blocked"},"transactionId":7}]`)
+	f.Add(`[6,"1","NotifyPeriodicEventStream",{}]`, `[2,`)
+	f.Add(``, `null`)
+
+	f.Fuzz(func(t *testing.T, call, answer string) {
+		for _, version := range []profile.Version{
+			profile.OCPP16, profile.OCPP201, profile.OCPP21,
+		} {
+			checkPair(t, version, call, answer)
+		}
+	})
+}
+
+func checkPair(
+	t *testing.T, version profile.Version, call, answer string,
+) {
+	t.Helper()
+
+	const second = 1
+
+	pairs := ocpplog.NewExchanges(version)
+
+	_, _, asked := pairs.Next(message(true, second, call))
+	got, _, answered := pairs.Next(message(false, second, answer))
+
+	for _, err := range []error{asked, answered} {
+		if err != nil && !errors.Is(err, ocpplog.ErrMalformed) {
+			t.Errorf("%s: %v", version, err)
+		}
+	}
+
+	if got.Passed && (got.Phase == ocpplog.PhaseRefused ||
+		got.Phase == ocpplog.PhaseStartRefused) {
+		t.Errorf("%s: a refusal passes: %+v", version, got)
 	}
 }

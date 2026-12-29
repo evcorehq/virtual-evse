@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,12 +18,10 @@ import (
 )
 
 const (
-	flagConfig  = "config"
-	flagScript  = "script"
-	flagRandom  = "random"
-	wrapValue   = "%w: %w"
-	pairSize    = 2
-	firstOfPair = 0
+	flagConfig = "config"
+	flagScript = "script"
+	flagRandom = "random"
+	wrapValue  = "%w: %w"
 )
 
 var (
@@ -99,6 +99,10 @@ func (p *planFlags) setFlag(
 
 // flagText returns a value of the file as the command line has it.
 func (p *planFlags) flagText(name string, value *yaml.Node) (string, error) {
+	if value.Kind == yaml.AliasNode {
+		value = value.Alias
+	}
+
 	switch value.Kind { //nolint:exhaustive // the others are wrong
 	case yaml.ScalarNode:
 		if name == flagProfile || isLines(name) {
@@ -141,7 +145,7 @@ func (p *planFlags) mapText(name string, value *yaml.Node) (string, error) {
 	case flagProfile:
 		return p.keepProfile(value)
 	case flagCSMS:
-		return pairs(value), nil
+		return pairs(value)
 	default:
 		return "", errValue
 	}
@@ -203,21 +207,20 @@ func (p *planFlags) readFile(path string) ([]byte, error) {
 	return data, nil
 }
 
-// pairs returns a mapping as KEY=VALUE, separated by commas. A mapping has
-// its keys and values in turn.
-func pairs(value *yaml.Node) string {
-	var (
-		list []string
-		key  string
-	)
+// pairs returns a mapping as KEY=VALUE, separated by commas.
+func pairs(value *yaml.Node) (string, error) {
+	var fields map[string]string
 
-	for index, node := range value.Content {
-		if index%pairSize == firstOfPair {
-			key = node.Value
-		} else {
-			list = append(list, key+"="+node.Value)
-		}
+	err := value.Decode(&fields)
+	if err != nil {
+		return "", fmt.Errorf(wrapValue, errValue, err)
 	}
 
-	return strings.Join(list, ",")
+	list := make([]string, noEnd, len(fields))
+
+	for _, key := range slices.Sorted(maps.Keys(fields)) {
+		list = append(list, key+"="+fields[key])
+	}
+
+	return strings.Join(list, ","), nil
 }

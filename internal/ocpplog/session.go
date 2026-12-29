@@ -39,8 +39,11 @@ type Phase int
 const (
 	// PhaseNone is an exchange that starts, refuses or ends none.
 	PhaseNone Phase = iota
-	// PhaseStarted is the start of a transaction.
+	// PhaseStarted is the start of a transaction. An error or an answer that
+	// is not valid leaves it open whether the CSMS takes the token.
 	PhaseStarted
+	// PhaseStartRefused is a token that the CSMS refused at the start.
+	PhaseStartRefused
 	// PhaseRefused is a token that the CSMS refused after the start.
 	PhaseRefused
 	// PhaseEnded is the end of a transaction.

@@ -72,9 +72,11 @@ func (l *ledger) enter(exchange ocpplog.Exchange) {
 	case !exchange.Passed:
 		l.refusal = exchange.Action + ": " + exchange.Detail
 
-		// The station ends the transaction itself (OCPP 2.x, use case E05).
-		if exchange.Phase == ocpplog.PhaseRefused &&
-			l.open[exchange.TransactionID] {
+		// The station ends a refused transaction itself (OCPP 2.x, use case
+		// E05).
+		if exchange.Phase == ocpplog.PhaseStartRefused ||
+			exchange.Phase == ocpplog.PhaseRefused &&
+				l.open[exchange.TransactionID] {
 			l.isCut = true
 			delete(l.open, exchange.TransactionID)
 		}

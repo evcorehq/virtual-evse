@@ -42,8 +42,9 @@ const (
 	pause     = "pause"
 	queue     = 1000
 
-	blocked = "Blocked"
-	charge  = "plug-in\ntoken\nwait 10m\nunplug"
+	blocked          = "Blocked"
+	transactionEvent = "TransactionEvent"
+	charge           = "plug-in\ntoken\nwait 10m\nunplug"
 )
 
 var errLaunch = errors.New("no container")
@@ -178,7 +179,7 @@ func (f *fakeStation) Messages(
 
 // event sends a TransactionEvent of the transaction that runs.
 func (f *fakeStation) event(kind, answer string) {
-	f.call("TransactionEvent", fmt.Sprintf(`{"eventType":"%s","seqNo":0,`+
+	f.call(transactionEvent, fmt.Sprintf(`{"eventType":"%s","seqNo":0,`+
 		`"timestamp":"2026-12-25T00:00:00Z","triggerReason":"Authorized",`+
 		`"transactionInfo":{"transactionId":"T%d"}}`, kind, f.open), answer)
 }
@@ -652,10 +653,23 @@ func TestRun_refusedAfterAGoodTransaction(t *testing.T) {
 		fake.csms.laterStatus = blocked
 		fake.mu.Unlock()
 
+		for _, stationID := range []string{firstID, thirdID} {
+			fake = group.fake(stationID)
+
+			fake.mu.Lock()
+			fake.csms.startStatus = blocked
+			fake.mu.Unlock()
+		}
+
 		after(time.Hour)
-		group.want(t, secondID, "done: 0 completed, 1 failed, 0 ended: "+
-			"the CSMS refused TransactionEvent: sent, answered Blocked")
-		group.want(t, thirdID, oneDone)
+
+		for stationID, action := range map[string]string{
+			firstID: "StartTransaction", secondID: transactionEvent,
+			thirdID: transactionEvent,
+		} {
+			group.want(t, stationID, "done: 0 completed, 1 failed, 0 ended: "+
+				"the CSMS refused "+action+": sent, answered Blocked")
+		}
 	})
 }
 

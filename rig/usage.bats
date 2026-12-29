@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# SPDX-License-Identifier: MIT
 #
 # Tests of usage.sh, which measures what the stations of a fleet need.
 

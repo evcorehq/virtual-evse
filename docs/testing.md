@@ -229,8 +229,11 @@ CI runs the same commands. Run `make check` before pushing.
   docker CLI with a recording `Runner`, a hand-written fake, and the
   container with a `server` on the fakes of `internal/testutil`.
   `rig/fleet.sh` runs the real containers in the `Session` workflow.
-- Fuzz targets: `script.FuzzParse`, the script parser, and
-  `chance.FuzzParse`, the parser of the random events.
+- Fuzz targets: `script.FuzzParse`, the script parser,
+  `chance.FuzzParse`, the parser of the random events, and
+  `ocpplog.FuzzExchanges`, the OCPP messages of each version.
+- Script tests: `rig/*.bats` run the rig scripts with stand-ins for docker,
+  curl and `vevse`.
 - Fleets: `fleet` runs on hand-written stations that write the messages of
   EVerest and of a CSMS. `rig/fleet.sh` runs 3 real stations, one
   of each OCPP version, on a pull request,
