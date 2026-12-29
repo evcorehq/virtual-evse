@@ -271,7 +271,7 @@ type bench struct {
 	fakes  map[string]*fakeStation
 	urls   map[string]string // the CSMS address of each station
 	launch error
-	slow   time.Duration // how long a launch takes
+	slow   time.Duration // how long a launch takes, set before the run
 	load   machine.Load
 	noLoad error
 }
@@ -294,11 +294,7 @@ func (b *bench) start(
 	_ context.Context,
 	prof profile.Profile,
 ) (fleet.Station, error) {
-	b.mu.Lock()
-	slow := b.slow
-	b.mu.Unlock()
-
-	time.Sleep(slow)
+	time.Sleep(b.slow)
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -383,18 +379,32 @@ func runFleet(
 	check func(t *testing.T, group *bench),
 ) {
 	t.Helper()
+	runBench(t, plan, newBench(answers, launch), check)
+}
+
+// newBench returns a bench whose stations start at once.
+func newBench(answers csms, launch error) *bench {
+	return &bench{
+		Fleet: nil, csms: answers, mu: sync.Mutex{},
+		fakes: map[string]*fakeStation{}, launch: launch,
+		urls: map[string]string{}, slow: never,
+		load: machine.Load{
+			CPUs: never, CPU: never, Memory: never, Free: never,
+		},
+		noLoad: nil,
+	}
+}
+
+// runBench is runFleet for a bench that the test has set up.
+func runBench(
+	t *testing.T,
+	plan fleet.Plan,
+	group *bench,
+	check func(t *testing.T, group *bench),
+) {
+	t.Helper()
 
 	synctest.Test(t, func(t *testing.T) {
-		group := &bench{
-			Fleet: nil, csms: answers, mu: sync.Mutex{},
-			fakes: map[string]*fakeStation{}, launch: launch,
-			urls: map[string]string{}, slow: never,
-			load: machine.Load{
-				CPUs: never, CPU: never, Memory: never, Free: never,
-			},
-			noLoad: nil,
-		}
-
 		var err error
 
 		group.Fleet, err = fleet.New(fleet.Config{
@@ -798,13 +808,12 @@ func TestDo_beforeTheStationIsUp(t *testing.T) {
 
 	const launch = 20 * time.Second
 
-	runFleet(t, testPlan(t, charge, once), friendly(), nil,
+	slow := newBench(friendly(), nil)
+	slow.slow = launch
+
+	runBench(t, testPlan(t, charge, once), slow,
 		func(t *testing.T, group *bench) {
 			t.Helper()
-			group.mu.Lock()
-			group.slow = launch
-			group.mu.Unlock()
-
 			after(launch - time.Second)
 
 			err := group.Do(t.Context(), stepOf(t, resume), firstID)
