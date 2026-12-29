@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-30
+
+A second code audit fixed what the server, the fleets, the command line and the
+fleet screen do when something fails.
+
 ### BREAKING CHANGES
 
 - A station profile needs a firmware version, for every OCPP version. OCPP 1.6
