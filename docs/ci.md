@@ -93,6 +93,7 @@ port 9000 of the machine first:
 
 ```yaml
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -103,5 +104,6 @@ port 9000 of the machine first:
           vevse fleet run --config charging/fleet.yml
 ```
 
-[examples/fleet.yml](../examples/fleet.yml) is a config file to start from.
+Copy [examples/fleet.yml](../examples/fleet.yml) to `charging/fleet.yml` in your
+repository first, and change it to your needs.
 `fleet run` exits with 1 when a session or a station failed.

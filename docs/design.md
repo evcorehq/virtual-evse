@@ -132,7 +132,7 @@ The API speaks in physical terms. It never sends an OCPP message itself.
 | `PresentToken(evse, idToken)` | Driver shows an RFID card | `auth_token_provider_API` |
 | `SetDemand(evse, amps, phases)` | Car asks for power | `EvManager` command list |
 | `Pause(evse)`, `Resume(evse)` | Car pauses or resumes | `EvManager` command list |
-| `CarFault(evse)` | Car reports an error | `EvManager` command list |
+| `CarFault(evse)` | Car leaks current to earth | `EvManager` command list |
 | `Messages()` | Stream of the OCPP messages | The message log of EVerest |
 | `Events()` | Stream of EVSE state changes | `evse_manager_consumer_API` |
 

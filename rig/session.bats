@@ -18,12 +18,13 @@ setup() {
   stand_in vevse <<'SH'
 shift 2 # --server <address>, or serve --grpc
 case "$*" in
+version) [ -s "$FOLDER" ] ;; # the server is up
 *--data-dir*)
   echo "$3" >"$FOLDER"
   trap 'exit "${ENDS:-0}"' TERM
   while :; do /bin/sleep 0.1; done ;;
 "station start"*)
-  /bin/sleep 0.3
+  /bin/sleep 0.3 # an early reader of the events comes first
   echo start >>"$CALLS"
   [ -z "${DOWN:-}" ] || exit 0
   logs="$(cat "$FOLDER")/VEVSE16/ocpp-logs"
@@ -34,6 +35,7 @@ SH
   # go build -o <program> <package>, or go run <sessioncheck> ... <logs>
   stand_in go <<'SH'
 if [ "$1" = build ]; then
+  rm -f "$FOLDER" # of the run before
   cp "${0%/*}/vevse" "$3"
   exit
 fi
