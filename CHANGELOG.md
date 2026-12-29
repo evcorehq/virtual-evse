@@ -8,6 +8,10 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-29
+
+A fleet mixes OCPP versions and cars, and each release has its own image.
+
 ### BREAKING CHANGES
 
 - `fleet`: `Plan.Identities` replaces the function `Identities`, since the
