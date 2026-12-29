@@ -51,7 +51,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 
 	ocpp := flags.String("ocpp", string(profile.OCPP16),
-		"OCPP version of the station: 1.6 or 2.1")
+		"OCPP version of the station: 1.6, 2.0.1 or 2.1")
 	want := flags.String("want", "",
 		"steps to check, comma separated (default: the whole session)")
 	timeout := flags.Duration("timeout", noWait,

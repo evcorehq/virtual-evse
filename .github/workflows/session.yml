@@ -5,8 +5,8 @@
 # conformance
 # rig (evcorehq/ocpp-conformance, rig/<target>/compose.yaml), and checks
 # it in the station's OCPP message log. Against the engine, a fleet of 3
-# stations then runs, each in a container of its own. The weekly run and a
-# run by hand use 100 stations. See rig/README.md.
+# stations then runs, one of each OCPP version, each in a container of its own.
+# The weekly run and a run by hand use 100 stations. See rig/README.md.
 name: Session
 
 on:
@@ -40,7 +40,18 @@ on:
       # the gateway and core commits that rig/engine/compose.yaml names.
       rig-ref:
         description: ocpp-conformance branch, tag or commit
-        default: c6bf962965eefa7e4fd3983e98f95898a24b3f84
+        default: 83e646e526a472d417f127050c01dd90433e9257
+
+      # "1.6 2.0.1 2.1" measures what a station of each version needs.
+      fleets:
+        description: fleets to run one after the other, as lists of versions
+        default: 1.6,2.0.1,2.1
+      stations:
+        description: stations in each fleet
+        default: "100"
+      random:
+        description: random events, separated by semicolons, such as 20% reboot
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -70,7 +81,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: evcorehq/ocpp-conformance
-          ref: ${{ inputs.rig-ref || 'c6bf962965eefa7e4fd3983e98f95898a24b3f84' }}
+          ref: ${{ inputs.rig-ref || '83e646e526a472d417f127050c01dd90433e9257' }}
           path: rig-checkout
           persist-credentials: false
 
@@ -109,10 +120,19 @@ jobs:
         if: matrix.target == 'engine' && matrix.version == '1.6'
         env:
           VEVSE_IMAGE: virtual-evse:session
-          STATIONS: ${{ github.event_name == 'pull_request' && '3' || '100' }}
+          FLEETS: ${{ inputs.fleets || '1.6,2.0.1,2.1' }}
+          STATIONS: ${{ github.event_name == 'pull_request' && '3' || inputs.stations || '100' }}
+          RANDOM_EVENTS: ${{ inputs.random }}
           SESSIONS: ${{ github.event_name == 'pull_request' && '2' || '3' }}
           RAMP: ${{ github.event_name == 'pull_request' && '5s' || '90s' }}
-        run: rig/fleet.sh out/engine/fleet
+        run: |
+          failed=0
+          for versions in $FLEETS; do
+            name="fleet-${versions//[.,]/-}"
+            OCPP="$versions" PREFIX="$name-" rig/fleet.sh "out/engine/$name" ||
+              failed=1
+          done
+          exit "$failed"
 
       - name: Write the job summary
         if: always()
@@ -127,7 +147,7 @@ jobs:
             cat "out/$TARGET/result.txt" 2>/dev/null ||
               cat "out/$TARGET/steps.txt" 2>/dev/null ||
               echo "no step was checked: see the logs"
-            cat "out/$TARGET/fleet/summary.txt" 2>/dev/null || true
+            cat "out/$TARGET"/fleet-*/summary.txt 2>/dev/null || true
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
@@ -142,6 +162,6 @@ jobs:
           path: |
             out/${{ matrix.target }}
             !out/${{ matrix.target }}/data/*/ocpp-logs
-            !out/${{ matrix.target }}/fleet/data
-            !out/${{ matrix.target }}/fleet/vevse
+            !out/${{ matrix.target }}/fleet-*/data
+            !out/${{ matrix.target }}/fleet-*/vevse
           retention-days: 14

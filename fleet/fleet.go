@@ -82,15 +82,14 @@ func New(cfg Config) (*Fleet, error) {
 	fleet := &Fleet{
 		plan: cfg.Plan, clock: clock, chargers: nil,
 		records: &records{
-			mu: sync.Mutex{}, answers: map[string]Answers{}, log: nil,
+			mu: sync.Mutex{}, answers: map[answersKey]Answers{}, log: nil,
 		},
 		guard: nil,
 		mu:    sync.Mutex{}, started: time.Time{}, finished: false,
 	}
 	fleet.guard = newGuard(fleet, cfg)
 
-	for index, identity := range Identities(
-		cfg.Plan.Profile.StationID, cfg.Plan.Count) {
+	for index, identity := range cfg.Plan.Identities() {
 		fleet.chargers = append(fleet.chargers,
 			newCharger(index+one, identity, fleet, cfg.Launch))
 	}

@@ -34,7 +34,7 @@ Read first:
 | `station` | The station API: start, stop, plug in, present a token, session events |
 | `fleet` | Run up to 100 stations with one plan, and count their sessions from their OCPP messages |
 | `machine` | Read the load of the machine that runs the stations, and say how many more it can take |
-| `chance` | Read a table of random events and draw them from a seed; it makes nothing happen |
+| `chance` | Read a table of random events and draw them, or one of several choices, from a seed; it makes nothing happen |
 | `script` | Read and run the scripts of `vevse run`; no OCPP, no verdicts |
 | `pace` | The clock of the waits of a script: speed 1 to 10 |
 | `server` | The station API over gRPC (implements `vevseapi`) |
@@ -43,7 +43,7 @@ Read first:
 | `internal/testutil` | Fakes of EVerest (runtime and bus) for the server and CLI tests |
 | `internal/remote` | A station of another `vevse serve`, over `vevseapi`, with the methods of `station` |
 | `internal/ocppfile` | Splits EVerest's OCPP message log into messages, and follows it |
-| `internal/ocpplog` | Reads a station's OCPP message log and checks the 1.6 or 2.1 session in it |
+| `internal/ocpplog` | Reads a station's OCPP message log and checks the 1.6, 2.0.1 or 2.1 session in it |
 | `internal/relay` | Stands between a station and its CSMS, to cut the network; it reads no OCPP |
 | `internal/tui` | The terminal interface of `vevse tui`: a client of `vevseapi`, no state of its own |
 | `internal/cmd/sessioncheck` | The check of [rig/session.sh](rig/README.md); not part of the public API |

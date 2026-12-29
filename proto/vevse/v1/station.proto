@@ -130,7 +130,7 @@ message Profile {
   string model = 10;
   string firmware_version = 11;
   // The time between two meter values during a transaction, in whole
-  // seconds. Unset or zero sends none. OCPP 1.6 only.
+  // seconds. Unset or zero sends none.
   google.protobuf.Duration meter_interval = 12;
 }
 

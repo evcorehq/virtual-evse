@@ -15,6 +15,9 @@ var ErrVersion = errors.New("ocpplog: no session check for this OCPP version")
 // statusAccepted is the status that a step needs when it checks one.
 const statusAccepted = "Accepted"
 
+// answeredDetail is the detail of a valid answer without a status.
+const answeredDetail = "answered"
+
 // session holds what differs between the OCPP versions.
 type session struct {
 	// parse reads one frame.
@@ -24,17 +27,42 @@ type session struct {
 	// status reads the answer to a step, and returns the status that the step
 	// checks, or "" for a step that checks none.
 	status func(step string, payload []byte) (string, error)
-	steps  []string
+	// trace says what a request and its answer mean for a transaction.
+	trace func(call, answer Message) trace
+	steps []string
+}
+
+// Phase is what an [Exchange] means for a transaction.
+type Phase int
+
+// The phases of a transaction.
+const (
+	// PhaseNone is an exchange that starts, refuses or ends none.
+	PhaseNone Phase = iota
+	// PhaseStarted is the start of a transaction.
+	PhaseStarted
+	// PhaseRefused is a token that the CSMS refused after the start.
+	PhaseRefused
+	// PhaseEnded is the end of a transaction.
+	PhaseEnded
+)
+
+// trace is what a request and its answer mean for a transaction.
+type trace struct {
+	// step is the step to judge the answer by.
+	step          string
+	transactionID string
+	phase         Phase
 }
 
 func sessionOf(version profile.Version) (session, error) {
 	switch version {
 	case profile.OCPP16:
 		return session16(), nil
+	case profile.OCPP201:
+		return session201(), nil
 	case profile.OCPP21:
 		return session21(), nil
-	case profile.OCPP201:
-		fallthrough
 	default:
 		return session{}, fmt.Errorf("%w: %s", ErrVersion, version)
 	}
@@ -148,7 +176,7 @@ func (s session) judgeAnswer(step string, answer Message) Result {
 		result.Detail = "sent, answer is not valid: " + err.Error()
 	case status == "":
 		result.Passed = true
-		result.Detail = "answered"
+		result.Detail = answeredDetail
 	case status == statusAccepted:
 		result.Passed = true
 		result.Detail = "answered " + status

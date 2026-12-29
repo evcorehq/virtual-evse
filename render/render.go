@@ -311,6 +311,9 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 				"NetworkConnectionProfiles": string(connections),
 				"SupportedOcppVersions":     subprotocol(prof.OCPPVersion),
 			},
+			"SampledDataCtrlr": {
+				"TxUpdatedInterval": int(prof.MeterInterval.Seconds()),
+			},
 			"SecurityCtrlr": security,
 		},
 	})

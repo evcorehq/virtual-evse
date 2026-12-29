@@ -103,6 +103,9 @@ linters:
             - github.com/evcorehq/ocpp16j
             - github.com/evcorehq/ocpp16messages
             - github.com/evcorehq/ocpp16types
+            - github.com/evcorehq/ocpp201j
+            - github.com/evcorehq/ocpp201messages
+            - github.com/evcorehq/ocpp201types
             - github.com/evcorehq/ocpp21j
             - github.com/evcorehq/ocpp21messages
             - github.com/evcorehq/ocpp21types

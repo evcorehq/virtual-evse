@@ -9,7 +9,7 @@ Status: roadmap phase 3. The packages `profile`, `render`, `backend`,
 `mqtt`, `carsim` and the station API `station` exist, and the `vevse`
 command serves that API over gRPC. The image runs `vevse serve`.
 The phase 1 spike in [spike/](spike/README.md) runs EVerest against
-CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6 or OCPP 2.1 session
+CitrineOS. [rig/session.sh](rig/README.md) runs a full OCPP 1.6, 2.0.1 or 2.1 session
 of a station in the image against CitrineOS v2.1.0 and the evcore engine,
 with the compose files of the conformance rig. `vevse fleet` runs up to 100
 stations at once ([ADR 0015](docs/adr/0015-fleets.md)).
@@ -223,7 +223,26 @@ Without `--count` the fleet has the safe number of stations for your machine
 
 The `stationId` of the profile is the start of each identity: `cp` gives
 `cp001` to `cp100`. Their cards are `EC000001` to `EC000064`. A fleet needs
-OCPP 1.6, one EVSE, and security profile 0 or 1.
+one EVSE per station, and security profile 0 or 1.
+
+`--ocpp` runs several OCPP versions in one fleet
+([ADR 0017](docs/adr/0017-fleets-of-several-versions.md)):
+
+```sh
+vevse fleet run --profile fleet.json --count 30 --ocpp 1.6,2.0.1,2.1 --script session.txt
+```
+
+- The stations take the versions in sequence: `cp001` speaks 1.6, `cp002`
+  2.0.1, `cp003` 2.1, `cp004` 1.6 again. Without `--ocpp` they speak the
+  version of the profile.
+- `1.6,1.6,2.1` gives OCPP 1.6 twice the stations of 2.1.
+- `--ocpp-random` gives each station one of the versions at random instead. A
+  small fleet can then miss one. `--seed 42` repeats the draw.
+- `fleet list` takes the same flags, and its JSON output has the version of
+  each station. With `--ocpp-random` it needs `--seed`: give `fleet run` the
+  same one.
+- `fleet status` and the summary count the sessions and the answers of the CSMS
+  per version.
 
 The evcore engine refuses a station that it does not know. With
 [`tcsms`](https://github.com/evcorehq/tcsms), its program
@@ -248,8 +267,10 @@ with `fleet start` instead:
 | `vevse fleet stop` | Stops the stations and prints the summary |
 
 - `--ramp 60s` spreads the start of the stations over that time.
-- A session is completed when the CSMS accepted StartTransaction and
-  answered StopTransaction. It is failed when a step fails, or when one of
+- A session is completed when the CSMS accepted the start of the transaction
+  and answered its end. These are StartTransaction and StopTransaction in OCPP
+  1.6, and the TransactionEvents Started and Ended in 2.0.1 and 2.1. A session
+  is failed when a step fails, when the CSMS refuses the card, or when one of
   these messages is missing 60 s after the script. The station then unplugs
   and goes on with the next session.
 - After an action by hand the script goes on. A later step that makes no
@@ -342,7 +363,7 @@ The arrows, the keys of vim and the mouse all work:
 | `j` `k`, `g` `G`, `ctrl+d` `ctrl+u` | Moves one row, to the ends, or half a page |
 | `h` `l`, `tab`, `0` to `3` | Goes to another panel |
 | `enter`, `esc` | Goes to the main panel, or back |
-| `/`, `z` | Filters the stations by identity or state, or zooms the panel |
+| `/`, `z` | Filters the stations by identity, state or OCPP version, or zooms the panel |
 | `space`, `a` | Marks a station, or all that pass the filter |
 | `p`, `t`, `u`, `f`, `r` | Plug in, show the card, unplug, car fault, reboot |
 | `n`, `N` | Cuts the network, or brings it back |
@@ -376,6 +397,9 @@ Every package uses only the standard library, except these:
 | `github.com/evcorehq/ocpp16j` | `internal/ocpplog` | Reads the OCPP-J messages of a station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp16messages` | `internal/ocpplog` | Decodes the CSMS confirmations of the 1.6 session |
 | `github.com/evcorehq/ocpp16types` | `internal/ocpplog` | The 1.6 status values the session checks |
+| `github.com/evcorehq/ocpp201j` | `internal/ocpplog` | Reads the OCPP-J frames of an OCPP 2.0.1 station ([ADR 0003](docs/adr/0003-go.md)) |
+| `github.com/evcorehq/ocpp201messages` | `internal/ocpplog` | Decodes the messages of the 2.0.1 session |
+| `github.com/evcorehq/ocpp201types` | `internal/ocpplog` | The 2.0.1 event types the session checks |
 | `github.com/evcorehq/ocpp21j` | `internal/ocpplog` | Reads the OCPP-J frames of an OCPP 2.1 station ([ADR 0003](docs/adr/0003-go.md)) |
 | `github.com/evcorehq/ocpp21messages` | `internal/ocpplog` | Decodes the messages of the 2.1 session |
 | `github.com/evcorehq/ocpp21types` | `internal/ocpplog` | The 2.1 status values and event types the session checks |

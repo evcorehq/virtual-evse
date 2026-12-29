@@ -9,8 +9,14 @@
 // returns a snapshot, [Fleet.Do] does an action by hand, and
 // [Fleet.SetSpeed] changes the speed of the waits.
 //
-// The package reads the OCPP 1.6 messages of the stations to count the
-// sessions: a session is completed when the CSMS accepted StartTransaction
-// and answered StopTransaction. It sends no message and holds no verdict on
+// The stations can speak different OCPP versions (ADR 0017): with
+// Plan.Versions, the stations take them in sequence, or at random.
+// [Plan.Identities] says which station gets which version. A random draw
+// depends only on the seed of the plan.
+//
+// The package reads the OCPP messages of the stations to count the sessions:
+// a session is completed when the CSMS accepted the start of its transaction
+// and answered the end. That is StartTransaction and StopTransaction in OCPP
+// 1.6, and TransactionEvent in OCPP 2.0.1 and 2.1. The package sends no message and holds no verdict on
 // OCPP rules.
 package fleet

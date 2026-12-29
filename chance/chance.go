@@ -116,13 +116,24 @@ func Parse(r io.Reader) (Table, error) {
 	return table, nil
 }
 
+// Pick returns a number from 0 to choices-1 for a station: each is as likely
+// as the others. station counts from 1. The same seed gives the same number.
+func Pick(seed uint64, station, choices int) int {
+	// Draw takes the sessions from 1 on, so this one is free.
+	return sourceOf(seed, station, never).IntN(choices)
+}
+
+func sourceOf(seed uint64, station, session int) *rand.Rand {
+	//nolint:gosec // a simulation, and small numbers
+	return rand.New(rand.NewPCG(seed,
+		uint64(station)<<stationBit|uint64(session)))
+}
+
 // Draw returns the events of one session of one station, in the order in
 // which they happen. station and session count from 1. An event that ends
 // the session is the last one.
 func (t Table) Draw(seed uint64, station, session int) []Event {
-	//nolint:gosec // a simulation, and small numbers
-	source := rand.New(rand.NewPCG(seed,
-		uint64(station)<<stationBit|uint64(session)))
+	source := sourceOf(seed, station, session)
 
 	var events []Event
 

@@ -11,9 +11,11 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"github.com/spf13/cobra"
@@ -39,6 +41,8 @@ const (
 // planFlags are the flags that describe a fleet.
 type planFlags struct {
 	profile  string
+	ocpp     string
+	shuffle  bool
 	count    int32
 	script   string
 	sessions int32
@@ -54,6 +58,21 @@ type planFlags struct {
 func (p *planFlags) who(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&p.profile, flagProfile, "",
 		"profile file; its stationId is the start of each identity")
+	cmd.Flags().StringVar(&p.ocpp, "ocpp", "",
+		"OCPP versions that the stations take in sequence, such as "+
+			"1.6,2.0.1,2.1; empty takes the version of the profile")
+	cmd.Flags().BoolVar(&p.shuffle, "ocpp-random", false,
+		"give each station one of the --ocpp versions at random")
+	cmd.Flags().Uint64Var(&p.seed, "seed", noSeed,
+		"seed of the random versions and events, to repeat a run; "+
+			"0 chooses one")
+}
+
+// versions returns the versions of --ocpp, or none.
+func (p *planFlags) versions() []string {
+	return strings.FieldsFunc(p.ocpp, func(char rune) bool {
+		return char == ',' || unicode.IsSpace(char)
+	})
 }
 
 // all adds every flag.
@@ -74,8 +93,6 @@ func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 	cmd.Flags().StringVar(&p.random, "random", "",
 		"file with the random events, one per line, such as "+
 			`"5% unplug-early": the chance per charging session`)
-	cmd.Flags().Uint64Var(&p.seed, "seed", noSeed,
-		"seed of the random events, to repeat a run; 0 chooses one")
 	p.demand.flags(cmd)
 }
 
@@ -86,6 +103,7 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		Count: p.count, Script: "", Sessions: p.sessions,
 		Ramp: durationpb.New(p.ramp), Speed: p.speed,
 		Random: "", Seed: p.seed, Force: p.force,
+		OcppVersions: p.versions(), RandomVersions: p.shuffle,
 	}
 
 	err := readProfile(p.profile, req.GetProfile())
@@ -137,7 +155,8 @@ func newFleetCmd(opts *options) *cobra.Command {
 		Use:   "fleet",
 		Short: "Run up to 100 stations with the same script",
 		Long: "fleet runs up to 100 stations that share a profile and a " +
-			"script. More than one needs vevse serve --backend docker. " +
+			"script. With --ocpp they speak several OCPP versions. More " +
+			"than one station needs vevse serve --backend docker. " +
 			"The CSMS must know the stations and cards of fleet list.",
 	}
 
@@ -447,6 +466,37 @@ type identityJSON struct {
 	StationID string `json:"station_id"`
 	Card      string `json:"card"`
 	Password  string `json:"basic_auth_password,omitempty"`
+	Version   string `json:"ocpp_version"`
+}
+
+// identities returns what fleet list prints: the stations and their password.
+func (p *planFlags) identities() ([]fleet.Identity, string, error) {
+	var prof vevseapi.Profile
+
+	err := readProfile(p.profile, &prof)
+	if err != nil {
+		return nil, "", err
+	}
+
+	//nolint:exhaustruct_v5 // Identities needs no more
+	plan := fleet.Plan{
+		Profile: profile.Profile{
+			OCPPVersion: profile.Version(prof.GetOcppVersion()),
+			StationID:   prof.GetStationId(),
+		},
+		Count: int(p.count), Seed: p.seed, RandomVersions: p.shuffle,
+	}
+
+	for _, version := range p.versions() {
+		plan.Versions = append(plan.Versions, profile.Version(version))
+	}
+
+	if p.shuffle && p.seed == noSeed {
+		return nil, "", fmt.Errorf("%w: --ocpp-random needs --seed",
+			errUsage)
+	}
+
+	return plan.Identities(), prof.GetBasicAuthPassword(), nil
 }
 
 func newFleetList(opts *options) *cobra.Command {
@@ -456,8 +506,10 @@ func newFleetList(opts *options) *cobra.Command {
 		Use:   "list",
 		Short: "Print the stations and cards that the CSMS must know",
 		Long: "list prints the identity, the card and the HTTP Basic " +
-			"password of each station of a fleet, before it starts. It " +
-			"needs no server.",
+			"password of each station of a fleet, before it starts. The " +
+			"JSON output has the OCPP version too. --ocpp-random " +
+			"needs --seed: give the same one to fleet run. list needs no " +
+			"server.",
 		Args: cobra.NoArgs,
 	}
 	plan.who(cmd)
@@ -470,9 +522,7 @@ func newFleetList(opts *options) *cobra.Command {
 				plan.count, fleet.MaxCount)
 		}
 
-		var prof vevseapi.Profile
-
-		err := readProfile(plan.profile, &prof)
+		identities, password, err := plan.identities()
 		if err != nil {
 			return err
 		}
@@ -482,14 +532,13 @@ func newFleetList(opts *options) *cobra.Command {
 			text []string
 		)
 
-		for _, one := range fleet.Identities(prof.GetStationId(),
-			int(plan.count)) {
+		for _, one := range identities {
 			list = append(list, identityJSON{
 				StationID: one.StationID, Card: one.Card,
-				Password: prof.GetBasicAuthPassword(),
+				Password: password, Version: string(one.OCPPVersion),
 			})
 			text = append(text, strings.TrimSpace(one.StationID+space+
-				one.Card+space+prof.GetBasicAuthPassword()))
+				one.Card+space+password))
 		}
 
 		return opts.print(strings.Join(text, "\n"), list)

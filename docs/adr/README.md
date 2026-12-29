@@ -22,3 +22,4 @@ mark the old one "Superseded by ADR NNNN".
 | [0014](0014-licence-mit.md) | Licence: MIT with a CLA |
 | [0015](0015-fleets.md) | Fleets of up to 100 chargers with full EVerest, one container each |
 | [0016](0016-protect-the-machine.md) | A fleet has a safe number of chargers, and stops chargers when the machine is overloaded |
+| [0017](0017-fleets-of-several-versions.md) | A fleet can speak several OCPP versions, in sequence or at random |

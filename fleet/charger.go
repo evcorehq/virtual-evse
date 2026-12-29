@@ -64,7 +64,7 @@ func newCharger(
 		plan:     fleet.plan,
 		fleet:    fleet,
 		launch:   launch,
-		ledger:   newLedger(fleet.records),
+		ledger:   newLedger(fleet.records, identity.OCPPVersion),
 		mu:       sync.Mutex{},
 		status: StationStatus{
 			Identity: identity, State: Waiting, Step: "", Session: none,

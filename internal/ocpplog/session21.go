@@ -12,25 +12,11 @@ import (
 	types "github.com/evcorehq/ocpp21types"
 )
 
-// The steps of an OCPP 2.1 session that OCPP 1.6 does not have. Each is a
-// TransactionEventRequest (OCPP 2.1 Part 2, use cases E02 and E06). The step
-// MeterValues is one that carries a meter value (use case J02).
-const (
-	StepStarted = "TransactionStarted"
-	StepEnded   = "TransactionEnded"
-)
-
-const actionTransactionEvent = "TransactionEvent"
-
 func session21() session {
-	return session{
-		parse:  parse21,
-		isStep: isStep21,
-		status: status21,
-		steps: []string{
-			StepBoot, StepAuthorize, StepStarted, StepMeter, StepEnded,
-		},
-	}
+	return session2(parse21, decoders{
+		event: event21, boot: bootStatus21,
+		authorize: authorizeStatus21, transaction: eventStatus21,
+	})
 }
 
 func parse21(text []byte) (Message, error) {
@@ -41,7 +27,7 @@ func parse21(text []byte) (Message, error) {
 
 	read := Message{
 		ID: message.MessageId().Value(), Action: "", ErrorCode: "",
-		Payload: nil, Kind: KindOther,
+		ErrorText: "", Payload: nil, Kind: KindOther,
 	}
 
 	switch message := message.(type) {
@@ -55,61 +41,41 @@ func parse21(text []byte) (Message, error) {
 	case ocpp21j.CallError:
 		read.Kind = KindError
 		read.ErrorCode = message.ErrorCode().String()
+		read.ErrorText = message.ErrorDescription()
+	case ocpp21j.Send:
+		read.Action = message.Action().String()
+		read.Payload = message.Payload()
+	case ocpp21j.CallResultError:
+		read.Kind = KindResultError
+		read.ErrorCode = message.ErrorCode().String()
+		read.ErrorText = message.ErrorDescription()
 	default:
 	}
 
 	return read, nil
 }
 
-func isStep21(step string, call Message) bool {
-	if step == StepBoot || step == StepAuthorize {
-		return call.Action == step
-	}
-
-	if call.Action != actionTransactionEvent {
-		return false
-	}
-
-	event, err := ocpp21j.DecodeRequest[transactionevent.Request](
-		call.Payload)
+func event21(payload []byte) (event, error) {
+	sent, err := ocpp21j.DecodeRequest[transactionevent.Request](payload)
 	if err != nil {
-		return false
+		return event{}, err
 	}
 
-	switch step {
-	case StepStarted:
-		return event.EventType() == types.TransactionEventEnumTypeStarted
-	case StepMeter:
-		return len(event.MeterValue()) > none
-	case StepEnded:
-		return event.EventType() == types.TransactionEventEnumTypeEnded
-	default:
-		return false
-	}
-}
+	step := stepUpdated
 
-const none = 0
-
-// status21 returns RegistrationStatusEnumType for BootNotification, and
-// AuthorizationStatusEnumType of idTokenInfo for the others. The CSMS leaves
-// idTokenInfo out of the response to an event without an idToken.
-func status21(step string, payload []byte) (string, error) {
-	read := eventStatus21
-
-	switch step {
-	case StepBoot:
-		read = bootStatus21
-	case StepAuthorize:
-		read = authorizeStatus21
-	default:
+	switch sent.EventType() {
+	case types.TransactionEventEnumTypeStarted:
+		step = StepStarted
+	case types.TransactionEventEnumTypeEnded:
+		step = StepEnded
+	case types.TransactionEventEnumTypeUpdated:
 	}
 
-	status, err := read(payload)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", step, err)
-	}
-
-	return status, nil
+	return event{
+		step:          step,
+		transactionID: sent.TransactionInfo().TransactionId().Value(),
+		hasMeterValue: len(sent.MeterValue()) > none,
+	}, nil
 }
 
 func bootStatus21(payload []byte) (string, error) {

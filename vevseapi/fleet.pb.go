@@ -30,7 +30,7 @@ type StartFleetRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The profile that every station shares. Its station_id is the start of
 	// each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
-	// needs OCPP 1.6, one EVSE, and security profile 0 or 1.
+	// needs one EVSE, and security profile 0 or 1.
 	Profile *Profile `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
 	// The power a newly plugged-in car draws.
 	Demand *Demand `protobuf:"bytes,2,opt,name=demand,proto3" json:"demand,omitempty"`
@@ -51,14 +51,22 @@ type StartFleetRequest struct {
 	// wrong-card, unplug-early, car-pause, network-loss, car-fault and
 	// reboot.
 	Random string `protobuf:"bytes,8,opt,name=random,proto3" json:"random,omitempty"`
-	// The seed of the random events. The same plan with the same seed has the
-	// same events. 0 lets the server choose one, which Fleet shows.
+	// The seed of the random events and versions. The same plan with the same
+	// seed has the same ones. 0 lets the server choose one, which Fleet shows.
 	Seed uint64 `protobuf:"varint,9,opt,name=seed,proto3" json:"seed,omitempty"`
 	// Allows more stations than the safe number of the machine. Without it
 	// the server answers FAILED_PRECONDITION.
-	Force         bool `protobuf:"varint,10,opt,name=force,proto3" json:"force,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Force bool `protobuf:"varint,10,opt,name=force,proto3" json:"force,omitempty"`
+	// The OCPP versions of the fleet: "1.6", "2.0.1" and "2.1". The
+	// stations take them in sequence, and start again after the last one. A
+	// version that is there twice gets twice the stations. Empty means the
+	// version of the profile.
+	OcppVersions []string `protobuf:"bytes,11,rep,name=ocpp_versions,json=ocppVersions,proto3" json:"ocpp_versions,omitempty"`
+	// Gives each station one of ocpp_versions at random instead, so a small
+	// fleet can miss one.
+	RandomVersions bool `protobuf:"varint,12,opt,name=random_versions,json=randomVersions,proto3" json:"random_versions,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StartFleetRequest) Reset() {
@@ -157,6 +165,20 @@ func (x *StartFleetRequest) GetSeed() uint64 {
 func (x *StartFleetRequest) GetForce() bool {
 	if x != nil {
 		return x.Force
+	}
+	return false
+}
+
+func (x *StartFleetRequest) GetOcppVersions() []string {
+	if x != nil {
+		return x.OcppVersions
+	}
+	return nil
+}
+
+func (x *StartFleetRequest) GetRandomVersions() bool {
+	if x != nil {
+		return x.RandomVersions
 	}
 	return false
 }
@@ -724,11 +746,11 @@ type Fleet struct {
 	Sessions int32 `protobuf:"varint,4,opt,name=sessions,proto3" json:"sessions,omitempty"`
 	// Every station, in order.
 	Stations []*FleetStation `protobuf:"bytes,5,rep,name=stations,proto3" json:"stations,omitempty"`
-	// How the CSMS answered, by OCPP action.
+	// How the CSMS answered, by OCPP version and action.
 	Answers []*FleetAnswers `protobuf:"bytes,6,rep,name=answers,proto3" json:"answers,omitempty"`
 	// The last things that happened, oldest first.
 	Log []*FleetEntry `protobuf:"bytes,7,rep,name=log,proto3" json:"log,omitempty"`
-	// The seed of the random events, 0 without random events.
+	// The seed of the random events and versions, 0 when nothing is random.
 	Seed uint64 `protobuf:"varint,8,opt,name=seed,proto3" json:"seed,omitempty"`
 	// The last known load of the machine. While it is busy no station starts,
 	// and when it stays busy the server stops the newest stations one by one.
@@ -846,14 +868,17 @@ type FleetStation struct {
 	Step string `protobuf:"bytes,4,opt,name=step,proto3" json:"step,omitempty"`
 	// The number of the current or last session, from 1.
 	Session int32 `protobuf:"varint,5,opt,name=session,proto3" json:"session,omitempty"`
-	// Sessions with StartTransaction accepted and StopTransaction answered.
+	// Sessions whose transaction the CSMS accepted at the start and answered
+	// at the end.
 	Completed int32 `protobuf:"varint,6,opt,name=completed,proto3" json:"completed,omitempty"`
 	// Sessions in which a step failed or one of these messages is missing.
 	Failed int32 `protobuf:"varint,7,opt,name=failed,proto3" json:"failed,omitempty"`
 	// Sessions that an event, such as a reboot, ended early.
 	Ended int32 `protobuf:"varint,8,opt,name=ended,proto3" json:"ended,omitempty"`
 	// Why the station or its last failed session failed.
-	Error         string `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
+	// The OCPP version that the station speaks.
+	OcppVersion   string `protobuf:"bytes,10,opt,name=ocpp_version,json=ocppVersion,proto3" json:"ocpp_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -951,6 +976,13 @@ func (x *FleetStation) GetError() string {
 	return ""
 }
 
+func (x *FleetStation) GetOcppVersion() string {
+	if x != nil {
+		return x.OcppVersion
+	}
+	return ""
+}
+
 // FleetAnswers says how the CSMS answered one kind of request.
 type FleetAnswers struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -961,8 +993,10 @@ type FleetAnswers struct {
 	// The answers that are an error, are not valid, or refuse the request.
 	Refused int64 `protobuf:"varint,3,opt,name=refused,proto3" json:"refused,omitempty"`
 	// The average and the longest time to an answer, as the station saw it.
-	Average       *durationpb.Duration `protobuf:"bytes,4,opt,name=average,proto3" json:"average,omitempty"`
-	Longest       *durationpb.Duration `protobuf:"bytes,5,opt,name=longest,proto3" json:"longest,omitempty"`
+	Average *durationpb.Duration `protobuf:"bytes,4,opt,name=average,proto3" json:"average,omitempty"`
+	Longest *durationpb.Duration `protobuf:"bytes,5,opt,name=longest,proto3" json:"longest,omitempty"`
+	// The OCPP version of the stations that sent the requests.
+	OcppVersion   string `protobuf:"bytes,6,opt,name=ocpp_version,json=ocppVersion,proto3" json:"ocpp_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1032,6 +1066,13 @@ func (x *FleetAnswers) GetLongest() *durationpb.Duration {
 	return nil
 }
 
+func (x *FleetAnswers) GetOcppVersion() string {
+	if x != nil {
+		return x.OcppVersion
+	}
+	return ""
+}
+
 // FleetEntry is one thing that happened in the fleet.
 type FleetEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1097,7 +1138,7 @@ var File_vevse_v1_fleet_proto protoreflect.FileDescriptor
 
 const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\n" +
-	"\x14vevse/v1/fleet.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16vevse/v1/station.proto\"\xbb\x02\n" +
+	"\x14vevse/v1/fleet.proto\x12\bvevse.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16vevse/v1/station.proto\"\x89\x03\n" +
 	"\x11StartFleetRequest\x12+\n" +
 	"\aprofile\x18\x01 \x01(\v2\x11.vevse.v1.ProfileR\aprofile\x12(\n" +
 	"\x06demand\x18\x02 \x01(\v2\x10.vevse.v1.DemandR\x06demand\x12\x14\n" +
@@ -1109,7 +1150,9 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\x06random\x18\b \x01(\tR\x06random\x12\x12\n" +
 	"\x04seed\x18\t \x01(\x04R\x04seed\x12\x14\n" +
 	"\x05force\x18\n" +
-	" \x01(\bR\x05force\"\x13\n" +
+	" \x01(\bR\x05force\x12#\n" +
+	"\rocpp_versions\x18\v \x03(\tR\focppVersions\x12'\n" +
+	"\x0frandom_versions\x18\f \x01(\bR\x0erandomVersions\"\x13\n" +
 	"\x11GetMachineRequest\"f\n" +
 	"\x12GetMachineResponse\x12+\n" +
 	"\amachine\x18\x01 \x01(\v2\x11.vevse.v1.MachineR\amachine\x12#\n" +
@@ -1146,7 +1189,7 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\aanswers\x18\x06 \x03(\v2\x16.vevse.v1.FleetAnswersR\aanswers\x12&\n" +
 	"\x03log\x18\a \x03(\v2\x14.vevse.v1.FleetEntryR\x03log\x12\x12\n" +
 	"\x04seed\x18\b \x01(\x04R\x04seed\x12+\n" +
-	"\amachine\x18\t \x01(\v2\x11.vevse.v1.MachineR\amachine\"\xe7\x01\n" +
+	"\amachine\x18\t \x01(\v2\x11.vevse.v1.MachineR\amachine\"\x8a\x02\n" +
 	"\fFleetStation\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x01 \x01(\tR\tstationId\x12\x12\n" +
@@ -1157,13 +1200,16 @@ const file_vevse_v1_fleet_proto_rawDesc = "" +
 	"\tcompleted\x18\x06 \x01(\x05R\tcompleted\x12\x16\n" +
 	"\x06failed\x18\a \x01(\x05R\x06failed\x12\x14\n" +
 	"\x05ended\x18\b \x01(\x05R\x05ended\x12\x14\n" +
-	"\x05error\x18\t \x01(\tR\x05error\"\xc0\x01\n" +
+	"\x05error\x18\t \x01(\tR\x05error\x12!\n" +
+	"\focpp_version\x18\n" +
+	" \x01(\tR\vocppVersion\"\xe3\x01\n" +
 	"\fFleetAnswers\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x03R\x05count\x12\x18\n" +
 	"\arefused\x18\x03 \x01(\x03R\arefused\x123\n" +
 	"\aaverage\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\aaverage\x123\n" +
-	"\alongest\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\alongest\"o\n" +
+	"\alongest\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\alongest\x12!\n" +
+	"\focpp_version\x18\x06 \x01(\tR\vocppVersion\"o\n" +
 	"\n" +
 	"FleetEntry\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x1d\n" +

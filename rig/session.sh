@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 #
-# Runs one full OCPP 1.6 or OCPP 2.1 session of a virtual-evse station
+# Runs one full OCPP 1.6, 2.0.1 or 2.1 session of a virtual-evse station
 # against a CSMS of the conformance rig (evcorehq/ocpp-conformance,
 # rig/<target>/) and checks it in the station's OCPP message log:
 # BootNotification, Authorize, StartTransaction, MeterValues and
-# StopTransaction (in OCPP 2.1 the TransactionEvents of these), each accepted
+# StopTransaction (in OCPP 2.x the TransactionEvents of these), each accepted
 # or answered by the CSMS.
 #
 # Usage: rig/session.sh <target> <ocpp-conformance-dir> <out-dir>
@@ -16,11 +16,11 @@
 #   VEVSE_IMAGE   virtual-evse image that runs vevse serve (default
 #                 virtual-evse:dev). VEVSE_IMAGE=native runs vevse serve on
 #                 this host instead, with EVerest in /opt/everest.
-#   OCPP_VERSION  1.6 (default) or 2.1
+#   OCPP_VERSION  1.6 (default), 2.0.1 or 2.1
 #   CSMS_URL      OCPP-J endpoint (default: the target's, see below)
 #   CONTROL_URL   the target's control adapter (Octane control contract);
 #                 empty skips the token step (default http://127.0.0.1:8100)
-#   STATION_ID    station identity (default VEVSE16 or VEVSE21)
+#   STATION_ID    station identity (default VEVSE16, VEVSE201 or VEVSE21)
 #   TOKEN         idTag, registered as Accepted (default AABBCCDD)
 #   KEEP_UP=1     leave the target running
 #
@@ -46,8 +46,8 @@ case "$OCPP_VERSION" in
 	START=StartTransaction STOP=StopTransaction
 	TOKEN_BODY='{"status":"Accepted"}'
 	;;
-2.1)
-	STATION_ID="${STATION_ID:-VEVSE21}"
+2.0.1 | 2.1)
+	STATION_ID="${STATION_ID:-VEVSE${OCPP_VERSION//./}}"
 	START=TransactionStarted STOP=TransactionEnded
 	TOKEN_BODY='{"status":"Accepted","type":"ISO14443"}'
 	;;

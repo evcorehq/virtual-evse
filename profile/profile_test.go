@@ -96,7 +96,7 @@ func TestValidate_limits(t *testing.T) {
 			p.BasicAuthPassword = strings.Repeat(letter, longestPassword)
 		},
 		"meter values": func(p *profile.Profile) {
-			p.OCPPVersion = profile.OCPP16
+			p.OCPPVersion = profile.OCPP21
 			p.MeterInterval = time.Minute
 		},
 		"no password without basic auth": func(p *profile.Profile) {
@@ -136,10 +136,6 @@ func invalidCases() []invalidCase {
 		}},
 		{meterInterval, func(p *profile.Profile) {
 			p.MeterInterval = time.Millisecond
-		}},
-		{meterInterval, func(p *profile.Profile) {
-			p.OCPPVersion = profile.OCPP201
-			p.MeterInterval = time.Minute
 		}},
 		{"OCPPVersion", func(p *profile.Profile) { p.OCPPVersion = "2.0" }},
 		{stationID, func(p *profile.Profile) { p.StationID = "" }},

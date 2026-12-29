@@ -5,7 +5,7 @@ package ocpplog
 import (
 	"fmt"
 
-	"github.com/evcorehq/ocpp16j"
+	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/station"
 )
 
@@ -14,15 +14,16 @@ type Named struct {
 	// Action is the action of the request, also for its answer. It is
 	// empty for an answer to an unknown request.
 	Action string
-	// Content is the payload, or the code and the description of a
-	// CALLERROR.
+	// Content is the payload, or the code and the description of an error.
 	Content string
 }
 
 // Names finds the action of every message of a station: an answer does not
 // carry it. Make one with [NewNames].
 type Names struct {
-	asked map[asked]string
+	rules   session
+	problem error
+	asked   map[asked]string
 }
 
 // asked identifies a request. Both sides choose their own IDs, so the same
@@ -32,44 +33,54 @@ type asked struct {
 	uniqueID string
 }
 
-// NewNames returns a Names that has seen no message.
-func NewNames() *Names {
-	return &Names{asked: map[asked]string{}}
+// NewNames returns a Names that has seen no message of a station that speaks
+// version. With an unknown version, each call of Next returns [ErrVersion].
+func NewNames(version profile.Version) *Names {
+	rules, err := sessionOf(version)
+
+	return &Names{rules: rules, problem: err, asked: map[asked]string{}}
 }
 
-// Next takes the next message.
+// Next takes the next message. With an error, Content is the text of the
+// message.
 func (n *Names) Next(msg station.Message) (Named, error) {
-	message, err := ocpp16j.Parse([]byte(msg.Text))
+	if n.problem != nil {
+		return Named{Action: "", Content: msg.Text}, n.problem
+	}
+
+	message, err := n.rules.parse([]byte(msg.Text))
 	if err != nil {
 		return Named{Action: "", Content: msg.Text},
 			fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
 
-	uniqueID := message.UniqueId().Value()
+	named := Named{Action: message.Action, Content: string(message.Payload)}
 
-	call, isCall := message.(ocpp16j.Call)
-	if isCall {
-		action := string(call.Action())
-		n.asked[asked{isSent: msg.Sent, uniqueID: uniqueID}] = action
-
-		return Named{Action: action, Content: string(call.Payload())}, nil
+	switch message.Kind {
+	case KindCall:
+		n.asked[asked{isSent: msg.Sent, uniqueID: message.ID}] = named.Action
+	case KindResult:
+		named.Action = n.answered(msg, message)
+	case KindError:
+		named.Action = n.answered(msg, message)
+		named.Content = "CALLERROR " + message.ErrorCode + " " +
+			message.ErrorText
+	case KindResultError:
+		// The request is no longer known: its answer came before.
+		named.Content = "CALLRESULTERROR " + message.ErrorCode + " " +
+			message.ErrorText
+	case KindOther: // a SEND, which has no answer
 	}
 
-	request := asked{isSent: !msg.Sent, uniqueID: uniqueID}
+	return named, nil
+}
+
+// answered returns the action of the request that a message answers, and
+// forgets it.
+func (n *Names) answered(msg station.Message, answer Message) string {
+	request := asked{isSent: !msg.Sent, uniqueID: answer.ID}
 	action := n.asked[request]
 	delete(n.asked, request)
 
-	return Named{Action: action, Content: answerContent(message)}, nil
-}
-
-func answerContent(answer ocpp16j.Message) string {
-	switch answer := answer.(type) {
-	case ocpp16j.CallResult:
-		return string(answer.Payload())
-	case ocpp16j.CallError:
-		return "CALLERROR " + answer.ErrorCode().String() + " " +
-			answer.ErrorDescription()
-	default:
-		return ""
-	}
+	return action
 }

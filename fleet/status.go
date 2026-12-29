@@ -3,6 +3,7 @@
 package fleet
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"sync"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/evcorehq/virtual-evse/internal/ocpplog"
 	"github.com/evcorehq/virtual-evse/machine"
+	"github.com/evcorehq/virtual-evse/profile"
 )
 
 // State is what a station of a fleet does.
@@ -52,7 +54,8 @@ type Status struct {
 	Machine machine.Load
 	// Stations holds every station, in order.
 	Stations []StationStatus
-	// Answers says how the CSMS answered, sorted by action.
+	// Answers says how the CSMS answered, sorted by OCPP version and
+	// action.
 	Answers []Answers
 	// Log holds the last things that happened, oldest first.
 	Log []Entry
@@ -68,8 +71,9 @@ type StationStatus struct {
 	Step string
 	// Session is the number of the current or last session, from 1.
 	Session int
-	// Completed counts the sessions whose StartTransaction was accepted and
-	// whose StopTransaction was answered.
+	// Completed counts the sessions whose transaction the CSMS accepted at
+	// the start and answered at the end: StartTransaction and
+	// StopTransaction in OCPP 1.6, TransactionEvent in 2.0.1 and 2.1.
 	Completed int
 	// Failed counts the sessions in which a step failed or one of these
 	// messages is missing.
@@ -81,8 +85,11 @@ type StationStatus struct {
 	Error string
 }
 
-// Answers says how the CSMS answered one kind of request.
+// Answers says how the CSMS answered one kind of request of the stations that
+// speak one OCPP version.
 type Answers struct {
+	// OCPPVersion is the version of the stations.
+	OCPPVersion profile.Version
 	// Action is the OCPP action, such as "StartTransaction".
 	Action string
 	// Count is the number of answers.
@@ -114,19 +121,28 @@ type Entry struct {
 // logSize is the number of entries that a fleet keeps.
 const logSize = 200
 
+type answersKey struct {
+	version profile.Version
+	action  string
+}
+
 // records holds what the stations of a fleet share.
 type records struct {
 	mu      sync.Mutex
-	answers map[string]Answers
+	answers map[answersKey]Answers
 	log     []Entry
 }
 
-func (r *records) answered(exchange ocpplog.Exchange) {
+func (r *records) answered(
+	version profile.Version,
+	exchange ocpplog.Exchange,
+) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	answers := r.answers[exchange.Step]
-	answers.Action = exchange.Step
+	key := answersKey{version: version, action: exchange.Action}
+	answers := r.answers[key]
+	answers.OCPPVersion, answers.Action = version, exchange.Action
 	answers.Count++
 	answers.Total += exchange.Took
 	answers.Longest = max(answers.Longest, exchange.Took)
@@ -135,7 +151,7 @@ func (r *records) answered(exchange ocpplog.Exchange) {
 		answers.Refused++
 	}
 
-	r.answers[exchange.Step] = answers
+	r.answers[key] = answers
 }
 
 func (r *records) note(stationID, text string) {
@@ -148,15 +164,16 @@ func (r *records) note(stationID, text string) {
 	r.log = r.log[max(none, len(r.log)-logSize):]
 }
 
-// snapshot returns copies of the answers, by action, and of the log.
+// snapshot returns copies of the answers, in order, and of the log.
 func (r *records) snapshot() ([]Answers, []Entry) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	answers := make([]Answers, none, len(r.answers))
-	for _, action := range slices.Sorted(maps.Keys(r.answers)) {
-		answers = append(answers, r.answers[action])
-	}
+	answers := slices.SortedFunc(maps.Values(r.answers),
+		func(one, other Answers) int {
+			return cmp.Or(cmp.Compare(one.OCPPVersion, other.OCPPVersion),
+				cmp.Compare(one.Action, other.Action))
+		})
 
 	return answers, slices.Clone(r.log)
 }

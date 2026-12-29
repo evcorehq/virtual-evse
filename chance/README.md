@@ -68,6 +68,7 @@ session 3: wrong-card at 0% car-pause at 24% unplug-early at 64%
 
 | Name | What it is |
 | --- | --- |
+| [`Pick`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Pick) | Pick returns a number from 0 to choices-1 for a station: each is as likely as the others. |
 | [`Event`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Event) | Event is an event of one session. |
 | [`Kind`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Kind) | Kind is a random event. |
 | [`Kinds`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/chance#Kinds) | Kinds returns every event, in the order of the draws. |

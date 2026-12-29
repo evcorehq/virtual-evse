@@ -4,14 +4,20 @@
 # Runs a fleet to its end, with one server and one container per station
 # (vevse serve --backend docker, vevse fleet run, ADR 0015), against a CSMS
 # that already runs on this host. It fails when a session fails, or when a
-# container is left at the end.
+# container is left at the end. At the end it prints what a station of each
+# OCPP version needed (usage.sh).
 #
 # Usage: rig/fleet.sh <out-dir>
 #
 # Settings (environment):
 #   VEVSE_IMAGE   virtual-evse image (default virtual-evse:dev)
+#   OCPP          OCPP versions, which the stations take in sequence (default
+#                 1.6,2.0.1,2.1)
+#   PREFIX        start of each station identity (default fleet)
 #   STATIONS      number of stations (default 3)
 #   SESSIONS      sessions per station (default 2)
+#   RANDOM_EVENTS random events, separated by semicolons, such as "20% reboot"
+#                 (default none)
 #   RAMP          time over which the stations start (default 5s)
 #   CSMS_URL      OCPP-J endpoint as a container sees it (default
 #                 ws://host.docker.internal:9000/, the rig's engine)
@@ -24,6 +30,8 @@ OUT="$(mkdir -p "${1:?out dir}" && cd "$1" && pwd)"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 VEVSE_IMAGE="${VEVSE_IMAGE:-virtual-evse:dev}"
+OCPP="${OCPP:-1.6,2.0.1,2.1}"
+PREFIX="${PREFIX:-fleet}"
 STATIONS="${STATIONS:-3}"
 SESSIONS="${SESSIONS:-2}"
 RAMP="${RAMP:-5s}"
@@ -60,8 +68,17 @@ stop_server() {
 	SERVE_PID=""
 }
 
+USAGE_PID=""
+stop_usage() {
+	[ -n "$USAGE_PID" ] || return 0
+	kill "$USAGE_PID" 2>/dev/null || true
+	wait "$USAGE_PID" 2>/dev/null || true
+	USAGE_PID=""
+}
+
 cleanup() {
 	status=$?
+	stop_usage
 	stop_server
 	if [ "$status" != 0 ]; then
 		tail -n 50 "$OUT"/*.txt "$OUT/vevse.log" 2>/dev/null || true
@@ -72,7 +89,7 @@ trap cleanup EXIT
 (cd "$HERE" && go build -o "$OUT/vevse" ./cmd/vevse)
 
 cat >"$OUT/profile.json" <<JSON
-{"ocppVersion":"1.6","stationId":"fleet","csmsUrl":"$CSMS_URL","evses":1,
+{"ocppVersion":"1.6","stationId":"$PREFIX","csmsUrl":"$CSMS_URL","evses":1,
  "connectorType":"cType2","maxCurrentA":32,"vendor":"evcore","model":"virtual-evse",
  "firmwareVersion":"0.1"}
 JSON
@@ -88,10 +105,23 @@ wait 11m
 unplug
 SCRIPT
 
-vevse fleet list --profile "$OUT/profile.json" --count "$STATIONS" >"$OUT/list.txt"
-while read -r station card; do
-	put "/v1/stations/$station" '{"ocppVersion":"1.6"}'
-	put "/v1/id-tokens/$card" '{"status":"Accepted"}'
+RANDOM_FLAGS=()
+if [ -n "${RANDOM_EVENTS:-}" ]; then
+	tr ';' '\n' <<<"$RANDOM_EVENTS" >"$OUT/random.txt"
+	RANDOM_FLAGS=(--random "$OUT/random.txt")
+fi
+
+vevse --output json fleet list --profile "$OUT/profile.json" --ocpp "$OCPP" \
+	--count "$STATIONS" |
+	jq --raw-output '.[] | [.station_id, .card, .ocpp_version] | @tsv' \
+		>"$OUT/list.txt"
+while read -r station card version; do
+	put "/v1/stations/$station" "{\"ocppVersion\":\"$version\"}"
+	# An id token has a type in OCPP 2.x.
+	case "$version" in
+	1.6) put "/v1/id-tokens/$card" '{"status":"Accepted"}' ;;
+	*) put "/v1/id-tokens/$card" '{"status":"Accepted","type":"ISO14443"}' ;;
+	esac
 done <"$OUT/list.txt"
 
 mkdir -p "$DATA"
@@ -103,10 +133,19 @@ for _ in $(seq 1 30); do
 	sleep 1
 done
 
+"$HERE/rig/usage.sh" watch "$DATA" "$OUT/list.txt" >"$OUT/usage.tsv" &
+USAGE_PID=$!
+
 failed=0
-vevse fleet run --profile "$OUT/profile.json" --count "$STATIONS" \
-	--script "$OUT/script.txt" --sessions "$SESSIONS" --ramp "$RAMP" \
+vevse fleet run --profile "$OUT/profile.json" --ocpp "$OCPP" \
+	"${RANDOM_FLAGS[@]}" --count "$STATIONS" --script "$OUT/script.txt" --sessions "$SESSIONS" --ramp "$RAMP" \
 	--speed 10 --force | tee "$OUT/summary.txt" || failed=1
+
+stop_usage
+{
+	echo
+	"$HERE/rig/usage.sh" report "$OUT/usage.tsv"
+} | tee -a "$OUT/summary.txt"
 
 # The server stops its stations and removes their containers.
 stop_server

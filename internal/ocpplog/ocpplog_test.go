@@ -164,15 +164,22 @@ func TestResult_String(t *testing.T) {
 	}
 }
 
-// OCPP 2.0.1 has no session check.
 func TestVersionWithoutACheck(t *testing.T) {
 	t.Parallel()
 
-	_, parseErr := ocpplog.Parse(strings.NewReader(boot), profile.OCPP201)
-	_, checkErr := ocpplog.Check(nil, profile.OCPP201, nil)
-	_, stepsErr := ocpplog.Steps(profile.OCPP201)
+	const unknown = profile.Version("3")
 
-	for _, err := range []error{parseErr, checkErr, stepsErr} {
+	msg := message(true, 1, heartbeat)
+
+	_, parseErr := ocpplog.Parse(strings.NewReader(boot), unknown)
+	_, checkErr := ocpplog.Check(nil, unknown, nil)
+	_, stepsErr := ocpplog.Steps(unknown)
+	_, namesErr := ocpplog.NewNames(unknown).Next(msg)
+	_, _, pairsErr := ocpplog.NewExchanges(unknown).Next(msg)
+
+	for _, err := range []error{
+		parseErr, checkErr, stepsErr, namesErr, pairsErr,
+	} {
 		if !errors.Is(err, ocpplog.ErrVersion) {
 			t.Errorf("error = %v, want ErrVersion", err)
 		}
@@ -180,8 +187,10 @@ func TestVersionWithoutACheck(t *testing.T) {
 }
 
 const (
-	notSent  = "not sent"
-	answered = "answered"
+	notSent     = "not sent"
+	heartbeat   = `[2,"1","Heartbeat",{}]`
+	emptyResult = `[3,"1",{}]`
+	answered    = "answered"
 
 	started21 = `t3: ChargePoint>CentralSystem TransactionEvent
 [2, "s1", "TransactionEvent", {"eventType": "Started",
@@ -205,18 +214,28 @@ const (
 
 // The steps of a transaction are TransactionEvents, and one with a meter
 // value is the step MeterValues (OCPP 2.1 Part 2, E02, E06 and J02).
-func TestCheck_session21(t *testing.T) {
+func TestCheck_session2(t *testing.T) {
 	t.Parallel()
+
+	for version, extra := range map[profile.Version]string{
+		profile.OCPP201: "", profile.OCPP21: send21,
+	} {
+		checkSession2(t, version, extra)
+	}
+}
+
+func checkSession2(t *testing.T, version profile.Version, extra string) {
+	t.Helper()
 
 	log := boot + bootAccepted + started21 + `t4: CentralSystem>ChargePoint  R
 [3, "s1", {"idTokenInfo": {"status": "Invalid"}}]
 
-` + ended21 + send21 + `t7: CentralSystem>ChargePoint  R
+` + ended21 + extra + `t7: CentralSystem>ChargePoint  R
 [3, "e1", {}]
 
 `
 
-	frames, err := ocpplog.Parse(strings.NewReader(log), profile.OCPP21)
+	frames, err := ocpplog.Parse(strings.NewReader(log), version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +247,7 @@ func TestCheck_session21(t *testing.T) {
 		ocpplog.StepMeter:     answered,
 		ocpplog.StepEnded:     answered,
 	}
-	for _, result := range session(t, frames, profile.OCPP21) {
+	for _, result := range session(t, frames, version) {
 		if result.Detail != want[result.Step] {
 			t.Errorf("%s: detail %q, want %q",
 				result.Step, result.Detail, want[result.Step])
@@ -251,7 +270,7 @@ func TestExchanges(t *testing.T) {
 
 	const (
 		asked, answered = 1, 3
-		transaction     = 7
+		transaction     = "7"
 		startCall       = `[2,"1","StartTransaction",{"connectorId":1,` +
 			`"idTag":"A","meterStart":0,"timestamp":"2026-12-25T00:00:00Z"}]`
 	)
@@ -259,35 +278,38 @@ func TestExchanges(t *testing.T) {
 	for name, test := range map[string]struct {
 		call, answer string
 		passed       bool
-		transaction  int32
+		transaction  string
+		phase        ocpplog.Phase
 	}{
 		"start": {
 			startCall, `[3,"1",{"idTagInfo":{"status":"Accepted"},` +
 				`"transactionId":7}]`, true, transaction,
+			ocpplog.PhaseStarted,
 		},
 		"start refused": {
 			startCall, `[3,"1",{"idTagInfo":{"status":"Blocked"},` +
 				`"transactionId":7}]`, false, transaction,
+			ocpplog.PhaseStarted,
 		},
 		"start with an error": {
-			startCall, `[4,"1","InternalError","",{}]`, false,
-			ocpplog.NoTransaction,
+			startCall, `[4,"1","InternalError","",{}]`, false, "",
+			ocpplog.PhaseStarted,
 		},
 		"stop": {
 			`[2,"1","StopTransaction",{"meterStop":1,"timestamp":` +
 				`"2026-12-25T00:00:00Z","transactionId":7}]`,
-			`[3,"1",{}]`, true, transaction,
+			emptyResult, true, transaction, ocpplog.PhaseEnded,
 		},
 		"heartbeat": {
-			`[2,"1","Heartbeat",{}]`, `[3,"1",{}]`, true,
-			ocpplog.NoTransaction,
+			heartbeat, emptyResult, true, "",
+			ocpplog.PhaseNone,
 		},
 		"heartbeat with an error": {
-			`[2,"1","Heartbeat",{}]`, `[4,"1","InternalError","",{}]`, false,
-			ocpplog.NoTransaction,
+			heartbeat, `[4,"1","InternalError","",{}]`, false,
+			"", ocpplog.PhaseNone,
 		},
 	} {
-		pairs := ocpplog.NewExchanges()
+		pairs := ocpplog.NewExchanges(profile.OCPP16)
 
 		_, complete, err := pairs.Next(message(true, asked, test.call))
 		if complete || err != nil {
@@ -296,7 +318,7 @@ func TestExchanges(t *testing.T) {
 
 		got, complete, err := pairs.Next(message(false, answered, test.answer))
 		if !complete || err != nil || got.Passed != test.passed ||
-			got.TransactionID != test.transaction ||
+			got.TransactionID != test.transaction || got.Phase != test.phase ||
 			got.Took != (answered-asked)*time.Second {
 			t.Errorf("%s: %+v, %t, %v", name, got, complete, err)
 		}
@@ -308,7 +330,7 @@ func TestExchanges_noExchange(t *testing.T) {
 
 	const now = 1
 
-	pairs := ocpplog.NewExchanges()
+	pairs := ocpplog.NewExchanges(profile.OCPP16)
 
 	for _, msg := range []station.Message{
 		message(false, now, `[2,"1","Reset",{"type":"Soft"}]`),
@@ -324,5 +346,51 @@ func TestExchanges_noExchange(t *testing.T) {
 	_, _, err := pairs.Next(message(true, now, "[]"))
 	if !errors.Is(err, ocpplog.ErrMalformed) {
 		t.Errorf("no OCPP-J message: %v, want ErrMalformed", err)
+	}
+}
+
+// In OCPP 2.0.1 and 2.1 the TransactionEvents tell when a transaction starts
+// and ends, and a CSMS can refuse the token of one that runs (E05).
+func TestExchanges_transactionEvent(t *testing.T) {
+	t.Parallel()
+
+	const (
+		accepted = `[3,"1",{"idTokenInfo":{"status":"Accepted"}}]`
+		blocked  = `[3,"1",{"idTokenInfo":{"status":"Blocked"}}]`
+		broken   = `[4,"1","InternalError","",{}]`
+	)
+
+	for _, test := range []struct {
+		event, answer string
+		passed        bool
+		phase         ocpplog.Phase
+	}{
+		{"Started", accepted, true, ocpplog.PhaseStarted},
+		{"Started", blocked, false, ocpplog.PhaseStarted},
+		{"Updated", emptyResult, true, ocpplog.PhaseNone},
+		{"Updated", blocked, false, ocpplog.PhaseRefused},
+		{"Updated", broken, false, ocpplog.PhaseNone},
+		{"Ended", emptyResult, true, ocpplog.PhaseEnded},
+		{"Ended", blocked, true, ocpplog.PhaseEnded},
+		{"Ended", broken, false, ocpplog.PhaseEnded},
+	} {
+		for _, version := range []profile.Version{
+			profile.OCPP201, profile.OCPP21,
+		} {
+			pairs := ocpplog.NewExchanges(version)
+			_, _, _ = pairs.Next(message(true, 1, `[2,"1",`+
+				`"TransactionEvent",{"eventType":"`+test.event+`",`+
+				`"timestamp":"2026-12-25T18:00:00Z","seqNo":0,`+
+				`"triggerReason":"Authorized",`+
+				`"transactionInfo":{"transactionId":"T1"}}]`))
+
+			got, _, err := pairs.Next(message(false, 1, test.answer))
+			if err != nil || got.Passed != test.passed ||
+				got.Phase != test.phase || got.TransactionID != "T1" ||
+				got.Action != ocpplog.ActionTransactionEvent {
+				t.Errorf("%s, %s, %s: %+v, %v", version, test.event,
+					test.answer, got, err)
+			}
+		}
 	}
 }

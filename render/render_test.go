@@ -242,6 +242,28 @@ func TestRender_meterInterval(t *testing.T) {
 	}
 }
 
+func TestRender_meterInterval2(t *testing.T) {
+	t.Parallel()
+
+	const interval = 60
+
+	for _, version := range []profile.Version{
+		profile.OCPP201, profile.OCPP21,
+	} {
+		// EVerest's own default is 120, so zero has to be there.
+		for _, seconds := range []int{noInterval, interval} {
+			prof := station(version, oneEVSE)
+			prof.MeterInterval = time.Duration(seconds) * time.Second
+
+			got := mustModel(t, prof).
+				Variables["SampledDataCtrlr"]["TxUpdatedInterval"]
+			if got != float64(seconds) {
+				t.Errorf("%s: interval = %v, want %d", version, got, seconds)
+			}
+		}
+	}
+}
+
 // model is the content of the device model file.
 type model struct {
 	Variables map[string]map[string]any `json:"variables"`
