@@ -12,6 +12,17 @@ with the section names of Conventional Changelog. The project follows
 
 - A station in a container whose reboot ends with `Aborted` can start again.
   Before, the server kept it until a client stopped it.
+- A station in a container can start again when an earlier start failed and
+  docker could not remove its container. Before, its name stayed in use until
+  `vevse serve` started again.
+- `vevse serve` finds the containers of an earlier run also when `--data-dir`
+  was written in another way, for example with a slash at the end.
+- A failed start of the container that reads the load of the machine leaves no
+  container behind.
+- A docker command that runs out of time says so, and does not wait for the
+  children of a docker script. Before, the error was `signal: killed`.
+- `localhost.` with a dot at the end is refused as the address of the CSMS of a
+  station in a container, like `localhost`.
 - `rig/session.sh` no longer passes on the logs of a run before in the same
   folder, and stops the target also when `vevse serve` ends with an error.
 - `rig/fleet.sh` looks for containers that are left also when it has no usage

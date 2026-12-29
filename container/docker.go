@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -30,8 +31,11 @@ const (
 	docker     = "docker"
 	flagLabel  = "--label"
 	remove     = "rm"
-	flagForce  = "--force"
-	namePrefix = "vevse-"
+	flagFilter = "--filter"
+	// filterLabel starts the value of flagFilter.
+	filterLabel = "label="
+	flagForce   = "--force"
+	namePrefix  = "vevse-"
 	// changedPrefix starts the name of a container that does not have the
 	// exact identity in it.
 	changedPrefix = "vevse."
@@ -44,6 +48,9 @@ const (
 	// cleanUp bounds the removal of a container, also when the context of
 	// the caller has ended.
 	cleanUp = 30 * time.Second
+	// lastOutput is how long Exec waits for the output of a command that has
+	// ended.
+	lastOutput = time.Second
 )
 
 // Runner runs a command and returns what it prints.
@@ -57,10 +64,17 @@ type Runner func(
 func Exec(ctx context.Context, name string, args ...string) (string, error) {
 	// The command is always "docker"; its arguments come from this package.
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // see above
+	// docker can be a script. A child of it that goes on does not hold up
+	// Exec.
+	cmd.WaitDelay = lastOutput
 
 	out, err := cmd.Output()
 	if err == nil {
 		return strings.TrimSpace(string(out)), nil
+	}
+
+	if ctx.Err() != nil { // that can be why docker was killed
+		err = fmt.Errorf("%w: %w", ctx.Err(), err)
 	}
 
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
@@ -77,24 +91,36 @@ func Exec(ctx context.Context, name string, args ...string) (string, error) {
 // behind, for example after a crash. Call it before the first Start, and
 // never while another server uses the folder.
 func Sweep(ctx context.Context, run Runner, dataDir string) error {
-	out, err := run(ctx, docker, "ps", "--all", "--quiet",
-		"--filter", "label="+label(LabelDataDir, dataDir))
+	_, err := removeLabelled(ctx, run,
+		flagFilter, filterLabel+ownerLabel(dataDir))
+
+	return err
+}
+
+// removeLabelled removes the containers that "docker ps" finds with the
+// filters, and returns how many there were.
+func removeLabelled(
+	ctx context.Context, run Runner, filters ...string,
+) (int, error) {
+	out, err := run(ctx, docker,
+		append([]string{"ps", "--all", "--quiet"}, filters...)...)
 	if err != nil {
-		return fmt.Errorf("container: list old containers: %w", err)
+		return noneLeft, fmt.Errorf("container: list old containers: %w", err)
 	}
 
 	left := strings.Fields(out)
 	if len(left) == noneLeft {
-		return nil
+		return noneLeft, nil
 	}
 
 	_, err = run(ctx, docker,
 		append([]string{remove, flagForce}, left...)...)
 	if err != nil {
-		return fmt.Errorf("container: remove old containers: %w", err)
+		return noneLeft, fmt.Errorf("container: remove old containers: %w",
+			err)
 	}
 
-	return nil
+	return len(left), nil
 }
 
 // removeOne removes a container, also when ctx has ended.
@@ -113,7 +139,7 @@ func runArgs(cfg Config) []string {
 	args := []string{
 		"run", "--detach",
 		"--name", containerName(stationID),
-		flagLabel, label(LabelDataDir, cfg.DataDir),
+		flagLabel, ownerLabel(cfg.DataDir),
 		flagLabel, label(LabelStation, stationID),
 		"--publish", publish,
 		"--add-host", hostGateway,
@@ -132,11 +158,17 @@ func label(name, value string) string {
 	return name + "=" + value
 }
 
+// ownerLabel returns the label of the server with the data folder, however the
+// path is written.
+func ownerLabel(dataDir string) string {
+	return label(LabelDataDir, filepath.Clean(dataDir))
+}
+
 // containerName turns a station identity into a container name. Docker
 // allows a-z, A-Z, 0-9 and _.- in a name; an identity may also hold *=+|@
-// (OCPP-J section 3.1.1), which become a dash. Such a name
-// has a checksum at the end, which keeps cp+1 and cp=1 apart, and a dot
-// after vevse, which no name of another identity has there.
+// (OCPP-J section 3.1.1), which become a dash. Such a name has a checksum at
+// the end, which keeps cp+1 and cp=1 apart, and a dot after vevse, which no
+// name of another identity has there.
 func containerName(stationID string) string {
 	name := strings.Map(func(char rune) rune {
 		if strings.ContainsRune("*=+|@", char) {
