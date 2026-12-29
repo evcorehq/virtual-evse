@@ -196,7 +196,7 @@ jobs:
           # with dashes.
           path: |
             out/${{ matrix.target }}
-            !out/${{ matrix.target }}/data/*/ocpp-logs
+            !out/${{ matrix.target }}/data/*/*/ocpp-logs
             !out/${{ matrix.target }}/fleet-*/data
             !out/${{ matrix.target }}/fleet-*/vevse
           retention-days: 14
