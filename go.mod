@@ -8,7 +8,7 @@ require (
 	charm.land/fang/v2 v2.1.0
 	charm.land/huh/v2 v2.0.3
 	charm.land/lipgloss/v2 v2.1.1
-	github.com/evcorehq/ocpp16j v1.1.0
+	github.com/evcorehq/ocpp16j v1.2.0
 	github.com/evcorehq/ocpp16messages v1.3.0
 	github.com/evcorehq/ocpp201j v1.2.1
 	github.com/evcorehq/ocpp201messages v1.1.1
