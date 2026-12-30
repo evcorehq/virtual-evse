@@ -113,7 +113,7 @@ command are clients of that server over the gRPC API, found with
 in a container, for example:
 
 ```text
-docker run -d -p 127.0.0.1:50051:50051 ghcr.io/evcorehq/virtual-evse:0.3.0
+docker run -d -p 127.0.0.1:50051:50051 ghcr.io/evcorehq/virtual-evse:0.4.0
 vevse --server 127.0.0.1:50051 station start --profile station.json   # native CLI
 docker exec <container> vevse evse plug-in --station cp001 --evse 1   # CLI in the container
 ```
