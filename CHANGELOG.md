@@ -21,6 +21,8 @@ with the section names of Conventional Changelog. The project follows
 - `make api-diff`, the check for a breaking change in CI and the annotations of
   CI handle a base without a `go.mod`, a long list of commits and a file name
   with a comma.
+- CI shows the last diagnostic of a tool also when its output has no line break
+  at the end.
 
 ## [v0.4.0] - 2026-12-30
 
