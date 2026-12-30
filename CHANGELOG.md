@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- CI shows the last diagnostic of a tool also when its output has no line break
+  at the end.
+
 ## [v0.4.0] - 2026-12-30
 
 A second code audit fixed what the server, the fleets, the command line and the
