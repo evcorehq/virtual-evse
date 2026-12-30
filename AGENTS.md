@@ -82,7 +82,7 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
 | `make test-coverage` | Every level under `-race`, each package held to its floor (70%, `cmd/*` 50%) |
 | `make test-coverage-html` | The coverage report, in `reports/coverage.html` |
 | `make test-example` | The `Example` functions |
-| `make test-fuzz` | Each fuzz target for `FUZZ_TIME` (default 5s) |
+| `make test-fuzz` | Each fuzz target for `FUZZ_TIME` (default `100000x`, inputs) |
 | `make test-bench` | Benchmarks, saved to `reports/bench.txt` |
 | `make test-scripts` | The bats tests of the shell scripts (`scripts` and `rig`). Needs bats 1.13.0 |
 | `make lint` | golangci-lint, go vet (also with `GOARCH=386`) and the test-levels check. It fails on any finding |
