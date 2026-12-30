@@ -8,8 +8,19 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- `CONTRIBUTING.md` says when the module path needs the major version, such as
+  `/v2`.
+
 ### Build System
 
+- `scripts/release.sh` also stops for an untracked file, and removes the local
+  tag when a hook or a rule declines it at every push address of origin, so the
+  release can run again.
+- `make api-diff`, the check for a breaking change in CI and the annotations of
+  CI handle a base without a `go.mod`, a long list of commits and a file name
+  with a comma.
 - CI shows the last diagnostic of a tool also when its output has no line break
   at the end.
 
