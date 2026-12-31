@@ -28,16 +28,17 @@ The station has not reached your CSMS. Look for `websocket` in `everest.log`.
 
 ## A station of OCPP 1.6 connects, and sends no `BootNotification`
 
-Look for `Received a message in disconnected state` in `everest.log`. EVerest 2026.10.0
-hangs when your CSMS sends a request in the first millisecond of the connection. Boot
-the station again:
+Look for `Received a message in disconnected state` in `everest.log`. EVerest
+2026.10.0 hangs when your CSMS sends a request in the first millisecond of the
+connection. Boot the station again:
 
 ```bash
 vevse station reboot --station cp001
 ```
 
-If it happens often, let your CSMS wait for the `BootNotification` before it sends a
-request. Codetics OCPP 1.0.0 does not wait. Stations of 2.0.1 and 2.1 do not hang.
+If it happens often, let your CSMS wait for the `BootNotification` before it
+sends a request. Codetics OCPP 1.0.0 does not wait. Stations of 2.0.1 and 2.1 do
+not hang.
 
 ## I changed the address, and nothing happens {#i-changed-the-address-and-nothing-happens}
 
