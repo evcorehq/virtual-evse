@@ -178,8 +178,9 @@ type Profile struct {
 	// Part 2, use case A02) needs them there. OCPP wants only the
 	// organization, but EVerest makes no request with OCPP 2.x without a
 	// country. So both are set, or neither. The
-	// organization has 1 to 64 characters, the limit of RFC 5280, and with
-	// OCPP 1.6 only printable ASCII ones. The CSMS can change them.
+	// organization has 1 to 64 characters, the limit of RFC 5280, and
+	// only printable ASCII ones, because EVerest writes others wrong. The CSMS
+	// can change them.
 	OrganizationName string
 	CountryName      string
 }

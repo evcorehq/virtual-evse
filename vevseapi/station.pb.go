@@ -151,9 +151,9 @@ type Profile struct {
 	// needs both.
 	Certificate    string `protobuf:"bytes,14,opt,name=certificate,proto3" json:"certificate,omitempty"`
 	CertificateKey string `protobuf:"bytes,15,opt,name=certificate_key,json=certificateKey,proto3" json:"certificate_key,omitempty"`
-	// The operator that owns the station, 1 to 64 characters, and its country
-	// as two capital letters. The certificate requests of the station have them
-	// (OCPP use case A02). Set both, or neither. The CSMS can change them.
+	// The operator that owns the station, 1 to 64 printable ASCII characters,
+	// and its country as two capital letters. The certificate requests of the
+	// station have them (OCPP use case A02). Set both, or neither. The CSMS can change them.
 	OrganizationName string `protobuf:"bytes,16,opt,name=organization_name,json=organizationName,proto3" json:"organization_name,omitempty"`
 	CountryName      string `protobuf:"bytes,17,opt,name=country_name,json=countryName,proto3" json:"country_name,omitempty"`
 	unknownFields    protoimpl.UnknownFields

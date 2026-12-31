@@ -462,29 +462,28 @@ func TestRender_certificateNames(t *testing.T) {
 
 	const organization, country = "evcore", "ES"
 
-	settings := func(version profile.Version) (string, string) {
-		prof := station(version, oneEVSE)
-		without := string(mustRender(t, prof)[settingsFiles()[version]])
+	for _, test := range []struct {
+		version profile.Version
+		name    string // the section and the key
+		want    string
+	}{
+		{profile.OCPP16, "Security.CpoName", organization},
+		{profile.OCPP16, "Internal.SeccLeafSubjectCountry", country},
+		{profile.OCPP21, "SecurityCtrlr.OrganizationName", organization},
+		{profile.OCPP21, "ISO15118Ctrlr.CountryName", country},
+	} {
+		prof := station(test.version, oneEVSE)
+
+		got := settingOf(t, prof, test.name)
+		if got != nil {
+			t.Errorf("%s: %s is %v without a name", test.version, test.name, got)
+		}
 
 		prof.OrganizationName, prof.CountryName = organization, country
 
-		return without, string(mustRender(t, prof)[settingsFiles()[version]])
-	}
-
-	for version, names := range map[profile.Version][]string{
-		profile.OCPP16: {
-			`"CpoName": "evcore"`, `"SeccLeafSubjectCountry": "ES"`,
-		},
-		profile.OCPP21: {`"OrganizationName": "evcore"`, `"CountryName": "ES"`},
-	} {
-		without, with := settings(version)
-		assertContains(t, with, names...)
-
-		for _, name := range names {
-			key, _, _ := strings.Cut(name, ":")
-			if strings.Contains(without, key) {
-				t.Errorf("%s: %s without a name", version, key)
-			}
+		got = settingOf(t, prof, test.name)
+		if got != test.want {
+			t.Errorf("%s: %s is %v", test.version, test.name, got)
 		}
 	}
 
@@ -497,6 +496,18 @@ func TestRender_certificateNames(t *testing.T) {
 	if err != nil {
 		t.Error(err)
 	}
+}
+
+// settingOf returns a setting by its section and key, or nil without it.
+func settingOf(t *testing.T, prof profile.Profile, name string) any {
+	t.Helper()
+
+	section, key, _ := strings.Cut(name, ".")
+	if prof.OCPPVersion == profile.OCPP16 {
+		return decode(t, mustRender(t, prof)[render.OCPP16File])[section][key]
+	}
+
+	return mustModel(t, prof).Variables[section][key]
 }
 
 func wantText(t *testing.T, file []byte, want string) {

@@ -8,8 +8,6 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // pemCertificate is the type of a certificate in a PEM text.
@@ -108,15 +106,14 @@ func (p Profile) checkOrganization() error {
 	switch {
 	case strings.TrimSpace(name) == "":
 		return invalid(fieldOrganization, reasonEmpty)
-	case utf8.RuneCountInString(name) > maxOrganizationLength:
+	case strings.ContainsFunc(name, isNotASCII):
+		// OCPP 2.x allows them, but EVerest writes them wrong or leaves the
+		// name out (docs/upstream.md).
+		return invalid(fieldOrganization,
+			"%q has a character that is not printable ASCII", name)
+	case len(name) > maxOrganizationLength:
 		return invalid(fieldOrganization, "longer than %d characters",
 			maxOrganizationLength)
-	case p.OCPPVersion == OCPP16 && strings.ContainsFunc(name, isNotASCII):
-		return invalid(fieldOrganization,
-			"%q has a character that OCPP 1.6 forbids", name)
-	case !utf8.ValidString(name),
-		strings.ContainsFunc(name, unicode.IsControl):
-		return invalid(fieldOrganization, "%q has a control character", name)
 	default:
 		return nil
 	}

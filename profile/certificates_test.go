@@ -118,12 +118,12 @@ func TestValidate_certificateNames(t *testing.T) {
 		"three letters":     {profile.OCPP21, owner, "ESP", wrongCountry},
 		"small letters":     {profile.OCPP21, owner, "es", wrongCountry},
 		"digits":            {profile.OCPP21, owner, "E5", wrongCountry},
-		"accent":            {profile.OCPP21, "Energía", spain, ""},
+		"accent":            {profile.OCPP21, "Energía", spain, wrongOwner},
 		"accent in 1.6":     {profile.OCPP16, "Energía", spain, wrongOwner},
 		"control character": {profile.OCPP21, "ev\ncore", spain, wrongOwner},
 		"broken UTF-8":      {profile.OCPP21, "ev\xffcore", spain, wrongOwner},
 		"longest": {
-			profile.OCPP21, strings.Repeat("í", longest), spain, "",
+			profile.OCPP21, strings.Repeat(letter, longest), spain, "",
 		},
 		"too long": {
 			profile.OCPP21, strings.Repeat(letter, longest) + letter, spain,
