@@ -54,8 +54,10 @@ CSMS configured. See [the station profile](./reference/station-profile.md).
 ## `network down` cuts nothing, or a station stays offline
 
 This happens with version 0.4.0 and earlier, when a station starts once with
-`--relay` and once without it. [Update the server](#update-the-server), or stop
-the station and delete its folder. Then start the station with `--relay`.
+`--relay` and once without it. Do one of these:
+
+- [Update the server](#update-the-server), and start the station with `--relay`.
+- Stop the station, delete its folder, and start it with `--relay`.
 
 ## `serve` refuses `localhost`
 
