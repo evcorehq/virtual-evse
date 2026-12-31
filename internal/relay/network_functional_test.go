@@ -90,7 +90,7 @@ func TestRelay_slow(t *testing.T) {
 
 	for name, state := range map[string]relay.Conditions{
 		"delay": bad(delay, nothing, nothing),
-		"rate": bad(nothing, len(hello)*int(time.Second/delay), nothing),
+		"rate":  bad(nothing, len(hello)*int(time.Second/delay), nothing),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
