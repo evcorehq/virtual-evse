@@ -27,6 +27,8 @@ type menu struct {
 	// isText is true for a window that only shows lines.
 	isText bool
 	width  int
+	// open makes the same window for the present size of the terminal.
+	open func()
 }
 
 // openMenu opens a window with choices.
@@ -52,8 +54,20 @@ func (m *Model) openMenu(title string, choices []choice) {
 
 	m.menu = &menu{
 		title: title, choices: choices, grid: grid, isText: false,
-		width: windowWidth,
+		width: windowWidth, open: func() { m.openMenu(title, choices) },
 	}
+}
+
+// resizeMenu opens the window again in the new size of the terminal, at the
+// same line.
+func (m *Model) resizeMenu() {
+	if m.menu == nil || m.isTooSmall() {
+		return
+	}
+
+	row := m.menu.grid.Cursor()
+	m.menu.open()
+	m.menu.grid.SetCursor(row)
 }
 
 // openText opens a window with lines, as wide as they need. A line that is
@@ -84,6 +98,7 @@ func (m *Model) openText(title string, lines []string) {
 
 	m.menu = &menu{
 		title: title, choices: nil, grid: grid, isText: true, width: width,
+		open: func() { m.openText(title, lines) },
 	}
 }
 

@@ -218,6 +218,7 @@ func (m *Model) take(msg tea.Msg) tea.Cmd {
 		return m.receive(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.resizeMenu()
 	case tea.BackgroundColorMsg:
 		m.setTheme(newTheme(msg.IsDark()))
 	default:

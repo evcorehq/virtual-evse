@@ -1210,8 +1210,23 @@ func TestOpenText_longLine(t *testing.T) {
 	wantTexts(t, model, line)
 
 	model.Update(tea.WindowSizeMsg{Width: narrow, Height: height})
-	model.openText("Long", []string{line})
 	wantTexts(t, model, "xEND")
+}
+
+// A window keeps its line when the terminal gets another size.
+func TestResizeMenu(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.openText("Lines", []string{cp1, cp2})
+	press(model, "down")
+	model.Update(tea.WindowSizeMsg{Width: 1, Height: 1})
+	model.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
+
+	if model.menu.grid.Cursor() != 1 || model.menu.width > minWidth {
+		t.Errorf("line %d, width %d", model.menu.grid.Cursor(),
+			model.menu.width)
+	}
 }
 
 // The last station can end while the user types an action.
