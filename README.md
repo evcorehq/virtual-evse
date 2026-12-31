@@ -106,9 +106,9 @@ One binary, `vevse`, with several surfaces
   scripts with `vevse run`. With `--output json` and exit codes, other programs
   and [AI agents](website/docs/guides/ai-agents.md) can use it too.
 - **TUI** for interactive work in a terminal. It has the same operations as the
-  CLI ([ADR 0024](docs/adr/0024-same-operations-in-tui-and-cli.md)). Built with
-  the
-  [Charm](https://github.com/charmbracelet) libraries.
+  CLI ([ADR 0024](docs/adr/0024-same-operations-in-tui-and-cli.md)). Only
+  `vevse fleet run` also stops the fleet at its end: in the TUI you do that. Built
+  with the [Charm](https://github.com/charmbracelet) libraries.
 - **Native or Docker**: the binary on the host, or the
   `ghcr.io/evcorehq/virtual-evse` image with EVerest inside.
 - **CI**: a job for GitHub Actions and one for GitLab CI

@@ -1220,7 +1220,7 @@ func TestCommand_stationIsGone(t *testing.T) {
 
 	model := newTestModel(t)
 	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
-		{StationId: cp1, State: "running", Evses: 1},
+		{StationId: cp1, State: string(single), Evses: 1},
 	}})
 	press(model, ":", "u", "n", "p", "l", "u", "g")
 	model.Update(fleetMsg{})
@@ -1229,4 +1229,21 @@ func TestCommand_stationIsGone(t *testing.T) {
 	if model.notice.text != "no station is selected" {
 		t.Errorf("got %+v", model.notice)
 	}
+}
+
+// A card that the user types does not go to another station.
+func TestToken_stationIsGone(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+		{StationId: cp1, State: string(single), Evses: 1},
+		{StationId: cp2, State: string(single), Evses: 1},
+	}})
+	press(model, "t")
+	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+		{StationId: cp2, State: string(single), Evses: 1},
+	}})
+	press(model, "A", "B", enter)
+	wantTexts(t, model, "cp001 is not there any more")
 }

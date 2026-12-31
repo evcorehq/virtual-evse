@@ -129,6 +129,12 @@ type target struct {
 	isFleet, isAll bool
 }
 
+// isSame tells whether both are the same stations.
+func (t *target) isSame(other target) bool {
+	return slices.Equal(t.fleet, other.fleet) &&
+		slices.Equal(t.singles, other.singles)
+}
+
 // isMeant tells that a station is marked, or selected while none is marked.
 func (m *Model) isMeant(stationID string) bool {
 	if len(m.marked) == none {
@@ -274,8 +280,18 @@ func (m *Model) hasToken(step script.Step, whom target) bool {
 	return len(whom.singles) == none || m.token.Token != ""
 }
 
-// askToken opens the field for the action, with the action in it.
-func (m *Model) askToken() tea.Cmd {
+// askToken opens the field for the action, with the action in it. With a card
+// it does then, when the target is still the same.
+func (m *Model) askToken(then func() tea.Cmd) tea.Cmd {
+	whom := m.target()
+	m.then = func() tea.Cmd {
+		now := m.target()
+		if !now.isSame(whom) {
+			return m.refuse(whom.name + " is not there any more")
+		}
+
+		return then()
+	}
 	m.notice = notice{text: "type the ID of the card", failed: false}
 	m.command.SetValue(string(script.Token) + space)
 	m.command.CursorEnd()

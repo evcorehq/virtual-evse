@@ -59,13 +59,14 @@ func (s *Station) awaitExit(running context.Context, exited <-chan struct{}) {
 	}
 
 	_ = s.finishStart(err) // the station is stopped then, as callers see
-	s.hasEnded.Store(err != nil)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.restart == current { // EVerest can have ended again by now
 		s.restart = nil
+		// A client can have started it by now.
+		s.hasEnded.Store(err != nil && s.bus == nil && !s.starting)
 	}
 }
 
