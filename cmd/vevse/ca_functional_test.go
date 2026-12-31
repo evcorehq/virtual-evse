@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -50,13 +51,25 @@ func TestCACreate(t *testing.T) {
 		t.Error(err)
 	}
 
-	info, err := os.Stat(keyPath)
+	wantPrivate(t, keyPath)
+}
+
+// wantPrivate checks that only the user can read a file. Windows has no such
+// modes: there the file has the access rights of its folder.
+func wantPrivate(t *testing.T, path string) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+
+	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if info.Mode().Perm() != keyMode {
-		t.Errorf("the key has the mode %v", info.Mode())
+		t.Errorf("%s has the mode %v", path, info.Mode())
 	}
 }
 
