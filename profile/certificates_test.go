@@ -126,7 +126,7 @@ func TestValidate_certificateNames(t *testing.T) {
 			profile.OCPP21, strings.Repeat("í", longest), spain, "",
 		},
 		"too long": {
-			profile.OCPP21, strings.Repeat(letter, longest+1), spain,
+			profile.OCPP21, strings.Repeat(letter, longest) + letter, spain,
 			wrongOwner,
 		},
 	} {
