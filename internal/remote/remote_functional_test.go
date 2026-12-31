@@ -7,6 +7,7 @@ package remote_test
 import (
 	"context"
 	"errors"
+	"math"
 	"net"
 	"strings"
 	"testing"
@@ -38,6 +39,7 @@ const (
 	carCurrentA = 16
 	cardUID     = "AABBCCDD"
 	one         = 1
+	zero        = 0
 )
 
 func demand() carsim.Demand {
@@ -378,3 +380,23 @@ func TestHasEnded(t *testing.T) {
 }
 
 var errNoAnswer = errors.New("no answer")
+
+// A rate that the message cannot carry must not become no limit.
+func TestDegradeNetwork_invalid(t *testing.T) {
+	t.Parallel()
+
+	vevse, _ := startRemote(t)
+
+	tooFast := math.MaxInt32
+	tooFast++ // negative where int has 32 bits, which is not valid either
+
+	for _, rate := range []int{-one, tooFast} {
+		err := vevse.DegradeNetwork(station.Network{
+			Delay: time.Second, BytesPerSecond: rate, BreakEvery: zero,
+			IsSilent: false,
+		})
+		if !errors.Is(err, station.ErrInvalidNetwork) {
+			t.Errorf("rate %d: got %v, want ErrInvalidNetwork", rate, err)
+		}
+	}
+}

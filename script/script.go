@@ -20,8 +20,12 @@
 //	demand AMPERE PHASES  the car draws this current on 1 or 3 phases
 //	pause, resume      the car stops or goes on charging, still plugged in
 //	car-fault          the car leaks current to earth, until it leaves
+//	fault NAME         the station gets a fault, such as emergency-stop
+//	clear-fault [NAME]  this fault ends, or every one
 //	network-down       the station loses its connection to the CSMS
-//	network-up         the station can reach the CSMS again
+//	network-degrade PROBLEM...  the connection gets bad: delay=2s, rate=500
+//	                   (bytes per second), break-every=30s or silent
+//	network-up         the connection is good again
 //	reboot             the station loses power and boots again
 //	wait DURATION      waits; the speed shortens it
 //	wait-for EVENT DURATION  waits for a session event, at most this long
@@ -42,6 +46,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/fault"
 	"github.com/evcorehq/virtual-evse/station"
 )
 
@@ -60,12 +65,16 @@ const (
 	Pause    Action = "pause"
 	Resume   Action = "resume"
 	CarFault Action = "car-fault"
-	Reboot   Action = "reboot"
-	Wait     Action = "wait"
-	WaitFor  Action = "wait-for"
-	// NetworkDown and NetworkUp need a station with a relay.
-	NetworkDown Action = "network-down"
-	NetworkUp   Action = "network-up"
+	// Fault and ClearFault are for the hardware of the station.
+	Fault      Action = "fault"
+	ClearFault Action = "clear-fault"
+	Reboot     Action = "reboot"
+	Wait       Action = "wait"
+	WaitFor    Action = "wait-for"
+	// NetworkDown, NetworkDegrade and NetworkUp need a station with a relay.
+	NetworkDown    Action = "network-down"
+	NetworkDegrade Action = "network-degrade"
+	NetworkUp      Action = "network-up"
 )
 
 // Step is one action with its arguments.
@@ -81,6 +90,11 @@ type Step struct {
 	TokenType string
 	// Demand is the argument of [Demand].
 	Demand carsim.Demand
+	// Fault is the argument of [Fault] and [ClearFault]. Empty means every
+	// fault, for [ClearFault] only.
+	Fault fault.Fault
+	// Network is the argument of [NetworkDegrade].
+	Network station.Network
 	// Event is what [WaitFor] waits for.
 	Event station.EventName
 	// Duration is the argument of [Wait], and the limit of [WaitFor].
@@ -92,7 +106,7 @@ func newStep(action Action) Step {
 	return Step{
 		Line: none, Action: action, Token: "", TokenType: "",
 		Demand: carsim.Demand{CurrentA: none, Phases: none},
-		Event:  "", Duration: none,
+		Fault:  "", Network: noProblem(), Event: "", Duration: none,
 	}
 }
 
@@ -100,29 +114,38 @@ func newStep(action Action) Step {
 func (s Step) String() string {
 	words := []string{string(s.Action)}
 
-	switch s.Action {
-	case Token:
-		if s.Token != "" {
-			words = append(words, s.Token)
+	for _, word := range s.arguments() {
+		if word != "" {
+			words = append(words, word)
 		}
-
-		if s.TokenType != "" {
-			words = append(words, s.TokenType)
-		}
-	case Demand:
-		words = append(words, fmt.Sprint(s.Demand.CurrentA),
-			strconv.Itoa(s.Demand.Phases))
-	case Wait:
-		words = append(words, s.Duration.String())
-	case WaitFor:
-		words = append(words, string(s.Event), s.Duration.String())
-	case PlugIn, Unplug, Pause, Resume, CarFault, Reboot, NetworkDown,
-		NetworkUp:
-		fallthrough
-	default: // no argument
 	}
 
 	return strings.Join(words, " ")
+}
+
+// arguments returns the arguments of the action. Those that the script leaves
+// out are empty.
+//
+//nolint:exhaustive // the others have none
+func (s Step) arguments() []string {
+	switch s.Action {
+	case Token:
+		return []string{s.Token, s.TokenType}
+	case Demand:
+		return []string{
+			fmt.Sprint(s.Demand.CurrentA), strconv.Itoa(s.Demand.Phases),
+		}
+	case Fault, ClearFault:
+		return []string{string(s.Fault)}
+	case NetworkDegrade:
+		return Problems(s.Network)
+	case Wait:
+		return []string{s.Duration.String()}
+	case WaitFor:
+		return []string{string(s.Event), s.Duration.String()}
+	default:
+		return nil
+	}
 }
 
 // Script is a list of steps that run in order.
@@ -191,27 +214,36 @@ func ParseStep(text string) (Step, error) {
 	return parseWords(words)
 }
 
-// form says how an action is written: its usage, which also gives the
-// number of its arguments, and the function that reads them.
+// form says how an action is written: its usage, the least and the most
+// arguments, and the function that reads them when there are any.
 type form struct {
-	usage string
-	read  func(step *Step, args []string) error
+	usage       string
+	least, most int
+	read        func(step *Step, args []string) error
 }
 
 func forms() map[Action]form {
+	const two = 2
+
 	return map[Action]form{
-		PlugIn:      {string(PlugIn), nil},
-		Unplug:      {string(Unplug), nil},
-		Pause:       {string(Pause), nil},
-		Resume:      {string(Resume), nil},
-		CarFault:    {string(CarFault), nil},
-		Reboot:      {string(Reboot), nil},
-		NetworkDown: {string(NetworkDown), nil},
-		NetworkUp:   {string(NetworkUp), nil},
-		Token:       {"token [ID [TYPE]]", readToken},
-		Demand:      {"demand AMPERE PHASES", readDemand},
-		Wait:        {"wait DURATION", readWait},
-		WaitFor:     {"wait-for EVENT DURATION", readWaitFor},
+		PlugIn:      {string(PlugIn), none, none, nil},
+		Unplug:      {string(Unplug), none, none, nil},
+		Pause:       {string(Pause), none, none, nil},
+		Resume:      {string(Resume), none, none, nil},
+		CarFault:    {string(CarFault), none, none, nil},
+		Reboot:      {string(Reboot), none, none, nil},
+		NetworkDown: {string(NetworkDown), none, none, nil},
+		NetworkUp:   {string(NetworkUp), none, none, nil},
+		NetworkDegrade: {
+			"network-degrade [delay=DURATION] [rate=BYTES] " +
+				"[break-every=DURATION] [silent]", one, two * two, readNetwork,
+		},
+		Fault:      {"fault NAME", one, one, readFault},
+		ClearFault: {"clear-fault [NAME]", none, one, readFault},
+		Token:      {"token [ID [TYPE]]", none, two, readToken},
+		Demand:     {"demand AMPERE PHASES", two, two, readDemand},
+		Wait:       {"wait DURATION", one, one, readWait},
+		WaitFor:    {"wait-for EVENT DURATION", two, two, readWaitFor},
 	}
 }
 
@@ -235,15 +267,12 @@ func parseWords(words []string) (Step, error) {
 		return step, err
 	}
 
-	switch {
-	case step.Action == Token && len(args) == none:
-		return step, nil
-	case step.Action == Token && len(args) == one: // TYPE is optional
-	case len(args) != strings.Count(form.usage, " "):
+	if len(args) < form.least || len(args) > form.most {
 		return step, fmt.Errorf("%w: write it as %q", ErrInvalid, form.usage)
-	case form.read == nil:
+	}
+
+	if len(args) == none {
 		return step, nil
-	default:
 	}
 
 	err = form.read(&step, args)

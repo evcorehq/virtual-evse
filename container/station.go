@@ -132,9 +132,10 @@ func isLoopback(csmsURL string) bool {
 
 // Station is one charging station in its own container. Its methods are
 // safe for concurrent use. PlugIn, Unplug, SetDemand, Pause, Resume,
-// CarFault, NetworkDown, NetworkUp, PresentToken, Reboot, Events and
-// Messages do what those of [station.Station] do; their error is
-// [station.ErrNotRunning] or the gRPC status of the container.
+// CarFault, RaiseFault, ClearFault, Faults, NetworkDown, DegradeNetwork,
+// NetworkState, NetworkUp, PresentToken, Reboot, Events and Messages do what
+// those of [station.Station] do; their error is [station.ErrNotRunning] or the
+// gRPC status of the container.
 type Station struct {
 	*remote.Station
 

@@ -32,13 +32,17 @@ func TestParse_everyAction(t *testing.T) {
 	const text = "# a comment\r\n\r\nplug-in\r\n  token\n" +
 		"token\tAABBCCDD\ntoken 0A1B MacAddress\ndemand 6.5 1\npause\n" +
 		"resume\ncar-fault\nnetwork-down\nnetwork-up\nreboot\nwait 1m30s\n" +
-		"wait-for ChargingStarted 60s\nunplug"
+		"wait-for ChargingStarted 60s\nunplug\nfault emergency-stop\n" +
+		"clear-fault emergency-stop\nclear-fault\nnetwork-degrade silent\n" +
+		"network-degrade break-every=30s rate=500 delay=2s"
 
 	want := []string{
 		"plug-in", "token", "token AABBCCDD", "token 0A1B MacAddress",
 		"demand 6.5 1", "pause", "resume", "car-fault",
 		"network-down", "network-up", "reboot", "wait 1m30s",
-		"wait-for ChargingStarted 1m0s", "unplug",
+		"wait-for ChargingStarted 1m0s", "unplug", "fault emergency-stop",
+		"clear-fault emergency-stop", "clear-fault", "network-degrade silent",
+		"network-degrade delay=2s rate=500 break-every=30s",
 	}
 
 	steps := parse(t, text)
@@ -74,6 +78,13 @@ func TestParse_namesTheLine(t *testing.T) {
 		strings.Repeat("A", tooLongLine): "token too long", // of the scanner
 
 		"plug-in 1":                `write it as "plug-in"`,
+		"fault":                    `write it as "fault NAME"`,
+		"fault rust":               `unknown fault "rust"`,
+		"network-degrade":          `write it as "network-degrade [delay=`,
+		"network-degrade delay=2":  `"delay=2" is not delay=2s, rate=500`,
+		"network-degrade fast":     `"fast" is not delay=2s, rate=500`,
+		"network-degrade delay=0s": `it has no problem`,
+		"network-degrade silent=1": `"silent=1" is not delay=2s`,
 		"token A B":                `type "B"`,
 		"token A MacAddress C":     `write it as "token [ID [TYPE]]"`,
 		longToken:                  `value longer than 36`,

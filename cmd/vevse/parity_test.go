@@ -16,35 +16,44 @@ import (
 // it has none. The CLI and the terminal interface have the same operations
 // (ADR 0024), so a new command needs a key too.
 func inTUI() map[string]string {
-	const field = ":" // the field for any action of a script
+	const (
+		field   = ":" // the field for any action of a script
+		actions = "A" // the list of actions
+	)
 
 	return map[string]string{
-		"vevse ca create":      "C",
-		"vevse evse car-fault": "f",
-		"vevse evse demand":    field,
-		"vevse evse pause":     field,
-		"vevse evse plug-in":   "p",
-		"vevse evse resume":    field,
-		"vevse evse unplug":    "u",
-		"vevse events":         "w",
-		"vevse fleet do":       field,
-		"vevse fleet list":     "i",
-		"vevse fleet machine":  "m",
-		"vevse fleet run":      "n", // with a number of sessions
-		"vevse fleet speed":    "+",
-		"vevse fleet start":    "F",
-		"vevse fleet status":   "c",
-		"vevse fleet stop":     "S",
-		"vevse messages":       "enter",
-		"vevse network down":   "n",
-		"vevse network up":     "N",
-		"vevse run":            "R",
-		"vevse station list":   "enter", // the stations are on the screen
-		"vevse station reboot": "r",
-		"vevse station start":  "s",
-		"vevse station stop":   "d",
-		"vevse token present":  "t",
-		"vevse version":        "?", // the title of the keys has it
+		"vevse ca create":       "C",
+		"vevse fault clear":     actions,
+		"vevse fault kinds":     actions,
+		"vevse fault list":      actions,
+		"vevse fault raise":     actions,
+		"vevse network degrade": actions,
+		"vevse network status":  actions,
+		"vevse evse car-fault":  "f",
+		"vevse evse demand":     field,
+		"vevse evse pause":      field,
+		"vevse evse plug-in":    "p",
+		"vevse evse resume":     field,
+		"vevse evse unplug":     "u",
+		"vevse events":          "w",
+		"vevse fleet do":        field,
+		"vevse fleet list":      "i",
+		"vevse fleet machine":   "m",
+		"vevse fleet run":       "n", // with a number of sessions
+		"vevse fleet speed":     "+",
+		"vevse fleet start":     "F",
+		"vevse fleet status":    "c",
+		"vevse fleet stop":      "S",
+		"vevse messages":        "enter",
+		"vevse network down":    "n",
+		"vevse network up":      "N",
+		"vevse run":             "R",
+		"vevse station list":    "enter", // the stations are on the screen
+		"vevse station reboot":  "r",
+		"vevse station start":   "s",
+		"vevse station stop":    "d",
+		"vevse token present":   "t",
+		"vevse version":         "?", // the title of the keys has it
 	}
 }
 

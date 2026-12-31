@@ -13,6 +13,7 @@ import (
 	"github.com/evcorehq/virtual-evse/backend"
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/chance"
+	"github.com/evcorehq/virtual-evse/fault"
 	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/machine"
 	"github.com/evcorehq/virtual-evse/pace"
@@ -47,7 +48,12 @@ type Station interface {
 	Pause(evse int) error
 	Resume(evse int) error
 	CarFault(evse int) error
+	RaiseFault(evse int, kind fault.Fault) error
+	ClearFault(evse int, kind fault.Fault) error
+	Faults() ([]station.FaultAt, error)
 	NetworkDown() error
+	DegradeNetwork(network station.Network) error
+	NetworkState() (station.NetworkState, error)
 	NetworkUp() error
 	PresentToken(evse int, token station.Token) error
 	Reboot(ctx context.Context) error
@@ -782,6 +788,8 @@ func statusOf(err error) error {
 	case errors.Is(err, station.ErrInvalidConfig),
 		errors.Is(err, station.ErrNoEVSE),
 		errors.Is(err, station.ErrInvalidToken),
+		errors.Is(err, station.ErrInvalidNetwork),
+		errors.Is(err, fault.ErrUnknown),
 		errors.Is(err, carsim.ErrInvalidDemand),
 		errors.Is(err, profile.ErrInvalidProfile),
 		errors.Is(err, fleet.ErrInvalidPlan),

@@ -31,6 +31,7 @@ Read first:
 | `container` | One station in a container of its own, driven over `vevseapi`; the only package that runs the docker CLI |
 | `mqtt` | The EVerest MQTT topic names, and the MQTT client (QoS 0, standard library only) |
 | `carsim` | The car command strings of EvManager; the only package that knows them |
+| `fault` | The faults of the hardware and the messages that raise them; the only package that knows them |
 | `station` | The station API: start, stop, plug in, present a token, session events |
 | `fleet` | Run up to 100 stations with one plan, and count their sessions from their OCPP messages |
 | `machine` | Read the load of the machine that runs the stations, and say how many more it can take |

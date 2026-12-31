@@ -32,7 +32,9 @@ type fleetMsg struct {
 	stations []*vevseapi.StationInfo
 	// machine tells what the machine can take, while no fleet runs.
 	machine *vevseapi.GetMachineResponse
-	err     error
+	// now is for the list of actions, while it is open.
+	now conditions
+	err error
 }
 
 // doneMsg tells how a call of the user ended.
@@ -50,6 +52,11 @@ func tick() tea.Cmd {
 
 // look asks for the state of the fleet.
 func (m *Model) look() tea.Cmd {
+	stationID := ""
+	if m.side == actionsPane {
+		stationID = m.selected
+	}
+
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, pollLimit)
 		defer cancel()
@@ -58,14 +65,18 @@ func (m *Model) look() tea.Cmd {
 
 		list, listErr := m.cfg.Stations.ListStations(ctx,
 			&vevseapi.ListStationsRequest{})
-		if isLost(listErr) && !isLost(err) {
-			err = listErr
-		}
+		err = worst(err, listErr)
 
 		msg := fleetMsg{
 			fleet: now.GetFleet(), stations: list.GetStations(),
-			machine: nil, err: err,
+			machine: nil, now: conditions{
+				stationID: "", faults: nil, network: nil,
+			}, err: err,
 		}
+		if stationID != "" {
+			msg.now = m.askConditions(ctx, stationID)
+		}
+
 		if isNoFleet(err) {
 			// A server that does not measure has no such line.
 			msg.machine, _ = m.cfg.Fleets.GetMachine(ctx,
@@ -136,6 +147,16 @@ func (m *Model) askMachine() tea.Cmd {
 // isNoFleet tells if the server answered that no fleet runs.
 func isNoFleet(err error) bool {
 	return status.Code(err) == codes.NotFound
+}
+
+// worst returns the error of the list of stations when only that call got no
+// answer.
+func worst(fleetErr, listErr error) error {
+	if isLost(listErr) && !isLost(fleetErr) {
+		return listErr
+	}
+
+	return fleetErr
 }
 
 // isLost tells that the server gave no answer. Without a fleet there is one,

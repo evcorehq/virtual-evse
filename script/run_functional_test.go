@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/fault"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/station"
@@ -55,6 +56,18 @@ func (f *fakeStation) Resume(evse int) error { return f.at(evse, doResume) }
 
 func (f *fakeStation) CarFault(evse int) error {
 	return f.at(evse, "car-fault")
+}
+
+func (f *fakeStation) RaiseFault(evse int, kind fault.Fault) error {
+	return f.at(evse, "fault "+string(kind))
+}
+
+func (f *fakeStation) ClearFault(evse int, kind fault.Fault) error {
+	return f.at(evse, "clear-fault "+string(kind))
+}
+
+func (f *fakeStation) DegradeNetwork(network station.Network) error {
+	return f.do(fmt.Sprintf("network-degrade %s", network.Delay))
 }
 
 func (f *fakeStation) NetworkDown() error { return f.do("network-down") }

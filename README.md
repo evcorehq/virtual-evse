@@ -253,6 +253,8 @@ vevse run session.txt --station cp001 --id AABBCCDD --speed 10
 | `pause`, `resume` | The car stops or goes on charging, still plugged in |
 | `car-fault` | The car leaks current to earth, and the station reports an error until the car leaves |
 | `reboot` | The station loses power and boots again. The car is gone afterwards |
+| `fault lock-stuck`, `clear-fault` | The station gets a fault, or has none any more. `vevse fault kinds` prints the names |
+| `network-degrade delay=2s` | The connection gets bad: `delay=2s`, `rate=500` (bytes per second), `break-every=30s`, `silent`, or several of them. It needs `--relay` too |
 | `network-down`, `network-up` | The connection to the CSMS breaks, or comes back. The station needs `vevse station start --relay`, or a fleet |
 | `wait 30s` | Waits. The speed shortens it |
 | `wait-for EVENT 60s` | Waits for a session event of `vevse events`, for at most this real time |
@@ -556,6 +558,7 @@ The arrows, the keys of vim and the mouse all work:
 | `enter`, `esc` | Goes to the main panel, or back |
 | `/`, `z` | Filters the stations by identity, state or OCPP version, or zooms the panel |
 | `space`, `a` | Marks a station, or all that pass the filter |
+| `A` | Opens the list of what can happen at a charger, next to its OCPP messages |
 | `p`, `t`, `u`, `f`, `r` | Plug in, show the card, unplug, car fault, reboot |
 | `n`, `N` | Cuts the network, or brings it back |
 | `:` | Any other action of a script, such as `demand 10 1`. `tab` completes it |
@@ -571,6 +574,10 @@ The arrows, the keys of vim and the mouse all work:
 - A click selects a panel, a row or a line of the menu. A second click on a
   row opens it, and the wheel scrolls. To select text, hold `shift` (`option`
   in iTerm2).
+- In the list of actions, enter or a click does one, and `space` picks several that
+  enter then does in their order. The list shows the faults that the station has
+  and how its network is. `vevse tui --card expired=04A1B2C3` adds a card with
+  a name. Network actions need a station with `--relay`.
 - An action is for the marked stations, or for the selected one. A
   reboot, and any action on all stations, asks first.
 - The fleet belongs to the server. It goes on after you quit, and another

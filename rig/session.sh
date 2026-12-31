@@ -210,7 +210,26 @@ vevse evse unplug --station "$STATION_ID" --evse 1
 # the unplug keeps it queued until the next boot (docs/upstream.md).
 check 60s "$STOP"
 
-# 6. The whole session.
+# 6. Faults. Those of the connector lock use an internal topic of EVerest
+# (ADR 0025), so an upgrade of EVerest must show that they still arrive.
+reported() { # text: wait until the station has sent it
+	for _ in $(seq 1 30); do
+		readable
+		grep -qrF "$1" "$LOGS" && return
+		sleep 1
+	done
+	log "the station does not report $1"
+	return 1
+}
+for fault in "emergency-stop CX008" "lock-stuck CX001" \
+	"lock-forced ConnectorLockUnexpectedOpen"; do
+	read -r name code <<<"$fault"
+	vevse fault raise "$name" --station "$STATION_ID" --evse 1
+	reported "$code"
+	vevse fault clear "$name" --station "$STATION_ID" --evse 1
+done
+
+# 7. The whole session.
 log "result of OCPP $OCPP_VERSION against $TARGET ($CSMS_URL)"
 check 0s "BootNotification,Authorize,$START,MeterValues,$STOP" >"$OUT/result.txt"
 cat "$OUT/result.txt"

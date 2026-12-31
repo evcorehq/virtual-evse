@@ -200,6 +200,13 @@ func (m *Model) target() target {
 // do does an action by hand. A station of the fleet uses its own card, and the
 // server knows which of them are up.
 func (m *Model) do(step script.Step, whom target) tea.Cmd {
+	return m.call(step.String()+" on "+whom.name, m.calling(step, whom))
+}
+
+// calling returns the call that does a step on the target.
+func (m *Model) calling(
+	step script.Step, whom target,
+) func(context.Context) error {
 	alone := step
 	if step.Action == script.Token && step.Token == "" {
 		alone = m.token
@@ -214,7 +221,7 @@ func (m *Model) do(step script.Step, whom target) tea.Cmd {
 		calls = append(calls, m.onSingle(alone, stationID))
 	}
 
-	return m.call(step.String()+" on "+whom.name, together(calls))
+	return together(calls)
 }
 
 // onFleet returns the call for the stations of the fleet.
@@ -559,7 +566,7 @@ func Keys() map[string]string {
 		keys.station, keys.off, keys.start, keys.fleet, keys.stop,
 		keys.faster, keys.slower, keys.command, keys.evse, keys.script,
 		keys.session, keys.open, keys.cards, keys.ca,
-		keys.machine, keys.status, keys.menu,
+		keys.machine, keys.status, keys.menu, keys.actions,
 	} {
 		made[one.Help().Key] = one.Help().Desc
 	}

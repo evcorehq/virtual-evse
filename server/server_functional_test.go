@@ -381,6 +381,13 @@ func actionCalls(
 
 			return err //nolint:wrapcheck // the test reads the status
 		},
+		"fault": func(evse int32) error {
+			_, err := client.RaiseFault(ctx, &vevseapi.RaiseFaultRequest{
+				StationId: stationID, Evse: evse, Fault: "tilt",
+			})
+
+			return err //nolint:wrapcheck // the test reads the status
+		},
 		"token": func(evse int32) error {
 			_, err := client.PresentToken(ctx, &vevseapi.PresentTokenRequest{
 				StationId: stationID, Evse: evse,
@@ -446,6 +453,7 @@ func wantPayloads(t *testing.T) map[string]string {
 		"resume":    draw.Payload,
 		"car fault": carsim.Fault(evse1).Payload,
 		"token":     cardUID,
+		"fault":     `{"raise":"true","error_type":"TiltDetected"}`,
 	}
 }
 

@@ -29,7 +29,7 @@ vevse tui --config examples/car-park.yml
 <Screen
   name="form"
   title="New fleet"
-  alt="The form for a new fleet, with the fields cars, count, csms-url, current, force, ocpp, ocpp-random, phases, profile, ramp, random, script, seed, sessions and speed."
+  alt="The form for a new fleet, with the fields cars, config, count, csms-root-ca, csms-url, current, force, ocpp, ocpp-random, phases, profile, ramp, random, script, seed, sessions, speed, station-ca and station-ca-key."
   caption="The flags and the config file fill the form. Enter starts the fleet."
 />
 
@@ -47,6 +47,45 @@ The station appears in the panel Stations, below those of a fleet.
 - `t` shows the last card that you typed. The first time, it asks for the ID.
 - `R` runs a [script](./scripts.mdx) on the station. `R` again stops it.
 - `d` stops the station.
+
+## Do anything to one charger: `A`
+
+`A` opens the list of what can happen at a charger. The OCPP messages stay next to it,
+so you see at once what your CSMS gets and answers.
+
+<Recording
+  name="actions"
+  title="A"
+  alt="The list of actions next to the OCPP messages of a station. A session starts, somebody presses the emergency stop and releases it, and then the cable stays locked after the stop."
+  caption="Start a session, press the emergency stop, release it, and stop with a cable that stays locked. OCPP 2.0.1."
+/>
+
+- Go to a line and press enter, or click it. It happens at once.
+- `space` picks several lines. Enter then does them in the order that you picked them.
+- `●` shows the faults that the station has, and how its network is. Enter on such a
+  fault ends it.
+- Below the list you read what happens, and the [script](./scripts.mdx) that does the
+  same.
+
+| Group | What you can do |
+| --- | --- |
+| Session | Start with the cable or with the card first. Stop and leave the cable in, stop and leave, stop with a cable that stays locked, or leave without a stop |
+| Car | Plug in, unplug, stop and take power again, draw 6 A or 16 A, leak current to earth |
+| Card | Show the last card again, type another one, or show a card with a name |
+| Power | Crash or cut the power, and boot. Stop the station |
+| Network | Good, slow, very slow, unstable, silent or disconnected. The station needs `relay` in the form |
+| Faults | [26 faults](../reference/actions.md#faults), such as an emergency stop or a cut cable |
+
+### Cards that your CSMS refuses
+
+A station does not know that a card is expired: your CSMS says so. Create the cards in
+your CSMS, and give them a name here:
+
+```bash
+vevse tui --card expired=04A1B2C3 --card blocked=04D5E6F7 --card unknown=DEADBEEF
+```
+
+Each one gets a line in the group Card.
 
 ## The panels
 
@@ -106,6 +145,7 @@ marks all that pass the filter. An action is then for all marked stations.
 
 | Key | Does |
 | --- | --- |
+| `A` | Open the [list of actions](#do-anything-to-one-charger-a) |
 | `p`, `u` | Plug in, unplug |
 | `t` | Show the card |
 | `f` | Car fault |
@@ -150,4 +190,5 @@ the same time.
 ## Leave it
 
 `q` closes the screen. The stations go on in the server, and another `vevse tui` shows
-them again. Only a script that you started with `R` ends.
+them again. Only a script that you started with `R` ends, and an action of the list
+(`A`) that has steps left: the rest of its steps does not run.

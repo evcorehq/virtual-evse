@@ -34,6 +34,8 @@ const (
 	newID    = "cp009"
 	plugIn   = "plug-in"
 	isUp     = "running"
+
+	showsAABB = "token AABB ISO14443"
 )
 
 // server is a hand-written vevse serve. It has no fleet until StartFleet,
@@ -43,10 +45,15 @@ type server struct {
 	vevseapi.UnimplementedStationServiceServer
 
 	hasFleet bool
+	// started tells one fleet from another.
+	started *timestamppb.Timestamp
 	// singles are the stations outside the fleet.
 	singles []*vevseapi.StationInfo
 	// listErr is the answer to ListStations, or nil.
 	listErr error
+
+	// fault is the one that cp009 has.
+	fault string
 
 	mu    sync.Mutex // actions on several stations come together
 	asked []string
@@ -56,6 +63,26 @@ func (s *server) ListStations(
 	context.Context, *vevseapi.ListStationsRequest,
 ) (*vevseapi.ListStationsResponse, error) {
 	return &vevseapi.ListStationsResponse{Stations: s.singles}, s.listErr
+}
+
+func (s *server) RaiseFault(
+	_ context.Context, req *vevseapi.RaiseFaultRequest,
+) (*vevseapi.RaiseFaultResponse, error) {
+	s.fault = req.GetFault()
+
+	return &vevseapi.RaiseFaultResponse{}, nil
+}
+
+func (s *server) ListFaults(
+	context.Context, *vevseapi.ListFaultsRequest,
+) (*vevseapi.ListFaultsResponse, error) {
+	if s.fault == "" {
+		return &vevseapi.ListFaultsResponse{}, nil
+	}
+
+	return &vevseapi.ListFaultsResponse{Faults: []*vevseapi.ActiveFault{
+		{Evse: firstEVSE, Fault: s.fault},
+	}}, nil
 }
 
 func (s *server) StartStation(
@@ -140,7 +167,7 @@ func (s *server) GetFleet(
 	}
 
 	return &vevseapi.GetFleetResponse{Fleet: &vevseapi.Fleet{
-		Speed: 1, Stations: []*vevseapi.FleetStation{
+		Started: s.started, Speed: 1, Stations: []*vevseapi.FleetStation{
 			{StationId: firstID, State: "idle"},
 			{StationId: secondID, State: "idle"},
 		},
@@ -358,9 +385,6 @@ func TestCalls(t *testing.T) {
 	}
 }
 
-// showsAABB is what the server notes when a single station shows this card.
-const showsAABB = "token AABB ISO14443"
-
 const scriptText = "plug-in\ntoken AABB MacAddress\nunplug"
 
 // A single station has an EVSE that the user chooses, and no card.
@@ -433,6 +457,72 @@ func TestCalls_typedCard(t *testing.T) {
 	if !slices.Equal(fake.asked, want) {
 		t.Errorf("server was asked %q, want %q", fake.asked, want)
 	}
+}
+
+// "Stop" shows the last card again, also one from the list of actions.
+func TestCalls_lastCard(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+
+	last := script.Step{Action: script.Token}
+	other := script.Step{Action: script.Token, Token: "BBBB"}
+
+	finish(model, model.act(script.Step{Action: script.Token, Token: "AABB"}))
+	finish(model, model.actAll("another card", script.Script{other}))
+	finish(model, model.actAll("stop", script.Script{last}))
+
+	model.token = noStep()
+	finish(model, model.actAll("both", script.Script{other, last}))
+
+	const showsBBBB = "token BBBB ISO14443"
+
+	want := []string{showsAABB, showsBBBB, showsBBBB, showsBBBB, showsBBBB}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+}
+
+// The steps after a wait do not go to a fleet that replaced the one of the
+// user.
+func TestCalls_otherFleet(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{hasFleet: true, started: timestamppb.Now()}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, "a")
+
+	steps := script.Script{waitStep(t), script.Step{Action: script.PlugIn}}
+	finish(model, model.doAll("wait", steps, model.target()))
+
+	cmd := model.doAll("wait", steps, model.target())
+	fake.started = timestamppb.New(time.Now().Add(time.Second))
+
+	finish(model, cmd)
+
+	if want := []string{plugIn}; !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+
+	if !model.notice.failed {
+		t.Errorf("notice %q", model.notice.text)
+	}
+}
+
+func waitStep(t *testing.T) script.Step {
+	t.Helper()
+
+	step, err := script.ParseStep("wait 1ms")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return step
 }
 
 func TestScript(t *testing.T) {
@@ -524,6 +614,30 @@ func wantShown(t *testing.T, model *Model, texts ...string) {
 			t.Errorf("screen does not show %q:\n%s", text, shown)
 		}
 	}
+}
+
+// The list of actions asks for a card, goes on with it, and shows the fault
+// that it raised.
+func TestActionList_single(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+
+	typed(model, "A\n") // start: plug in, show the card
+	typed(model, "AABB\n")
+	wantShown(t, model, "done: Start: plug in, show the card on cp009")
+
+	want := []string{"plug-in cp009 1", showsAABB}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+
+	typed(model, "G\n") // the last fault
+	wantShown(t, model, "● permanent", "script: clear-fault permanent")
 }
 
 // Without an answer the stations stay on the screen, with their marks. An

@@ -685,7 +685,7 @@ func newFleetList(opts *options) *cobra.Command {
 	var plan planFlags
 
 	cmd := &cobra.Command{
-		Use:   "list",
+		Use:   cmdList,
 		Short: "Print the stations and cards that the CSMS must know",
 		Long: "list prints the identity, the card and the HTTP Basic " +
 			"password of each station of a fleet, before it starts. The " +

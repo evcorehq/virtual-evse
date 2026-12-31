@@ -12,9 +12,12 @@ with the section names of Conventional Changelog. The project follows
 
 - `profile.Profile` has new fields `OrganizationName` and `CountryName`,
   `fleet.Plan` has `Enrolment` and `fleet.Config` has `Operator`.
-- `vevseapi.StationServiceClient` and `StationServiceServer` have the new method
-  `ListStations`, so other implementations must add it. `server.Station` has the
-  new method `HasEnded`.
+- `vevseapi.StationServiceClient` and `StationServiceServer` have the new methods
+  `ListStations`, `RaiseFault`, `ClearFault`, `ListFaults`, `DegradeNetwork` and
+  `GetNetwork`, so other implementations must add them.
+- `script.Station` and `server.Station` have new methods for faults and the
+  network, and `server.Station` has `HasEnded`, so other implementations must
+  add them.
 
 ### Features
 
@@ -35,6 +38,18 @@ with the section names of Conventional Changelog. The project follows
   (`i`), the load of the machine (`m`) and the summary of the fleet (`c`). `C`
   makes a test CA.
 - A config file fills the form of a new fleet in `vevse tui`.
+- `A` in `vevse tui` opens a list of what can happen at a charger, next to its
+  OCPP messages: start and stop a session, leave the cable in, a stuck cable, the
+  same card again, another card, a crash, 26 faults and a bad network. Enter or a
+  click does one, and `space` picks several. `--card expired=04A1B2C3` adds a card
+  with a name.
+- `vevse fault raise`, `clear`, `list` and `kinds`, the script actions `fault`
+  and `clear-fault`, and the calls `RaiseFault`, `ClearFault` and `ListFaults`
+  break the hardware of a station: an emergency stop, a connector lock, a cut
+  cable, a hot cable and more. The new package `fault` has their names.
+- `vevse network degrade` and the script action `network-degrade` make the
+  connection slow, limited or silent, or break it again and again. `vevse network
+  status` prints how it is.
 - `vevse station list` and the call `ListStations` give every station of the
   server, with its state. The state is `stopped` when EVerest ended by itself
   and did not come back.

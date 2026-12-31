@@ -173,6 +173,7 @@ type Station struct {
 	stop     context.CancelFunc
 	done     chan struct{}
 	relay    *relay.Relay
+	faults   []FaultAt
 	// restart is the last boot after EVerest ended by itself. It is nil
 	// without one that runs.
 	restart *restart
@@ -206,6 +207,7 @@ func New(cfg Config) (*Station, error) {
 		stop:     nil,
 		done:     nil,
 		relay:    nil,
+		faults:   nil,
 		restart:  nil,
 		run:      nil,
 		watchMu:  sync.Mutex{},
@@ -572,6 +574,7 @@ func (s *Station) halt(ctx context.Context) error {
 	_ = s.bus.Close() // the runtime stop below is what matters
 	s.bus = nil
 	clear(s.cars) // the simulated car restarts too
+	s.faults = nil
 	s.stop()
 	<-s.done
 

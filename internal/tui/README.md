@@ -35,6 +35,7 @@ the server runs in a command, so the screen never waits for one.
 | `CA` | `Form[[]string]` | CA is the form that writes a test CA. Its result names the files. |
 | `Status` | `func(*vevseapi.Fleet) string` | Status returns the state of a fleet as text, and Summary that of a fleet that stopped. |
 | `Summary` | `func(*vevseapi.Fleet) string` | Status returns the state of a fleet as text, and Summary that of a fleet that stopped. |
+| `Named` | `[]NamedCard` | Named are the cards that the list of actions offers by name. |
 
 ## Reference
 
@@ -46,6 +47,7 @@ the server runs in a command, so the screen never waits for one.
 | [`Form`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Form) | Form is a form that asks for what a command needs. |
 | [`Model`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Model) | Model is the Bubble Tea model. |
 | [`NewModel`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#NewModel) | NewModel returns a model that calls the server until ctx ends. |
+| [`NamedCard`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#NamedCard) | NamedCard is a card that the CSMS knows in some way, such as an expired one. |
 | [`Run`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Run) | Run is a script to run on a station. |
 | [`EVSELabel`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#EVSELabel) | EVSELabel is the label of the field for the EVSE in the form of a script. |
 

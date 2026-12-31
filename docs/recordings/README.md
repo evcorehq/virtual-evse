@@ -7,6 +7,7 @@ changes.
 | File | Makes |
 | --- | --- |
 | [tour.tape](tour.tape) | `tour.mp4`: `vevse tui` with a fleet of 12 stations |
+| [actions.tape](actions.tape) | `actions.mp4`: the list of actions of one station |
 | [first-session.tape](first-session.tape) | `first-session.mp4`: one station, one charge |
 | [network-loss.tape](network-loss.tape) | `network-loss.mp4`: a car leaves while the station is offline |
 | [fleet-run.tape](fleet-run.tape) | `fleet-run.mp4`: `vevse fleet run` with three stations |

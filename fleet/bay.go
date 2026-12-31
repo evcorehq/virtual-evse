@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/fault"
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/station"
 )
@@ -74,6 +75,27 @@ func (b *bay) CarFault(evse int) error {
 	return b.withCar(script.CarFault, func() error {
 		return b.station.CarFault(evse)
 	})
+}
+
+func (b *bay) RaiseFault(evse int, kind fault.Fault) error {
+	b.power.RLock()
+	defer b.power.RUnlock()
+
+	return b.station.RaiseFault(evse, kind) //nolint:wrapcheck // as is
+}
+
+func (b *bay) ClearFault(evse int, kind fault.Fault) error {
+	b.power.RLock()
+	defer b.power.RUnlock()
+
+	return b.station.ClearFault(evse, kind) //nolint:wrapcheck // as is
+}
+
+func (b *bay) DegradeNetwork(network station.Network) error {
+	b.power.RLock()
+	defer b.power.RUnlock()
+
+	return b.station.DegradeNetwork(network) //nolint:wrapcheck // as is
 }
 
 func (b *bay) NetworkDown() error {
