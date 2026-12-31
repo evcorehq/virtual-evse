@@ -1,0 +1,104 @@
+---
+title: One station, by hand
+description: Drive one charging station with commands, and follow its events and OCPP messages.
+sidebar_position: 2
+---
+
+# One station, by hand
+
+Each command is one thing that a driver, a car or the world does. Start the server
+first, as in [Get started](../getting-started.mdx#4-start-the-server).
+
+The same works on a screen, with [`vevse tui`](./terminal-interface.mdx).
+
+## Start and watch
+
+```bash
+vevse station start --profile examples/station.json
+```
+
+Two commands follow a station, each in its own terminal:
+
+```bash
+vevse messages --station cp001 # every OCPP message since the start
+vevse events --station cp001   # what happens at the EVSE, from now on
+```
+
+The events of one charge:
+
+```text
+06:52:53.032Z evse 1 SessionStarted
+06:52:53.032Z evse 1 AuthRequired
+06:52:53.432Z evse 1 Authorized
+06:52:53.52Z  evse 1 TransactionStarted
+06:52:53.52Z  evse 1 PrepareCharging
+06:52:54.432Z evse 1 ChargingStarted
+06:53:25.029Z evse 1 StoppingCharging
+06:53:25.304Z evse 1 ChargingFinished
+06:53:25.304Z evse 1 TransactionFinished
+06:53:25.305Z evse 1 SessionFinished
+```
+
+## A charge
+
+```bash
+vevse evse plug-in --station cp001 --evse 1
+vevse token present --station cp001 --evse 1 --id AABBCCDD
+```
+
+Wait for `ChargingStarted` in `vevse events`, and let the car charge. Then unplug it:
+
+```bash
+vevse evse unplug --station cp001 --evse 1
+```
+
+Wait for the accepted `BootNotification` before the card. A station that is not online
+yet accepts the card offline, and sends no `Authorize`.
+
+## Change what the car does
+
+| Command | The car |
+| --- | --- |
+| `vevse evse demand --station cp001 --current 10 --phases 1` | Draws 10 A on one phase |
+| `vevse evse pause --station cp001` | Stops drawing power, and stays plugged in |
+| `vevse evse resume --station cp001` | Goes on |
+| `vevse evse car-fault --station cp001` | Leaks current to earth |
+
+The [terminal interface](./terminal-interface.mdx#do-anything-to-one-charger-a) has a
+list of everything that can happen at a charger, with faults and a bad network.
+
+`vevse station start` also takes `--current` and `--phases`, for the cars that plug in
+later.
+
+## Meter values
+
+A station sends no periodic meter values unless you ask for them. Add
+`"meterInterval": "10s"` to the profile.
+
+## More than one EVSE
+
+Set `"evses": 2` in the profile, and name the EVSE in each command with `--evse 2`.
+Without the flag, a command is for EVSE 1.
+
+## Which stations run
+
+```bash
+vevse station list
+```
+
+It prints each station with its OCPP version, state and EVSEs.
+
+## Stop
+
+Wait for the answer to `StopTransaction` first, or to the `TransactionEvent` with
+`Ended`. Then:
+
+```bash
+vevse station stop --station cp001
+```
+
+The server keeps the folder of the station. The next start boots the same station
+again, with what it still has to send.
+
+Every command takes `--output json`, for scripts and
+[AI agents](./ai-agents.md). All flags are in [Commands](../reference/cli.md).

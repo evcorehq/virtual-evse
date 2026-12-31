@@ -113,7 +113,8 @@ func (p *planFlags) flagText(name string, value *yaml.Node) (string, error) {
 
 	switch value.Kind { //nolint:exhaustive // the others are wrong
 	case yaml.ScalarNode:
-		if name == flagProfile || name == flagCars || isLines(name) {
+		if name == flagProfile || name == flagCars || isLines(name) ||
+			isPEM(name) {
 			return beside(p.config, value.Value), nil
 		}
 

@@ -63,3 +63,21 @@ func CarTopic(connectorID int, cmd CarCommand) string {
 	return "everest_external/nodered/" + strconv.Itoa(connectorID) +
 		"/carsim/cmd/" + string(cmd)
 }
+
+// BoardErrorTopic returns the topic on which the simulated power board of a
+// connector takes its faults (YetiSimulator.cpp, everest-core 2026.10.0).
+func BoardErrorTopic(connectorID int) string {
+	return "everest_external/nodered/" + strconv.Itoa(connectorID) +
+		"/carsim/error"
+}
+
+// ModuleErrorTopic returns the topic on which a module of EVerest tells the
+// others about an error of one of its implementations. The error type has a
+// slash in it, such as connector_lock/ConnectorLockFailedUnlock. The topic is
+// internal to EVerest, so an upgrade can change it (docs/upstream.md).
+func ModuleErrorTopic(moduleID, implementationID, errorType string) string {
+	return strings.Join([]string{
+		"everest", "modules", moduleID, "impl", implementationID, "error",
+		errorType,
+	}, separator)
+}

@@ -61,6 +61,8 @@ type planFlags struct {
 	seed     uint64
 	force    bool
 	demand   demandFlags
+	pems     authorityFlags
+	enrol    enrolFlags
 }
 
 // who adds the flags that give the identities.
@@ -157,6 +159,8 @@ func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 		"file with the random events, one per line, such as "+
 			`"5% unplug-early": the chance per charging session`)
 	p.demand.flags(cmd)
+	p.pems.flags(cmd)
+	p.enrol.flags(cmd)
 }
 
 // request reads the files and returns the plan.
@@ -167,7 +171,8 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		Ramp: durationpb.New(p.ramp), Speed: p.speed,
 		Random: "", Seed: p.seed, Force: p.force,
 		OcppVersions: p.versions(), RandomVersions: p.shuffle,
-		CsmsUrls: map[string]string{}, Cars: nil,
+		CsmsUrls: map[string]string{}, Cars: nil, StationCa: nil,
+		Enrolment: p.enrol.enrolment(),
 	}
 
 	err := p.readProfile(req.GetProfile())
@@ -176,6 +181,11 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 	}
 
 	err = p.connect(req)
+	if err != nil {
+		return nil, err
+	}
+
+	err = p.pems.read(req)
 	if err != nil {
 		return nil, err
 	}
@@ -618,6 +628,11 @@ func checkIdentity(one fleet.Identity) error {
 		Model:             anything,
 		FirmwareVersion:   anything,
 		MeterInterval:     noEnd,
+		CSMSRootCA:        "",
+		Certificate:       "",
+		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}.Validate()
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
@@ -670,7 +685,7 @@ func newFleetList(opts *options) *cobra.Command {
 	var plan planFlags
 
 	cmd := &cobra.Command{
-		Use:   "list",
+		Use:   cmdList,
 		Short: "Print the stations and cards that the CSMS must know",
 		Long: "list prints the identity, the card and the HTTP Basic " +
 			"password of each station of a fleet, before it starts. The " +
@@ -679,37 +694,53 @@ func newFleetList(opts *options) *cobra.Command {
 			"server.",
 		Args: cobra.NoArgs,
 	}
-	plan.who(cmd)
-	cmd.Flags().Int32Var(&plan.count, flagCount, fleet.MaxCount,
-		"number of stations, at most 100; 0 lists them all")
+	plan.listFlags(cmd)
 	_ = cmd.MarkFlagRequired(flagProfile) // the flag exists
 	cmd.RunE = func(*cobra.Command, []string) error {
-		if plan.count < safeCount || plan.count > fleet.MaxCount {
-			return fmt.Errorf("%w: --count %d is not 0 to %d", errUsage,
-				plan.count, fleet.MaxCount)
-		}
-
-		identities, password, err := plan.identities()
+		list, text, err := plan.list()
 		if err != nil {
 			return err
-		}
-
-		var (
-			list []identityJSON
-			text []string
-		)
-
-		for _, one := range identities {
-			list = append(list, identityJSON{
-				StationID: one.StationID, Card: one.Card,
-				Password: password, Version: string(one.OCPPVersion),
-			})
-			text = append(text, strings.TrimSpace(one.StationID+space+
-				one.Card+space+password))
 		}
 
 		return opts.print(strings.Join(text, "\n"), list)
 	}
 
 	return cmd
+}
+
+// listFlags adds the flags of fleet list.
+func (p *planFlags) listFlags(cmd *cobra.Command) {
+	p.who(cmd)
+	cmd.Flags().Int32Var(&p.count, flagCount, fleet.MaxCount,
+		"number of stations, at most 100; 0 lists them all")
+}
+
+// list returns what the CSMS must know of each station, for JSON and as
+// text.
+func (p *planFlags) list() ([]identityJSON, []string, error) {
+	if p.count < safeCount || p.count > fleet.MaxCount {
+		return nil, nil, fmt.Errorf("%w: --count %d is not 0 to %d",
+			errUsage, p.count, fleet.MaxCount)
+	}
+
+	identities, password, err := p.identities()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var (
+		list []identityJSON
+		text []string
+	)
+
+	for _, one := range identities {
+		list = append(list, identityJSON{
+			StationID: one.StationID, Card: one.Card,
+			Password: password, Version: string(one.OCPPVersion),
+		})
+		text = append(text, strings.TrimSpace(one.StationID+space+
+			one.Card+space+password))
+	}
+
+	return list, text, nil
 }

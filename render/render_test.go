@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/internal/testcert"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
 )
@@ -53,6 +54,11 @@ func station(version profile.Version, evses int) profile.Profile {
 		Model:             chargerModel,
 		FirmwareVersion:   firmware,
 		MeterInterval:     noInterval,
+		CSMSRootCA:        "",
+		Certificate:       "",
+		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}
 }
 
@@ -134,6 +140,7 @@ func TestRender_manager16(t *testing.T) {
 		`DatabasePath: "/var/lib/vevse/cp001/ocpp16"`,
 		`DeviceModelDatabasePath: "/var/lib/vevse/cp001/device_model_`+
 			`storage.db"`,
+		"ResetStopDelay: 2",
 		`MessageLogPath: "/var/lib/vevse/cp001/`+render.OCPPLogDir+`"`,
 		"evse_manager_1:",
 		"evse_manager_2:",
@@ -149,6 +156,23 @@ func TestRender_manager16(t *testing.T) {
 	if strings.Contains(manager, "evse_manager_3:") {
 		t.Error("manager config has a third EVSE")
 	}
+}
+
+// EVerest keeps the reason of a boot in its store. Without it the station
+// says PowerUp after a Reset, not RemoteReset or ScheduledReset
+// (BootReasonEnumType of OCPP 2.0.1 and 2.1 Part 2).
+func TestRender_bootReason(t *testing.T) {
+	t.Parallel()
+
+	files := mustRender(t, station(profile.OCPP201, oneEVSE))
+
+	assertContains(t, string(files[render.ManagerFile]), `
+  system:
+    module: System
+    connections:
+      store:
+        - module_id: persistent_store
+`)
 }
 
 func TestRender_manager21(t *testing.T) {
@@ -208,7 +232,8 @@ func TestRender_ocpp16(t *testing.T) {
 		want         any
 	}{
 		{internal, "ChargePointId", stationID},
-		{internal, "CentralSystemURI", wantURL},
+		// Without a scheme, so that the CSMS can raise the profile.
+		{internal, "CentralSystemURI", "localhost:8081/"},
 		{internal, "ChargePointVendor", vendor},
 		{internal, "ChargePointModel", chargerModel},
 		{internal, "FirmwareVersion", firmware},
@@ -317,6 +342,7 @@ func checkDeviceModel(t *testing.T, version profile.Version, sub, enum string) {
 		"InternalCtrlr.ChargePointModel":      chargerModel,
 		"InternalCtrlr.FirmwareVersion":       firmware,
 		"Connector.ConnectorType":             connector,
+		"EVSE.AllowReset":                     false, // B11.FR.09
 		"SecurityCtrlr.SecurityProfile": float64(
 			profile.SecurityProfileBasic),
 		"InternalCtrlr.AllowSecurityLevelZeroConnections": false,
@@ -376,6 +402,8 @@ func TestRender_password(t *testing.T) {
 		secure = "wss://localhost/"
 	)
 
+	client := testcert.New(t, testcert.Plain)
+
 	for security, test := range map[int]struct {
 		csmsURL string
 		has     bool
@@ -389,6 +417,8 @@ func TestRender_password(t *testing.T) {
 			prof := station(version, oneEVSE)
 			prof.SecurityProfile = security
 			prof.CSMSURL = test.csmsURL
+			prof.Certificate = client.Certificate
+			prof.CertificateKey = client.Key
 
 			text := string(mustRender(t, prof)[settings])
 			if strings.Contains(text, password) != test.has {
@@ -396,6 +426,95 @@ func TestRender_password(t *testing.T) {
 					text)
 			}
 		}
+	}
+}
+
+// EVerest writes the certificates of the CSMS there, so Render gives only the
+// paths. A station with a root of its own trusts no other.
+func TestRender_certificates(t *testing.T) {
+	t.Parallel()
+
+	root := testcert.New(t, testcert.Plain)
+
+	for version, settings := range settingsFiles() {
+		for text, want := range map[string]string{
+			"":               `"UseSslDefaultVerifyPaths": true`,
+			root.Certificate: `"UseSslDefaultVerifyPaths": false`,
+		} {
+			prof := station(version, oneEVSE)
+			prof.CSMSRootCA = text
+
+			files := mustRender(t, prof)
+			wantText(t, files[settings], want)
+			wantText(t, files[render.ManagerFile],
+				`csms_ca_bundle: "/var/lib/vevse/cp001/certs/csms-root.pem"`)
+			wantText(t, files[render.ManagerFile], `csms_leaf_cert_directory: `+
+				`"/var/lib/vevse/cp001/certs/station"`)
+			wantText(t, files[render.ManagerFile], `csms_leaf_key_directory: `+
+				`"/var/lib/vevse/cp001/certs/station"`)
+		}
+	}
+}
+
+// Without the names a certificate request fails (docs/upstream.md).
+func TestRender_certificateNames(t *testing.T) {
+	t.Parallel()
+
+	const organization, country = "evcore", "ES"
+
+	for _, test := range []struct {
+		version profile.Version
+		name    string // the section and the key
+		want    string
+	}{
+		{profile.OCPP16, "Security.CpoName", organization},
+		{profile.OCPP16, "Internal.SeccLeafSubjectCountry", country},
+		{profile.OCPP21, "SecurityCtrlr.OrganizationName", organization},
+		{profile.OCPP21, "ISO15118Ctrlr.CountryName", country},
+	} {
+		prof := station(test.version, oneEVSE)
+
+		got := settingOf(t, prof, test.name)
+		if got != nil {
+			t.Errorf("%s: %s is %v by default", test.version, test.name, got)
+		}
+
+		prof.OrganizationName, prof.CountryName = organization, country
+
+		got = settingOf(t, prof, test.name)
+		if got != test.want {
+			t.Errorf("%s: %s is %v", test.version, test.name, got)
+		}
+	}
+
+	// The variables are in the components of EVerest.
+	prof := station(profile.OCPP21, oneEVSE)
+	prof.OrganizationName, prof.CountryName = organization, country
+
+	_, err := render.ComponentConfig(
+		mustRender(t, prof)[render.DeviceModelFile], everestBase())
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// settingOf returns a setting by its section and key, or nil without it.
+func settingOf(t *testing.T, prof profile.Profile, name string) any {
+	t.Helper()
+
+	section, key, _ := strings.Cut(name, ".")
+	if prof.OCPPVersion == profile.OCPP16 {
+		return decode(t, mustRender(t, prof)[render.OCPP16File])[section][key]
+	}
+
+	return mustModel(t, prof).Variables[section][key]
+}
+
+func wantText(t *testing.T, file []byte, want string) {
+	t.Helper()
+
+	if !strings.Contains(string(file), want) {
+		t.Errorf("no %s in\n%s", want, file)
 	}
 }
 

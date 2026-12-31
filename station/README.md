@@ -19,8 +19,11 @@ EVerest API modules report ready and every EVSE reports [Enabled]. Then:
 - [Station.Events] streams the session events of every EVSE from
   evse_manager_consumer_API, and [Station.Messages] the OCPP messages from the
   log of EVerest.
-- [Station.NetworkDown] and [Station.NetworkUp] cut the connection to the CSMS
-  and bring it back, and [Station.Reboot] cuts the power.
+- [Station.RaiseFault] and [Station.ClearFault] break the hardware and repair it
+  (ADR 0025).
+- [Station.NetworkDown], [Station.DegradeNetwork] and [Station.NetworkUp] cut
+  the connection to the CSMS, make it bad and bring it back, and
+  [Station.Reboot] cuts the power.
 
 The API never sends an OCPP message. EVerest decides which OCPP messages a
 physical event causes, as a real charger would.
@@ -59,6 +62,11 @@ vevse, err := station.New(station.Config{
         Model:             "virtual-evse",
         FirmwareVersion:   "0.1",
         MeterInterval:     time.Minute,
+        CSMSRootCA:        "",
+        Certificate:       "",
+        CertificateKey:    "",
+        OrganizationName:  "",
+        CountryName:       "",
     },
     Dir:        "/var/lib/vevse/cp-example",
     EVerestDir: "",
@@ -96,7 +104,7 @@ cp-example
 | `Runtime` | `backend.Runtime` | Runtime starts and stops EVerest, for example a \*backend.Process. |
 | `Dial` | `DialFunc` | Dial connects to the station's MQTT broker. [DialBroker] returns one for a broker address. |
 | `Demand` | `carsim.Demand` | Demand is the power a newly plugged-in car draws. |
-| `Relay` | `bool` | Relay puts a relay between the station and the CSMS, so that [Station.NetworkDown] can cut the connection. The station then connects to an address on the loopback, which its OCPP settings show. It needs EVerest on this host, and security profile 0 or 1. |
+| `Relay` | `bool` | Relay puts a relay between the station and the CSMS, so that [Station.NetworkDown] can cut the connection. It works with every security profile, and the OCPP settings of the station do not change: EVerest finds the relay in its environment. It needs EVerest on this host. |
 
 ## Reference
 
@@ -128,7 +136,10 @@ cp-example
 | [`PluginTimeout`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#PluginTimeout) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
 | [`SwitchingPhases`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#SwitchingPhases) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
 | [`SessionResumed`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#SessionResumed) | Session events of everest-core 2026.10.0 (docs/upstream.md). |
+| [`FaultAt`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#FaultAt) | FaultAt is a fault that an EVSE has. |
 | [`Message`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Message) | Message is one OCPP-J message of the station. |
+| [`Network`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Network) | Network describes a bad network. |
+| [`NetworkState`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#NetworkState) | NetworkState is the network of a station now. |
 | [`Station`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station) | Station is one virtual charging station. |
 | [`New`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#New) | New checks the config and returns a stopped station. |
 | [`Token`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Token) | Token is an identification token, such as an RFID card. |
@@ -146,6 +157,7 @@ cp-example
 | [`ErrRunning`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrRunning) | ErrRunning means Start was called on a running station. |
 | [`ErrNotReady`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrNotReady) | ErrNotReady means EVerest did not report ready before the context of Start ended. |
 | [`ErrNoRelay`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrNoRelay) | ErrNoRelay means the network of a station without Config Relay cannot be cut. |
+| [`ErrInvalidNetwork`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrInvalidNetwork) | ErrInvalidNetwork is the error that Network.Validate wraps. |
 | [`ErrInvalidToken`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrInvalidToken) | ErrInvalidToken means a Token is empty, too long or of an unknown type. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station).
@@ -157,6 +169,8 @@ then run `make readmes`._
 [DialBroker]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#DialBroker
 [Enabled]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Enabled
 [Station.CarFault]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.CarFault
+[Station.ClearFault]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.ClearFault
+[Station.DegradeNetwork]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.DegradeNetwork
 [Station.Events]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Events
 [Station.Messages]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Messages
 [Station.NetworkDown]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.NetworkDown
@@ -164,6 +178,7 @@ then run `make readmes`._
 [Station.Pause]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Pause
 [Station.PlugIn]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.PlugIn
 [Station.PresentToken]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.PresentToken
+[Station.RaiseFault]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.RaiseFault
 [Station.Reboot]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Reboot
 [Station.Resume]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.Resume
 [Station.SetDemand]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#Station.SetDemand

@@ -60,6 +60,11 @@ files, err := render.Render(profile.Profile{
     Model:             "virtual-evse",
     FirmwareVersion:   "0.1",
     MeterInterval:     time.Minute,
+    CSMSRootCA:        "",
+    Certificate:       "",
+    CertificateKey:    "",
+    OrganizationName:  "",
+    CountryName:       "",
 }, "/var/lib/vevse/cp-example")
 if err != nil {
     fmt.Println(err)
@@ -94,7 +99,11 @@ true
 | [`ManagerFile`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#ManagerFile) | ManagerFile is the EVerest manager configuration. |
 | [`OCPP16File`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#OCPP16File) | OCPP16File is the libocpp 1.6 JSON configuration (OCPP 1.6 only). |
 | [`DeviceModelFile`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#DeviceModelFile) | DeviceModelFile holds the device model variables to set (OCPP 2.0.1 and 2.1 only). |
+| [`CertificatesDir`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#CertificatesDir) | CertificatesDir has everything about them. |
+| [`CSMSRootFile`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#CSMSRootFile) | CSMSRootFile has the roots that the station trusts for the CSMS. |
+| [`CertificateDir`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#CertificateDir) | CertificateDir has the client certificates of the station, each with its key in a file of the same name with the extension .key. |
 | [`ComponentConfigDir`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#ComponentConfigDir) | ComponentConfigDir is the folder, inside the station folder, where EVerest reads the device model of an OCPP 2.0.1 or 2.1 station (OCPPmulti DeviceModelConfigPath). |
+| [`DeviceModelDB`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#DeviceModelDB) | DeviceModelDB is the database, inside the station folder, where EVerest keeps the device model of the station, with what the CSMS configured. |
 | [`OCPPLogDir`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#OCPPLogDir) | OCPPLogDir is the folder, inside the station folder, where EVerest writes the log of every OCPP message it sends and receives (OCPPmulti MessageLogPath). |
 | [`ErrDeviceModel`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#ErrDeviceModel) | ErrDeviceModel is the error ComponentConfig wraps when the base has no component or variable of that name, or holds a file that is not a component. |
 | [`ErrInvalidDir`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#ErrInvalidDir) | ErrInvalidDir is the error Render wraps when the station folder is not an absolute path, or holds a character that the quoted YAML values of the manager configuration cannot hold as is: a double quote, a backslash or a control character. |

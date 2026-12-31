@@ -120,8 +120,9 @@ active_modules:
       DeviceModelConfigPath: "{{.DeviceModelConfigPath}}"
 {{- end}}
       CoreDatabasePath: "{{.Dir}}/ocpp201"
-      DeviceModelDatabasePath: "{{.Dir}}/device_model_storage.db"
+      DeviceModelDatabasePath: "{{.Dir}}/{{.DeviceModelDB}}"
       EverestDeviceModelDatabasePath: "{{.Dir}}/everest_device_model_storage.db"
+      ResetStopDelay: 2
       MessageLogPath: "{{.Dir}}/ocpp-logs"
     connections:
       evse_manager:
@@ -152,6 +153,9 @@ active_modules:
     module: EvseSecurity
     config_module:
       private_key_password: "123456"
+      csms_ca_bundle: "{{.Dir}}/{{.CSMSRootFile}}"
+      csms_leaf_cert_directory: "{{.Dir}}/{{.CertificateDir}}"
+      csms_leaf_key_directory: "{{.Dir}}/{{.CertificateDir}}"
   energy_manager:
     module: EnergyManager
     connections:
@@ -182,6 +186,10 @@ active_modules:
 {{- end}}
   system:
     module: System
+    connections:
+      store:
+        - module_id: persistent_store
+          implementation_id: main
   token_api:
     module: auth_token_provider_API
     config_module:

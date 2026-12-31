@@ -5,108 +5,84 @@
 package relay
 
 import (
-	"bufio"
-	"io"
+	"context"
 	"net"
-	"net/http"
-	"net/http/httptest"
-	"path/filepath"
-	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
-// counted tells when a request has ended.
-type counted struct {
-	http.Handler
-
-	ended chan struct{}
-}
-
-func (c *counted) ServeHTTP(
-	writer http.ResponseWriter, request *http.Request,
-) {
-	c.Handler.ServeHTTP(writer, request)
-	close(c.ended)
-}
-
-// serveDeaf serves a CSMS that opens WebSockets and then does nothing, not
-// even when the station goes away.
-func serveDeaf(t *testing.T) string {
+// overLine returns the side of the relay of a connection to a station.
+func overLine(t *testing.T, conn net.Conn) *slowConn {
 	t.Helper()
 
-	over := make(chan struct{})
-	csms := httptest.NewServer(http.HandlerFunc(
-		func(writer http.ResponseWriter, _ *http.Request) {
-			writer.Header().Set("Connection", "Upgrade")
-			writer.Header().Set("Upgrade", "websocket")
-			writer.WriteHeader(http.StatusSwitchingProtocols)
+	ctx, end := context.WithCancel(t.Context())
+	t.Cleanup(end)
 
-			conn, _, err := http.NewResponseController(writer).Hijack()
-			if err != nil {
-				t.Error(err)
-
-				return
-			}
-
-			<-over
-
-			_ = conn.Close() // the test is over
-		}))
-
-	t.Cleanup(func() {
-		close(over)
-		csms.Close()
-	})
-
-	return "ws" + strings.TrimPrefix(csms.URL, "http") + "/"
+	return &slowConn{Conn: conn, line: newLine(), ctx: ctx, end: end}
 }
 
-// The relay lets go of the CSMS when the station goes away. A station that
-// connects again and again would use up its files.
-func TestGate_endsWithTheStation(t *testing.T) {
+// A cut also ends the connection of a station that reads nothing, while the
+// relay has bytes of the CSMS for it.
+func TestGate_shutWhileTheStationReadsNothing(t *testing.T) {
 	t.Parallel()
 
-	const limit = 5 * time.Second
+	synctest.Test(t, func(t *testing.T) {
+		station, end := net.Pipe()
+		stationSide := overLine(t, end)
+		csms, csmsSide := net.Pipe()
+		passing := newGate(newLine())
 
-	started, err := Start(t.Context(), serveDeaf(t),
-		filepath.Join(t.TempDir(), "address"))
-	if err != nil {
-		t.Fatal(err)
+		if !passing.keep(csmsSide, stationSide, passing.count()) {
+			t.Fatal("the network is down")
+		}
+
+		done := make(chan struct{})
+
+		go func() {
+			defer close(done)
+
+			pass(stationSide, stationSide, csmsSide)
+		}()
+
+		_, err := csms.Write([]byte("a call"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		synctest.Wait() // the relay waits for the station now
+		passing.shut()
+
+		select {
+		case <-done:
+		case <-time.After(drainLimit + time.Second):
+			t.Error("the connection of the station is still open")
+		}
+
+		_ = station.Close() // ends pass in any case
+
+		<-done
+	})
+}
+
+// A cut also refuses a station that was still connecting, when the network is
+// back before its connection is there.
+func TestGate_cutWhileConnecting(t *testing.T) {
+	t.Parallel()
+
+	end, csms := net.Pipe()
+	station := overLine(t, end)
+	passing := newGate(newLine())
+
+	before := passing.count()
+	passing.shut()
+	passing.reopen()
+
+	if passing.keep(csms, station, before) {
+		t.Error("the connection from before the cut is open")
 	}
 
-	defer started.Close()
-
-	ended := make(chan struct{})
-
-	started.gate.mu.Lock() // the gate locks it before it uses the handler
-	started.gate.Handler = &counted{
-		Handler: started.gate.Handler, ended: ended,
-	}
-	started.gate.mu.Unlock()
-
-	var dialer net.Dialer
-
-	conn, err := dialer.DialContext(t.Context(), network,
-		started.listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, _ = io.WriteString(conn, "GET / HTTP/1.1\r\nHost: localhost\r\n"+
-		"Upgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
-
-	answer, err := http.ReadResponse(bufio.NewReader(conn), nil)
-	if err != nil || answer.StatusCode != http.StatusSwitchingProtocols {
-		t.Fatalf("got %+v, %v, want 101", answer, err)
-	}
-
-	_ = answer.Body.Close() // it has none
-	_ = conn.Close()        // the station goes away
-
-	select {
-	case <-ended:
-	case <-time.After(limit):
-		t.Error("the connection to the CSMS stays open")
+	if !passing.keep(csms, station, passing.count()) {
+		t.Error("the connection from after the cut is refused")
 	}
 }

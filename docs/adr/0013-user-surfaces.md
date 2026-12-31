@@ -27,7 +27,8 @@ feature added once works everywhere.
 
 Rules for the CLI:
 
-- Every action the TUI and the web page offer is also a CLI command.
+- Every action the TUI and the web page offer is also a CLI command. For the TUI
+  the reverse is true too ([ADR 0024](0024-same-operations-in-tui-and-cli.md)).
 - Output is plain text by default and JSON with `--output json`.
 - Exit codes are stable and documented, so scripts can rely on them.
 - `vevse run <file>` runs a list of commands from a file, one per line, for

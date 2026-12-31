@@ -21,6 +21,8 @@ const (
 	eventsPane
 	// detailPane stands above the messages. It never has the focus.
 	detailPane
+	// actionsPane stands in the place of the side panes.
+	actionsPane
 )
 
 // The sizes of the panes, in cells.
@@ -61,6 +63,10 @@ func (m *Model) boxes() []box {
 	}
 	right := m.width - side
 
+	if m.side == actionsPane {
+		boxes = []box{{actionsPane, none, 1, side, height}}
+	}
+
 	if m.side == fleetPane {
 		return append(boxes, box{mainPane, side, 1, right, height})
 	}
@@ -90,6 +96,12 @@ func (m *Model) goBy(steps int) {
 		return
 	}
 
+	if m.focus == actionsPane {
+		m.focus = mainPane // it stays on the screen
+
+		return
+	}
+
 	place := int(m.focus-fleetPane) + steps + sides
 	m.goTo(fleetPane + pane(place%sides))
 }
@@ -101,6 +113,8 @@ func (m *Model) goBack() {
 		m.goTo(m.side)
 	case m.isZoomed:
 		m.isZoomed = false
+	case m.focus == actionsPane:
+		m.goTo(stationsPane)
 	case m.filter.Value() != "":
 		m.filter.Reset()
 	default:
@@ -140,6 +154,8 @@ func (m *Model) pressMove(msg tea.KeyPressMsg) {
 	case m.focus == eventsPane:
 		m.events, _ = m.events.Update(msg)
 		m.selectEvent()
+	case m.focus == actionsPane:
+		m.moveActions(msg)
 	case m.side == fleetPane:
 		m.answers, _ = m.answers.Update(msg)
 	case m.traffic != nil:
@@ -157,6 +173,8 @@ func (m *Model) wheel(target pane, lines int) {
 	case target == eventsPane:
 		m.events.SetCursor(m.events.Cursor() + lines)
 		m.selectEvent()
+	case target == actionsPane:
+		m.actions.SetCursor(m.actions.Cursor() + lines)
 	case target == mainPane && m.side == fleetPane:
 		m.answers.SetCursor(m.answers.Cursor() + lines)
 	case target == mainPane && m.traffic != nil:
@@ -178,7 +196,7 @@ func (p pane) name() string { return strconv.Itoa(int(p)) }
 func (m *Model) point(msg tea.MouseMsg) tea.Cmd {
 	const lines = 3
 
-	if m.isTooSmall() || m.form != nil || m.fleet == nil && m.menu == nil {
+	if m.isTooSmall() || m.form != nil || m.isEmpty() && m.menu == nil {
 		return nil
 	}
 
@@ -228,6 +246,12 @@ func (m *Model) click(hit lipgloss.LayerHit, y int) tea.Cmd {
 		return nil
 	default:
 		number, err := strconv.Atoi(hit.ID())
+		if err == nil && pane(number) == actionsPane {
+			m.goTo(actionsPane)
+
+			return m.clickAction(line)
+		}
+
 		if err == nil {
 			m.clickPane(pane(number), line)
 		}

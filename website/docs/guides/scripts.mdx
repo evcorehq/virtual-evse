@@ -1,0 +1,76 @@
+---
+title: Scripts
+description: Write a charging session as a text file, and run it at up to ten times the speed.
+sidebar_position: 3
+---
+
+import {Example} from '@site/src/components/Example';
+
+# Scripts
+
+A script is a text file with one action per line, in the words of the commands. This
+one is a full session:
+
+<Example file="examples/session.txt" />
+
+```bash
+vevse run examples/session.txt --station cp001 --id AABBCCDD
+```
+
+`token` shows the card of `--id`. `token DEADBEEF` shows another one.
+
+## Wait for time, or for an event
+
+- `wait 5m` waits for that time.
+- `wait-for ChargingStarted 60s` waits until the event comes, for at most 60 seconds.
+  If it does not come, the script fails.
+
+Use `wait-for` after `token`: it takes as long as your CSMS needs. Every event is in
+[Script actions](../reference/actions.md#events).
+
+## Make it faster
+
+`--speed` takes 1 to 10 and shortens `wait`:
+
+| `--speed` | `wait 5m` takes | `wait-for … 60s` waits at most |
+| --- | --- | --- |
+| 1 (the default) | 5 minutes | 60 seconds |
+| 5 | 1 minute | 60 seconds |
+| 10 | 30 seconds | 60 seconds |
+
+EVerest and your CSMS keep real time. So at 10x a charge delivers about a tenth of the
+energy, and sends about a tenth of the meter values.
+
+## When it fails
+
+The script stops at the first action that fails, and `vevse run` ends with exit code
+1. A card that the CSMS refuses is such a case: `ChargingStarted` never comes.
+
+A script does not check the OCPP messages. For a verdict on them, use the
+[CI script](./ci.mdx) or [Octane](https://evcorehq.github.io/octane/).
+
+## Two scripts to start from
+
+A wrong card first, then the right one:
+
+```text title="wrong-card.txt"
+plug-in
+token DEADBEEF
+wait 20s
+token
+wait-for ChargingStarted 60s
+wait 5m
+unplug
+```
+
+A power cut in the middle of a charge:
+
+```text title="power-cut.txt"
+plug-in
+token
+wait-for ChargingStarted 60s
+wait 2m
+reboot
+```
+
+After the boot the station ends the transaction with the reason `PowerLoss`.

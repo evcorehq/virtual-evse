@@ -7,11 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/backend"
@@ -112,9 +112,10 @@ type Config struct {
 	// Demand is the power a newly plugged-in car draws.
 	Demand carsim.Demand
 	// Relay puts a relay between the station and the CSMS, so that
-	// [Station.NetworkDown] can cut the connection. The station then
-	// connects to an address on the loopback, which its OCPP settings
-	// show. It needs EVerest on this host, and security profile 0 or 1.
+	// [Station.NetworkDown] can cut the connection. It works with every
+	// security profile, and the OCPP settings of the station do not change:
+	// EVerest finds the relay in its environment. It needs EVerest on this
+	// host.
 	Relay bool
 }
 
@@ -127,11 +128,6 @@ func (c Config) validate() error {
 	err = c.Demand.Validate()
 	if err != nil {
 		return fmt.Errorf(wrapTwo, ErrInvalidConfig, err)
-	}
-
-	if c.Relay && c.Profile.SecurityProfile > profile.SecurityProfileBasic {
-		return fmt.Errorf("%w: the relay needs security profile 0 or 1",
-			ErrInvalidConfig)
 	}
 
 	return c.validateHost()
@@ -177,6 +173,12 @@ type Station struct {
 	stop     context.CancelFunc
 	done     chan struct{}
 	relay    *relay.Relay
+	faults   []FaultAt
+	// restart is the last boot after EVerest ended by itself. It is nil
+	// without one that runs.
+	restart *restart
+	// hasEnded tells that the last such boot failed.
+	hasEnded atomic.Bool
 
 	// run has the message logs since Start. A reboot does not end it.
 	run *ocppfile.Run
@@ -198,12 +200,15 @@ func New(cfg Config) (*Station, error) {
 		cfg:      cfg,
 		mu:       sync.Mutex{},
 		starting: false,
+		hasEnded: atomic.Bool{},
 		bus:      nil,
 		demand:   map[int]carsim.Demand{},
 		cars:     map[int]bool{},
 		stop:     nil,
 		done:     nil,
 		relay:    nil,
+		faults:   nil,
+		restart:  nil,
 		run:      nil,
 		watchMu:  sync.Mutex{},
 		watchers: map[*watcher]struct{}{},
@@ -223,6 +228,15 @@ func (s *Station) Profile() profile.Profile {
 // reported neither would make Start wait until ctx ends. ctx bounds the
 // whole start; give it a minute or more, since EVerest takes tens of
 // seconds to boot.
+//
+// When the CSMS sends a Reset, EVerest ends, and the station boots again by
+// itself. That is as after [Station.Reboot]: no car is plugged in, and the
+// channels of [Station.Events] close. Until every EVSE is up again, the other
+// methods answer [ErrNotRunning]. The same happens when EVerest ends for
+// another reason. A station that is not up within 5 minutes is stopped.
+//
+// Start applies every setting of the profile. When they are not those of the
+// last start in this folder, EVerest forgets what the CSMS configured.
 func (s *Station) Start(ctx context.Context) error {
 	s.mu.Lock()
 	if s.bus != nil || s.starting {
@@ -232,10 +246,15 @@ func (s *Station) Start(ctx context.Context) error {
 	}
 
 	s.starting = true
+	s.hasEnded.Store(false)
 	s.run = ocppfile.NewRun(s.logDir())
 	s.mu.Unlock()
 
-	err := s.openRelay(ctx)
+	err := s.writeCertificates()
+	if err == nil {
+		err = s.openRelay(ctx)
+	}
+
 	if err != nil {
 		return s.finishStart(err)
 	}
@@ -243,18 +262,32 @@ func (s *Station) Start(ctx context.Context) error {
 	return s.finishStart(s.boot(ctx))
 }
 
+// HasEnded reports whether EVerest ended by itself and did not come back, so
+// the station does not run although nobody stopped it. The next Start clears
+// it.
+func (s *Station) HasEnded(context.Context) bool { return s.hasEnded.Load() }
+
 // Stop powers the station off. It keeps the station folder, which holds
 // the logs and the OCPP databases, so the next Start boots the same
-// station again.
+// station again. It also ends a restart after a Reset.
 func (s *Station) Stop(ctx context.Context) error {
-	s.mu.Lock()
+	wasRestarting, err := s.lockIdle(ctx, (*restart).cut)
+	if err != nil {
+		return err
+	}
 	defer s.mu.Unlock()
 
-	if s.bus == nil {
+	switch {
+	case s.bus != nil:
+	case wasRestarting:
+		s.hasEnded.Store(false) // this stop ended the restart
+
+		return nil // it ended without a station
+	default:
 		return ErrNotRunning
 	}
 
-	err := s.halt(ctx)
+	err = s.halt(ctx)
 	s.endMessages() // after the last message that EVerest logs
 	s.closeRelay()
 
@@ -268,7 +301,11 @@ func (s *Station) Stop(ctx context.Context) error {
 // those of [Station.Messages] go on. When Reboot fails, the station is
 // stopped, except for [ErrNotRunning], which changes nothing.
 func (s *Station) Reboot(ctx context.Context) error {
-	s.mu.Lock()
+	_, err := s.lockIdle(ctx, func(*restart) {})
+	if err != nil {
+		return err
+	}
+
 	if s.bus == nil {
 		s.mu.Unlock()
 
@@ -276,7 +313,7 @@ func (s *Station) Reboot(ctx context.Context) error {
 	}
 
 	s.starting = true
-	err := s.halt(ctx)
+	err = s.halt(ctx)
 	s.mu.Unlock()
 
 	if err != nil {
@@ -465,30 +502,63 @@ func (s *Station) finishStart(err error) error {
 	return err
 }
 
-// boot starts EVerest and connects to it.
+// boot starts EVerest and connects to it. EVerest can end before it is ready,
+// as after an early Reset from the CSMS. Then boot starts it again, until ctx
+// ends.
 func (s *Station) boot(ctx context.Context) error {
 	err := s.writeFiles()
 	if err != nil {
 		return err
 	}
 
-	err = s.cfg.Runtime.Start(ctx, backend.Station{
+	for {
+		err = s.bootOnce(ctx)
+		if !errors.Is(err, errExited) {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %w: %w", ErrNotReady, ctx.Err(), err)
+		case <-time.After(dialRetry):
+		}
+	}
+}
+
+// bootOnce starts EVerest and connects to it. It returns errExited when
+// EVerest ended meanwhile.
+func (s *Station) bootOnce(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	exited := make(chan struct{})
+
+	err := s.cfg.Runtime.Start(ctx, backend.Station{
 		Name:      s.name(),
 		ConfigDir: s.cfg.Dir,
-		Env:       nil,
+		Env:       s.environment(),
+		OnExit: func() {
+			close(exited)
+			cancel()
+		},
 	})
 	if err != nil {
 		return fmt.Errorf("station: start EVerest: %w", err)
 	}
 
-	err = s.connect(ctx)
-	if err != nil {
-		s.stopRuntime(ctx)
-
-		return err
+	err = s.connect(ctx, exited)
+	if err == nil {
+		return nil
 	}
 
-	return nil
+	s.stopRuntime(ctx)
+
+	select {
+	case <-exited:
+		return errExited
+	default:
+		return err
+	}
 }
 
 // endMessages ends the message streams once. The caller holds mu.
@@ -504,6 +574,7 @@ func (s *Station) halt(ctx context.Context) error {
 	_ = s.bus.Close() // the runtime stop below is what matters
 	s.bus = nil
 	clear(s.cars) // the simulated car restarts too
+	s.faults = nil
 	s.stop()
 	<-s.done
 
@@ -517,8 +588,10 @@ func (s *Station) halt(ctx context.Context) error {
 
 // connect dials the broker, retrying while EVerest starts, subscribes to
 // the events, waits for the ready heartbeats and starts forward. That ends
-// the start: the station is running.
-func (s *Station) connect(ctx context.Context) error {
+// the start: the station is running. When exited closes later, it restarts.
+func (s *Station) connect(
+	ctx context.Context, exited <-chan struct{},
+) error {
 	bus, err := s.dial(ctx)
 	if err != nil {
 		return err
@@ -560,6 +633,7 @@ func (s *Station) connect(ctx context.Context) error {
 	s.mu.Unlock()
 
 	go s.forward(loopCtx, beats, events, done)
+	go s.awaitExit(loopCtx, exited)
 
 	return nil
 }
@@ -657,33 +731,21 @@ func (s *Station) name() string {
 }
 
 func (s *Station) writeFiles() error {
-	files, err := render.Render(s.profileInside(), s.cfg.everestDir())
+	files, err := render.Render(s.cfg.Profile, s.cfg.everestDir())
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
 
-	err = errors.Join(os.MkdirAll(s.cfg.Dir, dirMode), s.removeSettings())
+	err = errors.Join(os.MkdirAll(s.cfg.Dir, dirMode),
+		s.forgetSettings(files), s.removeSettings(files))
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
 
 	for name, data := range files {
-		err = os.WriteFile(filepath.Join(s.cfg.Dir, name), data, fileMode)
+		err = s.replace(name, data)
 		if err != nil {
 			return fmt.Errorf(wrapStation, err)
-		}
-	}
-
-	return nil
-}
-
-// removeSettings removes the settings of an earlier start. EVerest would also
-// read those of another OCPP version.
-func (s *Station) removeSettings() error {
-	for _, name := range []string{render.OCPP16File, render.DeviceModelFile} {
-		err := os.Remove(filepath.Join(s.cfg.Dir, name))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err //nolint:wrapcheck // the caller wraps it
 		}
 	}
 

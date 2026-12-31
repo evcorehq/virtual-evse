@@ -45,8 +45,10 @@ everest_api/1/auth_token_provider/token_api/m2e/provided_token
 | Name | What it is |
 | --- | --- |
 | [`APITopic`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#APITopic) | APITopic returns the topic of a versioned EVerest API message, for example everest_api/1/evse_manager_consumer/evse_api_1/e2m/session_event. |
+| [`BoardErrorTopic`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#BoardErrorTopic) | BoardErrorTopic returns the topic on which the simulated power board of a connector takes its faults (YetiSimulator.cpp, everest-core 2026.10.0). |
 | [`CarTopic`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarTopic) | CarTopic returns the command topic of the simulated car on a connector, for example everest_external/nodered/1/carsim/cmd/enable. |
 | [`Match`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#Match) | Match reports whether topic matches the topic filter, with the wildcards + (one level) and # (this level and every level below) of MQTT 3.1.1 section 4.7. |
+| [`ModuleErrorTopic`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#ModuleErrorTopic) | ModuleErrorTopic returns the topic on which a module of EVerest tells the others about an error of one of its implementations. |
 | [`CarCommand`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarCommand) | CarCommand is a command topic of the simulated car. |
 | [`CarEnable`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarEnable) | The command topics of the simulated car (EvManager, car_simulatorImpl.cpp, everest-core 2026.10.0). |
 | [`CarExecuteChargingSession`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/mqtt#CarExecuteChargingSession) | The command topics of the simulated car (EvManager, car_simulatorImpl.cpp, everest-core 2026.10.0). |

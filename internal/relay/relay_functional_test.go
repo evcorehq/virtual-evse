@@ -6,15 +6,15 @@ package relay_test
 
 import (
 	"bufio"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
-	"path/filepath"
-	"strings"
+	"regexp"
 	"testing"
 	"time"
 
@@ -23,75 +23,67 @@ import (
 
 const (
 	limit = 5 * time.Second
-	// pause is how long a test waits for something that must not happen.
-	pause   = 50 * time.Millisecond
-	oneFile = 1
-	// oneRequest is what a test reads at most.
-	oneRequest = 1
-	hello      = "hello\n"
-	// tooLong is more than a file name can have.
-	tooLong     = 300
-	addressFile = "address"
-	addressMode = 0o600
-	// csmsName is the name of the CSMS in its URL. Its Host and Origin
-	// must arrive as this name, also without the port.
-	csmsName = "localhost"
+	hello = "hello\n"
+	// oneRead is what a test reads at most.
+	oneRead = 1
+	// port is the group of the port in the name of the proxy.
+	port    = 1
+	network = "tcp"
+	// deadCSMS has nobody who listens.
+	deadCSMS = "127.0.0.1:1"
+
+	theCSMS    = "the CSMS"
+	theStation = "the station"
 )
 
-// serveCSMS serves a CSMS that echoes each line after the handshake, and
-// passes on each request that it got. It returns its URL.
-func serveCSMS(t *testing.T) (string, <-chan *http.Request) {
+// serveCSMS serves a CSMS and returns its address. It passes on each
+// connection that it gets.
+func serveCSMS(t *testing.T) (string, <-chan net.Conn) {
 	t.Helper()
 
-	return serveCSMSWith(t, func(conn net.Conn, both io.Reader) {
-		_, _ = io.Copy(conn, both) // until the relay closes it
-	})
-}
+	var config net.ListenConfig
 
-// serveCSMSWith is serveCSMS with another use of the connection.
-func serveCSMSWith(
-	t *testing.T, use func(conn net.Conn, both io.Reader),
-) (string, <-chan *http.Request) {
-	t.Helper()
-
-	got := make(chan *http.Request, oneRequest)
-	csms := httptest.NewServer(http.HandlerFunc(
-		func(writer http.ResponseWriter, request *http.Request) {
-			got <- request
-
-			writer.Header().Set("Connection", "Upgrade")
-			writer.Header().Set("Upgrade", "websocket")
-			writer.WriteHeader(http.StatusSwitchingProtocols)
-
-			conn, both, err := http.NewResponseController(writer).Hijack()
-			if err != nil {
-				t.Error(err)
-
-				return
-			}
-			defer func() { _ = conn.Close() }()
-
-			use(conn, both)
-		}))
-	t.Cleanup(csms.Close)
-
-	_, port, err := net.SplitHostPort(csms.Listener.Addr().String())
+	listener, err := config.Listen(t.Context(), network, "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return "ws://" + csmsName + ":" + port + "/ocpp/", got
+	t.Cleanup(func() { _ = listener.Close() })
+
+	got := make(chan net.Conn)
+
+	go accept(t, listener, got)
+
+	return listener.Addr().String(), got
 }
 
-// wsURL returns the WebSocket URL of a CSMS.
-func wsURL(csms *httptest.Server) string {
-	return "ws" + strings.TrimPrefix(csms.URL, "http") + "/"
-}
-
-func startRelay(t *testing.T, csmsURL, path string) *relay.Relay {
+// accept passes on the connections of a listener until the test is over.
+func accept(t *testing.T, listener net.Listener, got chan<- net.Conn) {
 	t.Helper()
 
-	started, err := relay.Start(t.Context(), csmsURL, path)
+	defer close(got)
+
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+
+		t.Cleanup(func() { _ = conn.Close() })
+
+		_ = conn.SetDeadline(time.Now().Add(limit)) // a read reports it
+
+		select {
+		case got <- conn:
+		case <-t.Context().Done():
+		}
+	}
+}
+
+func startRelay(t *testing.T) *relay.Relay {
+	t.Helper()
+
+	started, err := relay.Start(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,18 +100,34 @@ type connection struct {
 	reader *bufio.Reader
 }
 
-// dial opens a connection to the relay, without a handshake.
-func dial(t *testing.T, to string) *connection {
+// addressOf returns the address of the relay, as libwebsockets 5.0.0 finds
+// it: it takes the port after the first colon, and the whole text is a name
+// of this host.
+func addressOf(t *testing.T, started *relay.Relay) string {
 	t.Helper()
 
-	target, err := url.Parse(to)
-	if err != nil {
-		t.Fatal(err)
+	proxy := started.Env()[relay.EnvProxy]
+
+	parts := regexp.MustCompile(
+		`^localhost:(\d+)\.localhost$`).FindStringSubmatch(proxy)
+	if parts == nil {
+		t.Fatalf("the proxy is %q", proxy)
 	}
+
+	return net.JoinHostPort("127.0.0.1", parts[port])
+}
+
+// connect asks the relay for a connection to a CSMS. It returns the error
+// that the relay answers.
+func connect(
+	t *testing.T, started *relay.Relay, method, csms string,
+) (*connection, error) {
+	t.Helper()
 
 	var dialer net.Dialer
 
-	conn, err := dialer.DialContext(t.Context(), "tcp", target.Host)
+	conn, err := dialer.DialContext(t.Context(), network,
+		addressOf(t, started))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,376 +136,217 @@ func dial(t *testing.T, to string) *connection {
 
 	_ = conn.SetDeadline(time.Now().Add(limit)) // a later read reports it
 
-	return &connection{Conn: conn, reader: bufio.NewReader(conn)}
-}
+	opened := &connection{Conn: conn, reader: bufio.NewReader(conn)}
 
-// connect opens a connection and does the handshake. It returns the error
-// of the handshake.
-func connect(t *testing.T, to string) (*connection, error) {
-	t.Helper()
+	_, _ = io.WriteString(conn, method+" "+csms+" HTTP/1.1\r\nHost: localhost"+
+		"\r\nUser-agent: lws\r\n\r\n") // the answer tells
 
-	opened := dial(t, to)
-
-	return opened, opened.handshake()
-}
-
-// request sends the handshake as EVerest does: without the port in Host and
-// Origin.
-func (c *connection) request() {
-	_, _ = c.Write([]byte("GET /ocpp/cp001 HTTP/1.1\r\n" +
-		"Host: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\n" +
-		"Upgrade: websocket\r\nConnection: Upgrade\r\n" +
-		"Authorization: Basic Y3AwMDE6c2VjcmV0\r\n" +
-		"Sec-WebSocket-Protocol: ocpp1.6\r\n\r\n"))
-}
-
-// handshake sends the handshake and reads the answer.
-func (c *connection) handshake() error {
-	c.request()
-
-	answer, err := http.ReadResponse(c.reader, nil)
+	answer, err := http.ReadResponse(opened.reader,
+		&http.Request{Method: method}) //nolint:exhaustruct_v5 // no more
 	if err != nil {
-		return err //nolint:wrapcheck // the test reads it
+		t.Fatal(err)
 	}
 
 	_ = answer.Body.Close() // it has none
 
-	if answer.StatusCode != http.StatusSwitchingProtocols {
-		return errors.New(answer.Status) //nolint:err113 // see above
+	if answer.StatusCode != http.StatusOK {
+		return opened, errors.New(answer.Status) //nolint:err113 // a test
 	}
 
-	return nil
+	return opened, nil
 }
 
-// echo sends a line and reads it back.
-func (c *connection) echo() error {
-	_, err := c.Write([]byte(hello))
+func open(
+	t *testing.T, started *relay.Relay, csms string,
+) *connection {
+	t.Helper()
+
+	opened, err := connect(t, started, http.MethodConnect, csms)
 	if err != nil {
-		return err //nolint:wrapcheck // the test reads it
+		t.Fatal(err)
 	}
 
-	line, err := c.reader.ReadString('\n')
-	if err == nil && line != hello {
-		return errors.New(line) //nolint:err113 // the test reads it
-	}
+	return opened
+}
 
-	return err //nolint:wrapcheck // the test reads it
+// expectLine checks what arrives.
+func expectLine(t *testing.T, where string, from io.Reader) {
+	t.Helper()
+
+	got := make([]byte, len(hello))
+
+	_, err := io.ReadFull(from, got)
+	if err != nil || string(got) != hello {
+		t.Errorf("%s got %q, %v", where, got, err)
+	}
+}
+
+// expectEnd checks that a connection has ended, and without a TCP reset for
+// the station.
+func expectEnd(t *testing.T, where string, from io.Reader) {
+	t.Helper()
+
+	_, err := from.Read(make([]byte, oneRead))
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("%s: got %v, want the end", where, err)
+	}
 }
 
 func TestRelay_passesOn(t *testing.T) {
 	t.Parallel()
 
-	csmsURL, got := serveCSMS(t)
-	started := startRelay(t, csmsURL, filepath.Join(t.TempDir(), addressFile))
+	csms, got := serveCSMS(t)
+	station := open(t, startRelay(t), csms)
+	inside := <-got
 
-	conn, err := connect(t, started.URL())
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, _ = io.WriteString(station, hello) // the other side tells
 
-	err = conn.echo()
+	expectLine(t, theCSMS, inside)
+
+	_, _ = io.WriteString(inside, hello) // see above
+
+	expectLine(t, theStation, station.reader)
+}
+
+// The relay has no certificate: the station checks the one of the CSMS.
+func TestRelay_tls(t *testing.T) {
+	t.Parallel()
+
+	csms := httptest.NewTLSServer(http.NotFoundHandler())
+	defer csms.Close()
+
+	roots := x509.NewCertPool()
+	roots.AddCert(csms.Certificate())
+
+	started := startRelay(t)
+	started.Degrade(bad(delay, nothing, nothing)) // it works too
+
+	station := open(t, started, csms.Listener.Addr().String())
+
+	//nolint:exhaustruct_v5 // the defaults of crypto/tls
+	secured := tls.Client(station.Conn, &tls.Config{
+		RootCAs: roots, ServerName: "example.com",
+		MinVersion: tls.VersionTLS12,
+	})
+
+	err := secured.HandshakeContext(t.Context())
 	if err != nil {
 		t.Error(err)
-	}
-
-	request := <-got
-	if request.Host != csmsName || request.URL.Path != "/ocpp/cp001" {
-		t.Errorf("CSMS got %s at %s", request.URL, request.Host)
-	}
-
-	for name, want := range map[string]string{
-		"Origin":                 "http://" + csmsName,
-		"Authorization":          "Basic Y3AwMDE6c2VjcmV0",
-		"Sec-WebSocket-Protocol": "ocpp1.6",
-		"X-Forwarded-For":        "",
-		"User-Agent":             "",
-	} {
-		if value := request.Header.Get(name); value != want {
-			t.Errorf("%s: got %q, want %q", name, value, want)
-		}
 	}
 }
 
 func TestRelay_down(t *testing.T) {
 	t.Parallel()
 
-	csmsURL, got := serveCSMS(t)
-	started := startRelay(t, csmsURL, filepath.Join(t.TempDir(), addressFile))
+	csms, got := serveCSMS(t)
+	started := startRelay(t)
+	station := open(t, started, csms)
+	inside := <-got
 
-	conn, err := connect(t, started.URL())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	<-got
 	started.Down()
 	started.Down() // twice is fine
 
-	err = conn.echo()
-	if err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Errorf("open connection: got %v, want its end", err)
+	// What the station still sends goes nowhere, and makes no TCP reset.
+	_, err := io.WriteString(station, hello)
+	if err != nil {
+		t.Error(err)
 	}
 
-	_, err = connect(t, started.URL())
-	if err == nil {
-		t.Error("a new connection passes while the network is down")
+	expectEnd(t, "the open connection", station.reader)
+
+	_, err = inside.Read(make([]byte, oneRead))
+	if err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("the CSMS: got %v, want the end", err)
 	}
+
+	refused, err := connect(t, started, http.MethodConnect, csms)
+	if err == nil || err.Error() != "503 Service Unavailable" {
+		t.Errorf("a new connection: got %v, want 503", err)
+	}
+
+	expectEnd(t, "a new connection", refused.reader)
 
 	started.Up()
+	open(t, started, csms)
+}
 
-	conn, err = connect(t, started.URL())
-	if err != nil {
-		t.Fatal(err)
+// A CSMS that does not answer gives the station an answer and an end.
+func TestRelay_noCSMS(t *testing.T) {
+	t.Parallel()
+
+	refused, err := connect(t, startRelay(t), http.MethodConnect, deadCSMS)
+	if err == nil || err.Error() != "502 Bad Gateway" {
+		t.Errorf("got %v, want 502", err)
 	}
 
-	err = conn.echo()
-	if err != nil {
-		t.Errorf("after the network came back: %v", err)
+	expectEnd(t, "after the answer", refused.reader)
+}
+
+// The relay is for the WebSocket connection of the station only.
+func TestRelay_otherMethod(t *testing.T) {
+	t.Parallel()
+
+	_, err := connect(t, startRelay(t), http.MethodGet, "/")
+	if err == nil || err.Error() != "405 Method Not Allowed" {
+		t.Errorf("got %v, want 405", err)
 	}
 }
 
-// A close before the request arrives is a TCP reset for the station, and
-// EVerest can stop for ever at a reset of a new connection.
-func TestRelay_downReadsTheRequest(t *testing.T) {
+// The relay lets go of the CSMS when the station goes away, also when the
+// CSMS does nothing. A station that connects again and again would use up its
+// files.
+func TestRelay_stationLeaves(t *testing.T) {
 	t.Parallel()
 
-	csmsURL, _ := serveCSMS(t)
-	started := startRelay(t, csmsURL, filepath.Join(t.TempDir(), addressFile))
+	csms, got := serveCSMS(t)
+	station := open(t, startRelay(t), csms)
+	inside := <-got
 
-	early := dial(t, started.URL())
+	_ = station.Close() // the station goes away
 
-	started.Down()
-
-	for name, conn := range map[string]*connection{
-		"opened before the cut": early,
-		"opened after the cut":  dial(t, started.URL()),
-	} {
-		_ = conn.SetReadDeadline(time.Now().Add(pause)) // the read reports it
-
-		_, err := conn.Read(make([]byte, oneRequest))
-		if !errors.Is(err, os.ErrDeadlineExceeded) {
-			t.Errorf("%s: got %v before the request, want no end", name, err)
-		}
-
-		_ = conn.SetReadDeadline(time.Now().Add(limit)) // see above
-
-		err = conn.handshake()
-		if !errors.Is(err, io.ErrUnexpectedEOF) {
-			t.Errorf("%s: got %v, want an end without a reset", name, err)
-		}
-	}
-}
-
-// A cut also ends a connection that waits for the answer of the CSMS.
-func TestRelay_downDuringTheHandshake(t *testing.T) {
-	t.Parallel()
-
-	asked := make(chan struct{})
-	csms := httptest.NewServer(http.HandlerFunc(
-		func(_ http.ResponseWriter, request *http.Request) {
-			close(asked)
-			<-request.Context().Done() // it never answers
-		}))
-	t.Cleanup(csms.Close)
-
-	started := startRelay(t, wsURL(csms),
-		filepath.Join(t.TempDir(), addressFile))
-
-	go func() {
-		<-asked
-		started.Down()
-	}()
-
-	_, err := connect(t, started.URL())
-	if !errors.Is(err, io.ErrUnexpectedEOF) {
-		t.Errorf("got %v, want the end of the connection", err)
-	}
-}
-
-// A CSMS that refuses the handshake keeps no connection.
-func TestRelay_refused(t *testing.T) {
-	t.Parallel()
-
-	closed := make(chan struct{})
-	csms := httptest.NewUnstartedServer(http.HandlerFunc(
-		func(writer http.ResponseWriter, _ *http.Request) {
-			writer.WriteHeader(http.StatusUnauthorized)
-		}))
-	csms.Config.ConnState = func(_ net.Conn, state http.ConnState) {
-		if state == http.StateClosed {
-			close(closed) // there is only one connection
-		}
-	}
-
-	csms.Start()
-	t.Cleanup(csms.Close)
-
-	started := startRelay(t, wsURL(csms),
-		filepath.Join(t.TempDir(), addressFile))
-
-	_, err := connect(t, started.URL())
-	if err == nil || !strings.Contains(err.Error(), "401") {
-		t.Errorf("got %v, want 401", err)
-	}
-
-	select {
-	case <-closed:
-	case <-time.After(limit):
-		t.Error("the connection to the CSMS stays open")
-	}
-}
-
-// A CSMS can answer in parts, also when it refuses the handshake.
-func TestRelay_refusedInParts(t *testing.T) {
-	t.Parallel()
-
-	over := make(chan struct{})
-	csms := httptest.NewServer(http.HandlerFunc(
-		func(writer http.ResponseWriter, _ *http.Request) {
-			writer.WriteHeader(http.StatusUnauthorized)
-			_, _ = io.WriteString(writer, hello)
-			_ = http.NewResponseController(writer).Flush() // the test sees it
-
-			<-over // there is more to come
-		}))
-
-	t.Cleanup(csms.Close)
-	t.Cleanup(func() { close(over) })
-
-	started := startRelay(t, wsURL(csms),
-		filepath.Join(t.TempDir(), addressFile))
-
-	conn := dial(t, started.URL())
-	conn.request()
-
-	line, err := conn.reader.ReadString('\n')
-	if !strings.Contains(line, "401") {
-		t.Errorf("got %q, %v, want 401", line, err)
-	}
+	expectEnd(t, theCSMS, inside)
 }
 
 // A CSMS that closes its side still gets what the station sends.
 func TestRelay_halfClosed(t *testing.T) {
 	t.Parallel()
 
-	lines := make(chan string, oneRequest)
-	target, _ := serveCSMSWith(t, func(conn net.Conn, both io.Reader) {
-		defer close(lines)
+	csms, got := serveCSMS(t)
+	station := open(t, startRelay(t), csms)
+	inside := <-got
 
-		half, isTCP := conn.(*net.TCPConn)
-		if !isTCP {
-			t.Error("no TCP connection")
-
-			return
-		}
-
-		_ = half.CloseWrite() // the station sees it
-
-		line, _ := bufio.NewReader(both).ReadString('\n')
-		lines <- line // empty on an error
-	})
-	started := startRelay(t, target, filepath.Join(t.TempDir(), addressFile))
-
-	conn, err := connect(t, started.URL())
-	if err != nil {
-		t.Fatal(err)
+	half, isTCP := inside.(*net.TCPConn)
+	if !isTCP {
+		t.Fatal("no TCP connection")
 	}
 
-	_, err = conn.reader.ReadByte()
-	if !errors.Is(err, io.EOF) {
-		t.Errorf("got %v, want the end", err)
-	}
+	_ = half.CloseWrite() // the station sees it
 
-	_, _ = conn.Write([]byte(hello)) // the CSMS reports it
+	expectEnd(t, theStation, station.reader)
 
-	if line := <-lines; line != hello {
-		t.Errorf("the CSMS got %q, want %q", line, hello)
-	}
+	_, _ = io.WriteString(station, hello) // the CSMS tells
+
+	expectLine(t, theCSMS, inside)
 }
 
-func TestStart_sameAddress(t *testing.T) {
+func TestRelay_close(t *testing.T) {
 	t.Parallel()
 
-	csmsURL, _ := serveCSMS(t)
-	path := filepath.Join(t.TempDir(), "cp001", addressFile)
+	csms, _ := serveCSMS(t)
+	started := startRelay(t)
+	station := open(t, started, csms)
+	address := addressOf(t, started)
 
-	first := startRelay(t, csmsURL, path)
-	first.Close()
+	started.Close()
 
-	files, err := os.ReadDir(filepath.Dir(path))
-	if err != nil || len(files) != oneFile {
-		t.Errorf("got %v, %v, want only the file of the address", files, err)
-	}
+	expectEnd(t, theStation, station.reader)
 
-	second := startRelay(t, csmsURL, path)
-	if first.URL() != second.URL() {
-		t.Errorf("got %s, want the address %s again", second.URL(),
-			first.URL())
-	}
+	var dialer net.Dialer
 
-	_, err = relay.Start(t.Context(), csmsURL, path)
+	conn, err := dialer.DialContext(t.Context(), network, address)
 	if err == nil {
-		t.Error("two relays have the same address")
-	}
-}
+		_ = conn.Close() // it should not be there
 
-func TestStart_error(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), addressFile)
-
-	_, err := relay.Start(t.Context(), "wss://localhost/", path)
-	if !errors.Is(err, relay.ErrTLS) {
-		t.Errorf("got %v, want ErrTLS", err)
-	}
-
-	_, err = relay.Start(t.Context(), "ws://localhost\x00/", path)
-	if err == nil {
-		t.Error("a URL that is not valid starts a relay")
-	}
-
-	_, err = relay.Start(t.Context(), "ws://localhost/",
-		strings.Repeat("a", tooLong)+"/"+addressFile)
-	if err == nil {
-		t.Error("a folder that cannot be made starts a relay")
-	}
-}
-
-func TestRelay_noCSMS(t *testing.T) {
-	t.Parallel()
-
-	started := startRelay(t, "ws://127.0.0.1:1/",
-		filepath.Join(t.TempDir(), addressFile))
-
-	conn, err := connect(t, started.URL())
-	if err == nil || !strings.Contains(err.Error(), "502") {
-		t.Errorf("got %v, want 502", err)
-	}
-
-	_, err = conn.Read(make([]byte, oneRequest))
-	if !errors.Is(err, io.EOF) {
-		t.Errorf("after the answer: got %v, want the end", err)
-	}
-}
-
-// The relay never listens outside this host, whatever the file holds.
-func TestStart_savedAddress(t *testing.T) {
-	t.Parallel()
-
-	for _, saved := range []string{
-		"", "nowhere", "127.0.0.1", "127.0.0.1:0", ":8180",
-		"0.0.0.0:8180", "192.0.2.1:8180", "[::]:8180",
-	} {
-		path := filepath.Join(t.TempDir(), addressFile)
-
-		err := os.WriteFile(path, []byte(saved+"\n"), addressMode)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = relay.Start(t.Context(), "ws://localhost/", path)
-		if !errors.Is(err, relay.ErrAddress) {
-			t.Errorf("%q: got %v, want ErrAddress", saved, err)
-		}
+		t.Error("the relay still listens")
 	}
 }

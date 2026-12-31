@@ -33,10 +33,30 @@ const (
 // MessageLogPath). Each connection starts a new log file there.
 const OCPPLogDir = "ocpp-logs"
 
+// DeviceModelDB is the database, inside the station folder, where EVerest
+// keeps the device model of the station, with what the CSMS configured. EVerest
+// reads the address of the CSMS, and every setting in [OCPP16File], only when
+// it makes this database.
+const DeviceModelDB = "device_model_storage.db"
+
 // ComponentConfigDir is the folder, inside the station folder, where EVerest
 // reads the device model of an OCPP 2.0.1 or 2.1 station (OCPPmulti
 // DeviceModelConfigPath). Its files come from [ComponentConfig].
 const ComponentConfigDir = "component_config"
+
+// Where a station has its certificates, inside its folder. EVerest reads and
+// writes them there, and writes also those that the CSMS installs. So
+// [Render] returns none of them, and the caller puts those of the profile
+// there before a start.
+const (
+	// CertificatesDir has everything about them.
+	CertificatesDir = "certs"
+	// CSMSRootFile has the roots that the station trusts for the CSMS.
+	CSMSRootFile = CertificatesDir + "/csms-root.pem"
+	// CertificateDir has the client certificates of the station, each with
+	// its key in a file of the same name with the extension .key.
+	CertificateDir = CertificatesDir + "/station"
+)
 
 // ErrInvalidDir is the error Render wraps when the station folder is not
 // an absolute path, or holds a character that the quoted YAML values of
@@ -123,7 +143,10 @@ type managerData struct {
 	ChargePointConfigPath string
 	UserConfigPath        string
 	DeviceModelConfigPath string
+	DeviceModelDB         string
 	Dir                   string
+	CSMSRootFile          string
+	CertificateDir        string
 }
 
 // Ampere values carry one decimal, as in the upstream configs.
@@ -160,7 +183,10 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		ChargePointConfigPath: "",
 		UserConfigPath:        "",
 		DeviceModelConfigPath: "",
+		DeviceModelDB:         DeviceModelDB,
 		Dir:                   dir,
+		CSMSRootFile:          CSMSRootFile,
+		CertificateDir:        CertificateDir,
 	}
 
 	// EVerest numbers EVSEs from 1.
@@ -197,23 +223,28 @@ func baseURL(prof profile.Profile) string {
 	return strings.TrimRight(prof.CSMSURL, "/") + "/"
 }
 
-// maxSerialLength is the longest serial number in BootNotification: a
-// CiString25Type (OCPP 1.6 section 6.3), a string[25] (OCPP 2.0.1 and 2.1
-// Part 2, ChargingStationType).
-const maxSerialLength = 25
-
-// serialNumber returns the identity of the station, which can be longer than a
-// serial number, up to the longest serial number. It has only ASCII.
-func serialNumber(prof profile.Profile) string {
-	return prof.StationID[:min(len(prof.StationID), maxSerialLength)]
-}
-
 // usesPassword reports whether the station signs in with a password. With the
 // other security profiles nothing checks the password of the profile, and
 // libocpp refuses a short one.
 func usesPassword(prof profile.Profile) bool {
 	return prof.SecurityProfile == profile.SecurityProfileBasic ||
 		prof.SecurityProfile == profile.SecurityProfileTLS
+}
+
+// trustsSystem reports whether the station trusts the public authorities of its
+// system for the CSMS: without a root of its own.
+func trustsSystem(prof profile.Profile) bool {
+	return prof.CSMSRootCA == ""
+}
+
+// uriOCPP16 returns the CSMS URL without its scheme. libocpp then adds ws or
+// wss, as the security profile says, also after the CSMS has raised it with
+// ChangeConfiguration (OCPP 1.6 Security Whitepaper, use case A05). With a
+// scheme that does not fit, it goes back to the old profile.
+func uriOCPP16(prof profile.Profile) string {
+	_, address, _ := strings.Cut(baseURL(prof), "://")
+
+	return address
 }
 
 // renderOCPP16 returns the libocpp 1.6 user configuration: the keys that
@@ -227,6 +258,10 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 		security["AuthorizationKey"] = prof.BasicAuthPassword
 	}
 
+	if prof.OrganizationName != "" {
+		security["CpoName"] = prof.OrganizationName
+	}
+
 	core := map[string]any{
 		"NumberOfConnectors": prof.EVSEs,
 		"SupportedFeatureProfiles": "Core,FirmwareManagement," +
@@ -237,18 +272,25 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 		core["MeterValueSampleInterval"] = int(prof.MeterInterval.Seconds())
 	}
 
+	internal := map[string]any{
+		"UseSslDefaultVerifyPaths": trustsSystem(prof),
+
+		"ChargePointId":         prof.StationID,
+		"CentralSystemURI":      uriOCPP16(prof),
+		"ChargeBoxSerialNumber": prof.SerialNumber(),
+		"ChargePointModel":      prof.Model,
+		"ChargePointVendor":     prof.Vendor,
+		"FirmwareVersion":       prof.FirmwareVersion,
+		// The base config.json logs no message; "log" writes them as
+		// text to [OCPPLogDir].
+		"LogMessagesFormat": []string{"log"},
+	}
+	if prof.CountryName != "" {
+		internal["SeccLeafSubjectCountry"] = prof.CountryName
+	}
+
 	config := map[string]any{
-		"Internal": map[string]any{
-			"ChargePointId":         prof.StationID,
-			"CentralSystemURI":      baseURL(prof),
-			"ChargeBoxSerialNumber": serialNumber(prof),
-			"ChargePointModel":      prof.Model,
-			"ChargePointVendor":     prof.Vendor,
-			"FirmwareVersion":       prof.FirmwareVersion,
-			// The base config.json logs no message; "log" writes them as
-			// text to [OCPPLogDir].
-			"LogMessagesFormat": []string{"log"},
-		},
+		"Internal": internal,
 		"Core":     core,
 		"Security": security,
 	}
@@ -315,14 +357,18 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 		security["BasicAuthPassword"] = prof.BasicAuthPassword
 	}
 
-	return marshal(deviceModel{
+	model := deviceModel{
 		EVSEs: prof.EVSEs,
 		Variables: map[string]map[string]any{
 			"Connector": {"ConnectorType": prof.ConnectorType},
+			// EVerest cannot reset one EVSE. Without this it accepts the
+			// Reset and does nothing, but it must reject it (B11.FR.09 of
+			// OCPP 2.0.1 and 2.1 Part 2).
+			"EVSE": {"AllowReset": false},
 			"InternalCtrlr": {
 				"AllowSecurityLevelZeroConnections": prof.SecurityProfile ==
 					profile.SecurityProfileNone,
-				"ChargeBoxSerialNumber":     serialNumber(prof),
+				"ChargeBoxSerialNumber":     prof.SerialNumber(),
 				"ChargePointModel":          prof.Model,
 				"ChargePointVendor":         prof.Vendor,
 				"FirmwareVersion":           prof.FirmwareVersion,
@@ -332,14 +378,26 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 				// the end of its transaction (docs/upstream.md).
 				"ResumeTransactionsOnBoot": true,
 
-				"SupportedOcppVersions": subprotocol(prof.OCPPVersion),
+				"SupportedOcppVersions":    subprotocol(prof.OCPPVersion),
+				"UseSslDefaultVerifyPaths": trustsSystem(prof),
 			},
 			"SampledDataCtrlr": {
 				"TxUpdatedInterval": int(prof.MeterInterval.Seconds()),
 			},
 			"SecurityCtrlr": security,
 		},
-	})
+	}
+
+	if prof.OrganizationName != "" {
+		security["OrganizationName"] = prof.OrganizationName
+		// libocpp takes the country from here, also for the certificate of
+		// the connection to the CSMS.
+		model.Variables["ISO15118Ctrlr"] = map[string]any{
+			"CountryName": prof.CountryName,
+		}
+	}
+
+	return marshal(model)
 }
 
 func marshal(v any) ([]byte, error) {

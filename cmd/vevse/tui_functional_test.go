@@ -7,11 +7,15 @@ package main
 import (
 	"errors"
 	"io"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/evcorehq/virtual-evse/internal/tui"
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -38,8 +42,9 @@ func (w *terminal) Write(data []byte) (int, error) {
 const (
 	screenWidth  = 100
 	screenHeight = 30
-	// countField is the place of --count in the form.
-	countField = 0
+
+	twoStations = 2
+	twoEVSEs    = 2
 )
 
 // TestTUI starts a fleet in the form, which the flags fill, and quits.
@@ -122,21 +127,176 @@ func TestTUI_wrongPlan(t *testing.T) {
 
 	cfg := tuiConfig(nil, "", cmd.Flags(), &plan)
 
-	values := make([]string, len(cfg.Fields))
-	for index, field := range cfg.Fields {
-		values[index] = field.Value
-	}
+	values := valuesOf(cfg.Fleet.Fields)
 
-	_, err := cfg.Plan(values)
+	_, err := cfg.Fleet.Read(values)
 	if !errors.Is(err, errUsage) {
 		t.Errorf("without a profile: got %v, want errUsage", err)
 	}
 
-	values[countField] = "many"
+	count := fieldAt(t, cfg.Fleet.Fields, flagCount)
+	values[count] = "many"
 
-	_, err = cfg.Plan(values)
+	_, err = cfg.Fleet.Read(values)
 	if !errors.Is(err, errUsage) {
-		t.Errorf("count %q: got %v, want errUsage", values[countField], err)
+		t.Errorf("count %q: got %v, want errUsage", values[count], err)
+	}
+}
+
+func valuesOf(fields []tui.Field) []string {
+	values := make([]string, len(fields))
+	for index, field := range fields {
+		values[index] = field.Value
+	}
+
+	return values
+}
+
+func fieldAt(t *testing.T, fields []tui.Field, label string) int {
+	t.Helper()
+
+	place := slices.IndexFunc(fields, func(one tui.Field) bool {
+		return one.Label == label
+	})
+	if place < noEnd {
+		t.Fatalf("no field %q", label)
+	}
+
+	return place
+}
+
+// testForms returns the forms of a terminal interface without a server.
+func testForms() tui.Config {
+	var plan planFlags
+
+	cmd := &cobra.Command{}
+	plan.all(cmd, noEnd)
+
+	return tuiConfig(nil, "", cmd.Flags(), &plan)
+}
+
+// A config file fills the form, and what the user types then wins.
+func TestTUI_configFile(t *testing.T) {
+	t.Parallel()
+
+	form := testForms().Fleet
+	config := fieldAt(t, form.Fields, flagConfig)
+
+	values := valuesOf(form.Fields)
+	values[config] = "no-such-file.yml"
+
+	_, err := form.Refill(values)
+	if !errors.Is(err, errUsage) {
+		t.Errorf("without the file: got %v, want errUsage", err)
+	}
+
+	values[config] = "../../examples/car-park.yml"
+
+	fields, err := form.Refill(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	values = valuesOf(fields)
+	if got := values[fieldAt(t, fields, flagCount)]; got != "12" {
+		t.Errorf("count: got %q, want 12", got)
+	}
+
+	values[fieldAt(t, fields, flagCount)] = "2"
+
+	fields, err = form.Refill(values)
+	if fields != nil || err != nil {
+		t.Errorf("fills the form again: %v, %v", fields, err)
+	}
+
+	plan, err := form.Read(values)
+	if err != nil || plan.GetCount() != twoStations ||
+		len(plan.GetCars()) == noEnd {
+		t.Errorf("got %v, %v, want 2 stations with cars", plan, err)
+	}
+}
+
+func TestTUI_stationForm(t *testing.T) {
+	t.Parallel()
+
+	form := testForms().Station
+	values := valuesOf(form.Fields)
+
+	_, err := form.Read(values)
+	if !errors.Is(err, errUsage) {
+		t.Errorf("without a profile: got %v, want errUsage", err)
+	}
+
+	values[fieldAt(t, form.Fields, flagProfile)] = profileFile(t)
+	values[fieldAt(t, form.Fields, "relay")] = "true"
+
+	got, err := form.Read(values)
+	if err != nil || got.GetProfile().GetStationId() != stationID ||
+		!got.GetRelay() {
+		t.Errorf("got %v, %v, want %s with a relay", got, err, stationID)
+	}
+}
+
+func TestTUI_scriptForm(t *testing.T) {
+	t.Parallel()
+
+	form := testForms().Script
+	values := valuesOf(form.Fields)
+
+	_, err := form.Read(values)
+	if !errors.Is(err, errUsage) {
+		t.Errorf("without a file: got %v, want errUsage", err)
+	}
+
+	values[fieldAt(t, form.Fields, "file")] = "../../examples/session.txt"
+	values[fieldAt(t, form.Fields, tui.EVSELabel)] = strconv.Itoa(twoEVSEs)
+
+	got, err := form.Read(values)
+	if err != nil || got.EVSE != twoEVSEs || got.Name != "session.txt" ||
+		len(got.Steps) == noEnd {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+func TestTUI_cardsForm(t *testing.T) {
+	t.Parallel()
+
+	form := testForms().Cards
+	values := valuesOf(form.Fields)
+	values[fieldAt(t, form.Fields, flagProfile)] = profileFile(t)
+	values[fieldAt(t, form.Fields, flagCount)] = "2"
+
+	got, err := form.Read(values)
+	if err != nil || len(got) != twoStations {
+		t.Errorf("got %q, %v, want 2 lines", got, err)
+	}
+
+	values[fieldAt(t, form.Fields, flagCount)] = "101"
+
+	_, err = form.Read(values)
+	if !errors.Is(err, errUsage) {
+		t.Errorf("101 stations: got %v, want errUsage", err)
+	}
+}
+
+func TestTUI_caForm(t *testing.T) {
+	t.Parallel()
+
+	form, folder := testForms().CA, t.TempDir()
+	values := valuesOf(form.Fields)
+	values[fieldAt(t, form.Fields, "dir")] = folder
+
+	_, err := form.Read(values)
+	if !errors.Is(err, errUsage) {
+		t.Errorf("no organization: got %v, want errUsage", err)
+	}
+
+	values[fieldAt(t, form.Fields, flagOrganization)] = ownerOfTest
+
+	got, err := form.Read(values)
+	if err != nil || !strings.HasPrefix(strings.Join(got, ""),
+		filepath.Join(folder, fileStationCA)) {
+		t.Errorf("got %q, %v, want the files in %s", got, err, folder)
 	}
 }
 

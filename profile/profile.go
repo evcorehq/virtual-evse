@@ -39,6 +39,11 @@ const (
 // the stricter one applies to every version.
 const maxStationIDLength = 48
 
+// maxSerialLength is the longest serial number in BootNotification: a
+// CiString25Type (OCPP 1.6 section 6.3), a string[25] (OCPP 2.0.1 and 2.1
+// Part 2, ChargingStationType).
+const maxSerialLength = 25
+
 // stationIDChars are the characters of an OCPP identifierString (OCPP
 // 2.0.1 Part 2 and 2.1 Part 2, section 2.1.4) without ":", which OCPP-J
 // section 3.1.1 forbids in the station identity. 1.6 sets no character
@@ -97,6 +102,10 @@ const (
 	fieldCSMSURL       = "CSMSURL"
 	fieldPassword      = "BasicAuthPassword"
 	fieldMeterInterval = "MeterInterval"
+	fieldRootCA        = "CSMSRootCA"
+	fieldCertificate   = "Certificate"
+	fieldOrganization  = "OrganizationName"
+	fieldCountry       = "CountryName"
 	fieldVendor        = "Vendor"
 	fieldModel         = "Model"
 	fieldFirmware      = "FirmwareVersion"
@@ -148,6 +157,39 @@ type Profile struct {
 	// section 9.1.19), or SampledDataCtrlr.TxUpdatedInterval (OCPP 2.0.1 and
 	// 2.1 Part 2, use case J02). Zero sends none.
 	MeterInterval time.Duration
+	// CSMSRootCA holds the root certificates that the station trusts for the
+	// CSMS, as PEM, or nothing. With security profiles 2 and 3 a station
+	// without one trusts the public authorities of its system. With one it
+	// trusts no other, until the CSMS installs more. With profiles 0 and 1
+	// it waits for the day when the CSMS raises the profile.
+	CSMSRootCA string
+	// Certificate and CertificateKey are the client certificate of the
+	// station and its private key without a passphrase, as PEM. Security
+	// profile 3 needs both. The others can have them, for a CSMS that raises
+	// the profile. The certificate comes first, its intermediates follow.
+	// The CSMS checks the names in it (OCPP 2.0.1 and 2.1 Part 2,
+	// A00.FR.404 and A00.FR.405), so no rule here does.
+	Certificate    string
+	CertificateKey string
+	// OrganizationName and CountryName go into the certificate requests of
+	// the station: the operator that owns it, and its country as two capital
+	// letters (ISO 3166-1), such as "ES". A CSMS that asks for a new
+	// certificate (OCPP 1.6 Security Whitepaper, and OCPP 2.0.1 and 2.1
+	// Part 2, use case A02) needs them there. OCPP wants only the
+	// organization, but EVerest makes no request with OCPP 2.x without a
+	// country. So both are set, or neither. The
+	// organization has 1 to 64 characters, the limit of RFC 5280, and
+	// only printable ASCII ones, because EVerest writes others wrong. The CSMS
+	// can change them.
+	OrganizationName string
+	CountryName      string
+}
+
+// SerialNumber returns the serial number that the station reports in
+// BootNotification: its identity, up to 25 characters. The certificate of a
+// station has it as its commonName.
+func (p Profile) SerialNumber() string {
+	return p.StationID[:min(len(p.StationID), maxSerialLength)]
 }
 
 // Validate checks the profile. It returns an error that wraps
@@ -159,6 +201,9 @@ func (p Profile) Validate() error {
 		p.checkSecurityProfile,
 		p.checkURL,
 		p.checkPassword,
+		p.checkRootCA,
+		p.checkCertificate,
+		p.checkCertificateNames,
 		p.checkEVSEs,
 		p.checkBootFields,
 		p.checkMeterInterval,

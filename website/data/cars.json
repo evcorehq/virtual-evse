@@ -1,0 +1,1232 @@
+[
+ {
+  "name": "commuter",
+  "points": [
+   {
+    "measured": 29,
+    "sent": 30,
+    "wh": 27
+   },
+   {
+    "measured": 39,
+    "sent": 40,
+    "wh": 56
+   },
+   {
+    "measured": 49,
+    "sent": 50,
+    "wh": 86
+   },
+   {
+    "measured": 59,
+    "sent": 60,
+    "wh": 116
+   },
+   {
+    "measured": 69,
+    "sent": 70,
+    "wh": 145
+   },
+   {
+    "measured": 79,
+    "sent": 80,
+    "wh": 175
+   },
+   {
+    "measured": 89,
+    "sent": 90,
+    "wh": 205
+   },
+   {
+    "measured": 98,
+    "sent": 100,
+    "wh": 233
+   },
+   {
+    "measured": 108,
+    "sent": 110,
+    "wh": 262
+   },
+   {
+    "measured": 118,
+    "sent": 120,
+    "wh": 292
+   },
+   {
+    "measured": 129,
+    "sent": 130,
+    "wh": 322
+   },
+   {
+    "measured": 139,
+    "sent": 140,
+    "wh": 351
+   },
+   {
+    "measured": 149,
+    "sent": 150,
+    "wh": 381
+   },
+   {
+    "measured": 159,
+    "sent": 160,
+    "wh": 411
+   },
+   {
+    "measured": 169,
+    "sent": 170,
+    "wh": 440
+   },
+   {
+    "measured": 179,
+    "sent": 180,
+    "wh": 470
+   },
+   {
+    "measured": 189,
+    "sent": 190,
+    "wh": 499
+   },
+   {
+    "measured": 199,
+    "sent": 200,
+    "wh": 529
+   },
+   {
+    "measured": 209,
+    "sent": 210,
+    "wh": 559
+   },
+   {
+    "measured": 219,
+    "sent": 220,
+    "wh": 588
+   },
+   {
+    "measured": 229,
+    "sent": 230,
+    "wh": 618
+   },
+   {
+    "measured": 239,
+    "sent": 240,
+    "wh": 648
+   },
+   {
+    "measured": 249,
+    "sent": 250,
+    "wh": 677
+   },
+   {
+    "measured": 259,
+    "sent": 260,
+    "wh": 707
+   },
+   {
+    "measured": 269,
+    "sent": 270,
+    "wh": 737
+   },
+   {
+    "measured": 279,
+    "sent": 280,
+    "wh": 766
+   },
+   {
+    "measured": 289,
+    "sent": 290,
+    "wh": 796
+   },
+   {
+    "measured": 299,
+    "sent": 300,
+    "wh": 825
+   },
+   {
+    "measured": 309,
+    "sent": 310,
+    "wh": 855
+   },
+   {
+    "measured": 319,
+    "sent": 320,
+    "wh": 885
+   },
+   {
+    "measured": 329,
+    "sent": 330,
+    "wh": 905
+   },
+   {
+    "measured": 339,
+    "sent": 340,
+    "wh": 924
+   },
+   {
+    "measured": 349,
+    "sent": 350,
+    "wh": 942
+   },
+   {
+    "measured": 359,
+    "sent": 360,
+    "wh": 961
+   },
+   {
+    "measured": 366,
+    "sent": 367,
+    "wh": 975
+   },
+   {
+    "measured": 369,
+    "sent": 370,
+    "wh": 980
+   },
+   {
+    "measured": 379,
+    "sent": 380,
+    "wh": 999
+   },
+   {
+    "measured": 389,
+    "sent": 390,
+    "wh": 1017
+   },
+   {
+    "measured": 399,
+    "sent": 400,
+    "wh": 1036
+   },
+   {
+    "measured": 409,
+    "sent": 410,
+    "wh": 1055
+   },
+   {
+    "measured": 419,
+    "sent": 420,
+    "wh": 1074
+   },
+   {
+    "measured": 429,
+    "sent": 430,
+    "wh": 1092
+   },
+   {
+    "measured": 439,
+    "sent": 440,
+    "wh": 1111
+   },
+   {
+    "measured": 449,
+    "sent": 450,
+    "wh": 1130
+   },
+   {
+    "measured": 458,
+    "sent": 460,
+    "wh": 1148
+   },
+   {
+    "measured": 468,
+    "sent": 470,
+    "wh": 1166
+   },
+   {
+    "measured": 478,
+    "sent": 480,
+    "wh": 1185
+   },
+   {
+    "measured": 489,
+    "sent": 490,
+    "wh": 1204
+   },
+   {
+    "measured": 499,
+    "sent": 500,
+    "wh": 1223
+   },
+   {
+    "measured": 509,
+    "sent": 510,
+    "wh": 1235
+   },
+   {
+    "measured": 519,
+    "sent": 520,
+    "wh": 1246
+   },
+   {
+    "measured": 529,
+    "sent": 530,
+    "wh": 1258
+   },
+   {
+    "measured": 539,
+    "sent": 540,
+    "wh": 1269
+   },
+   {
+    "measured": 549,
+    "sent": 550,
+    "wh": 1281
+   },
+   {
+    "measured": 559,
+    "sent": 560,
+    "wh": 1292
+   },
+   {
+    "measured": 569,
+    "sent": 570,
+    "wh": 1303
+   },
+   {
+    "measured": 579,
+    "sent": 580,
+    "wh": 1315
+   },
+   {
+    "measured": 589,
+    "sent": 590,
+    "wh": 1326
+   },
+   {
+    "measured": 599,
+    "sent": 600,
+    "wh": 1337
+   },
+   {
+    "measured": 609,
+    "sent": 610,
+    "wh": 1349
+   },
+   {
+    "measured": 619,
+    "sent": 620,
+    "wh": 1360
+   },
+   {
+    "measured": 629,
+    "sent": 630,
+    "wh": 1362
+   },
+   {
+    "measured": 639,
+    "sent": 640,
+    "wh": 1362
+   },
+   {
+    "measured": 649,
+    "sent": 650,
+    "wh": 1362
+   },
+   {
+    "measured": 659,
+    "sent": 660,
+    "wh": 1362
+   },
+   {
+    "measured": 669,
+    "sent": 670,
+    "wh": 1362
+   },
+   {
+    "measured": 679,
+    "sent": 680,
+    "wh": 1362
+   },
+   {
+    "measured": 689,
+    "sent": 690,
+    "wh": 1362
+   },
+   {
+    "measured": 699,
+    "sent": 700,
+    "wh": 1362
+   },
+   {
+    "measured": 709,
+    "sent": 710,
+    "wh": 1362
+   },
+   {
+    "measured": 719,
+    "sent": 720,
+    "wh": 1362
+   },
+   {
+    "measured": 729,
+    "sent": 730,
+    "wh": 1362
+   },
+   {
+    "measured": 739,
+    "sent": 740,
+    "wh": 1362
+   }
+  ],
+  "stop": {
+   "measured": 741,
+   "sent": 742,
+   "wh": 1362
+  }
+ },
+ {
+  "name": "fast-stop",
+  "points": [
+   {
+    "measured": 79,
+    "sent": 80,
+    "wh": 50
+   },
+   {
+    "measured": 89,
+    "sent": 90,
+    "wh": 107
+   },
+   {
+    "measured": 99,
+    "sent": 100,
+    "wh": 164
+   },
+   {
+    "measured": 109,
+    "sent": 110,
+    "wh": 222
+   },
+   {
+    "measured": 119,
+    "sent": 120,
+    "wh": 279
+   },
+   {
+    "measured": 129,
+    "sent": 130,
+    "wh": 336
+   },
+   {
+    "measured": 139,
+    "sent": 140,
+    "wh": 393
+   },
+   {
+    "measured": 149,
+    "sent": 150,
+    "wh": 450
+   },
+   {
+    "measured": 159,
+    "sent": 160,
+    "wh": 507
+   },
+   {
+    "measured": 169,
+    "sent": 170,
+    "wh": 564
+   },
+   {
+    "measured": 179,
+    "sent": 180,
+    "wh": 622
+   },
+   {
+    "measured": 189,
+    "sent": 190,
+    "wh": 679
+   },
+   {
+    "measured": 199,
+    "sent": 200,
+    "wh": 736
+   },
+   {
+    "measured": 209,
+    "sent": 210,
+    "wh": 793
+   },
+   {
+    "measured": 219,
+    "sent": 220,
+    "wh": 850
+   },
+   {
+    "measured": 229,
+    "sent": 230,
+    "wh": 904
+   },
+   {
+    "measured": 239,
+    "sent": 240,
+    "wh": 961
+   },
+   {
+    "measured": 249,
+    "sent": 250,
+    "wh": 1018
+   },
+   {
+    "measured": 259,
+    "sent": 260,
+    "wh": 1076
+   },
+   {
+    "measured": 269,
+    "sent": 270,
+    "wh": 1133
+   },
+   {
+    "measured": 279,
+    "sent": 280,
+    "wh": 1190
+   },
+   {
+    "measured": 289,
+    "sent": 290,
+    "wh": 1247
+   },
+   {
+    "measured": 299,
+    "sent": 300,
+    "wh": 1304
+   },
+   {
+    "measured": 309,
+    "sent": 310,
+    "wh": 1361
+   },
+   {
+    "measured": 319,
+    "sent": 320,
+    "wh": 1419
+   },
+   {
+    "measured": 329,
+    "sent": 330,
+    "wh": 1476
+   },
+   {
+    "measured": 339,
+    "sent": 340,
+    "wh": 1533
+   },
+   {
+    "measured": 349,
+    "sent": 350,
+    "wh": 1590
+   },
+   {
+    "measured": 359,
+    "sent": 360,
+    "wh": 1647
+   },
+   {
+    "measured": 369,
+    "sent": 370,
+    "wh": 1704
+   },
+   {
+    "measured": 379,
+    "sent": 380,
+    "wh": 1761
+   },
+   {
+    "measured": 389,
+    "sent": 390,
+    "wh": 1819
+   },
+   {
+    "measured": 399,
+    "sent": 400,
+    "wh": 1876
+   },
+   {
+    "measured": 409,
+    "sent": 410,
+    "wh": 1933
+   },
+   {
+    "measured": 419,
+    "sent": 420,
+    "wh": 1990
+   },
+   {
+    "measured": 426,
+    "sent": 427,
+    "wh": 2033
+   },
+   {
+    "measured": 429,
+    "sent": 430,
+    "wh": 2047
+   }
+  ],
+  "stop": {
+   "measured": 431,
+   "sent": 431,
+   "wh": 2054
+  }
+ },
+ {
+  "name": "plug-in-hybrid",
+  "points": [
+   {
+    "measured": 29,
+    "sent": 30,
+    "wh": 9
+   },
+   {
+    "measured": 39,
+    "sent": 40,
+    "wh": 19
+   },
+   {
+    "measured": 49,
+    "sent": 50,
+    "wh": 28
+   },
+   {
+    "measured": 59,
+    "sent": 60,
+    "wh": 38
+   },
+   {
+    "measured": 69,
+    "sent": 70,
+    "wh": 48
+   },
+   {
+    "measured": 79,
+    "sent": 80,
+    "wh": 58
+   },
+   {
+    "measured": 89,
+    "sent": 90,
+    "wh": 68
+   },
+   {
+    "measured": 99,
+    "sent": 100,
+    "wh": 78
+   },
+   {
+    "measured": 109,
+    "sent": 110,
+    "wh": 88
+   },
+   {
+    "measured": 119,
+    "sent": 120,
+    "wh": 98
+   },
+   {
+    "measured": 129,
+    "sent": 130,
+    "wh": 108
+   },
+   {
+    "measured": 139,
+    "sent": 140,
+    "wh": 117
+   },
+   {
+    "measured": 149,
+    "sent": 150,
+    "wh": 127
+   },
+   {
+    "measured": 159,
+    "sent": 160,
+    "wh": 137
+   },
+   {
+    "measured": 169,
+    "sent": 170,
+    "wh": 147
+   },
+   {
+    "measured": 179,
+    "sent": 180,
+    "wh": 156
+   },
+   {
+    "measured": 189,
+    "sent": 190,
+    "wh": 166
+   },
+   {
+    "measured": 199,
+    "sent": 200,
+    "wh": 176
+   },
+   {
+    "measured": 209,
+    "sent": 210,
+    "wh": 186
+   },
+   {
+    "measured": 219,
+    "sent": 220,
+    "wh": 196
+   },
+   {
+    "measured": 229,
+    "sent": 230,
+    "wh": 206
+   },
+   {
+    "measured": 239,
+    "sent": 240,
+    "wh": 216
+   },
+   {
+    "measured": 249,
+    "sent": 250,
+    "wh": 226
+   },
+   {
+    "measured": 259,
+    "sent": 260,
+    "wh": 235
+   },
+   {
+    "measured": 269,
+    "sent": 270,
+    "wh": 245
+   },
+   {
+    "measured": 279,
+    "sent": 280,
+    "wh": 255
+   },
+   {
+    "measured": 289,
+    "sent": 290,
+    "wh": 265
+   },
+   {
+    "measured": 299,
+    "sent": 300,
+    "wh": 275
+   },
+   {
+    "measured": 309,
+    "sent": 310,
+    "wh": 285
+   },
+   {
+    "measured": 319,
+    "sent": 320,
+    "wh": 295
+   },
+   {
+    "measured": 329,
+    "sent": 330,
+    "wh": 296
+   },
+   {
+    "measured": 339,
+    "sent": 340,
+    "wh": 296
+   },
+   {
+    "measured": 349,
+    "sent": 350,
+    "wh": 296
+   },
+   {
+    "measured": 359,
+    "sent": 360,
+    "wh": 296
+   },
+   {
+    "measured": 369,
+    "sent": 370,
+    "wh": 296
+   },
+   {
+    "measured": 379,
+    "sent": 380,
+    "wh": 296
+   },
+   {
+    "measured": 389,
+    "sent": 390,
+    "wh": 296
+   },
+   {
+    "measured": 399,
+    "sent": 400,
+    "wh": 296
+   },
+   {
+    "measured": 409,
+    "sent": 410,
+    "wh": 296
+   },
+   {
+    "measured": 419,
+    "sent": 420,
+    "wh": 296
+   },
+   {
+    "measured": 426,
+    "sent": 427,
+    "wh": 296
+   },
+   {
+    "measured": 429,
+    "sent": 430,
+    "wh": 296
+   },
+   {
+    "measured": 439,
+    "sent": 440,
+    "wh": 296
+   },
+   {
+    "measured": 449,
+    "sent": 450,
+    "wh": 301
+   },
+   {
+    "measured": 459,
+    "sent": 460,
+    "wh": 307
+   },
+   {
+    "measured": 469,
+    "sent": 470,
+    "wh": 314
+   },
+   {
+    "measured": 479,
+    "sent": 480,
+    "wh": 320
+   },
+   {
+    "measured": 489,
+    "sent": 490,
+    "wh": 326
+   },
+   {
+    "measured": 499,
+    "sent": 500,
+    "wh": 332
+   },
+   {
+    "measured": 509,
+    "sent": 510,
+    "wh": 339
+   },
+   {
+    "measured": 519,
+    "sent": 520,
+    "wh": 345
+   },
+   {
+    "measured": 529,
+    "sent": 530,
+    "wh": 351
+   },
+   {
+    "measured": 539,
+    "sent": 540,
+    "wh": 357
+   },
+   {
+    "measured": 549,
+    "sent": 550,
+    "wh": 363
+   },
+   {
+    "measured": 559,
+    "sent": 560,
+    "wh": 369
+   },
+   {
+    "measured": 569,
+    "sent": 570,
+    "wh": 376
+   },
+   {
+    "measured": 579,
+    "sent": 580,
+    "wh": 382
+   },
+   {
+    "measured": 589,
+    "sent": 590,
+    "wh": 388
+   },
+   {
+    "measured": 599,
+    "sent": 600,
+    "wh": 394
+   },
+   {
+    "measured": 609,
+    "sent": 610,
+    "wh": 401
+   },
+   {
+    "measured": 619,
+    "sent": 620,
+    "wh": 407
+   }
+  ],
+  "stop": {
+   "measured": 622,
+   "sent": 622,
+   "wh": 408
+  }
+ },
+ {
+  "name": "bad-signal",
+  "points": [
+   {
+    "measured": 29,
+    "sent": 30,
+    "wh": 32
+   },
+   {
+    "measured": 39,
+    "sent": 40,
+    "wh": 69
+   },
+   {
+    "measured": 49,
+    "sent": 50,
+    "wh": 106
+   },
+   {
+    "measured": 59,
+    "sent": 60,
+    "wh": 142
+   },
+   {
+    "measured": 69,
+    "sent": 70,
+    "wh": 179
+   },
+   {
+    "measured": 79,
+    "sent": 80,
+    "wh": 216
+   },
+   {
+    "measured": 89,
+    "sent": 90,
+    "wh": 253
+   },
+   {
+    "measured": 99,
+    "sent": 100,
+    "wh": 289
+   },
+   {
+    "measured": 109,
+    "sent": 110,
+    "wh": 326
+   },
+   {
+    "measured": 119,
+    "sent": 120,
+    "wh": 363
+   },
+   {
+    "measured": 129,
+    "sent": 130,
+    "wh": 400
+   },
+   {
+    "measured": 139,
+    "sent": 140,
+    "wh": 436
+   },
+   {
+    "measured": 149,
+    "sent": 150,
+    "wh": 473
+   },
+   {
+    "measured": 159,
+    "sent": 160,
+    "wh": 510
+   },
+   {
+    "measured": 169,
+    "sent": 170,
+    "wh": 547
+   },
+   {
+    "measured": 179,
+    "sent": 180,
+    "wh": 583
+   },
+   {
+    "measured": 189,
+    "sent": 190,
+    "wh": 620
+   },
+   {
+    "measured": 199,
+    "sent": 200,
+    "wh": 657
+   },
+   {
+    "measured": 209,
+    "sent": 261,
+    "wh": 693
+   },
+   {
+    "measured": 219,
+    "sent": 261,
+    "wh": 730
+   },
+   {
+    "measured": 229,
+    "sent": 261,
+    "wh": 767
+   },
+   {
+    "measured": 239,
+    "sent": 261,
+    "wh": 803
+   },
+   {
+    "measured": 249,
+    "sent": 261,
+    "wh": 840
+   },
+   {
+    "measured": 259,
+    "sent": 261,
+    "wh": 875
+   },
+   {
+    "measured": 269,
+    "sent": 270,
+    "wh": 912
+   },
+   {
+    "measured": 279,
+    "sent": 280,
+    "wh": 948
+   },
+   {
+    "measured": 289,
+    "sent": 290,
+    "wh": 985
+   },
+   {
+    "measured": 299,
+    "sent": 300,
+    "wh": 1022
+   },
+   {
+    "measured": 309,
+    "sent": 310,
+    "wh": 1059
+   },
+   {
+    "measured": 319,
+    "sent": 320,
+    "wh": 1095
+   },
+   {
+    "measured": 329,
+    "sent": 330,
+    "wh": 1132
+   },
+   {
+    "measured": 339,
+    "sent": 340,
+    "wh": 1169
+   },
+   {
+    "measured": 349,
+    "sent": 350,
+    "wh": 1205
+   },
+   {
+    "measured": 359,
+    "sent": 360,
+    "wh": 1242
+   },
+   {
+    "measured": 369,
+    "sent": 370,
+    "wh": 1279
+   },
+   {
+    "measured": 379,
+    "sent": 380,
+    "wh": 1316
+   },
+   {
+    "measured": 389,
+    "sent": 390,
+    "wh": 1352
+   },
+   {
+    "measured": 399,
+    "sent": 400,
+    "wh": 1389
+   },
+   {
+    "measured": 409,
+    "sent": 410,
+    "wh": 1426
+   },
+   {
+    "measured": 419,
+    "sent": 420,
+    "wh": 1462
+   },
+   {
+    "measured": 426,
+    "sent": 427,
+    "wh": 1490
+   },
+   {
+    "measured": 429,
+    "sent": 430,
+    "wh": 1499
+   },
+   {
+    "measured": 439,
+    "sent": 440,
+    "wh": 1536
+   },
+   {
+    "measured": 449,
+    "sent": 749,
+    "wh": 1573
+   },
+   {
+    "measured": 459,
+    "sent": 749,
+    "wh": 1609
+   },
+   {
+    "measured": 469,
+    "sent": 749,
+    "wh": 1646
+   },
+   {
+    "measured": 479,
+    "sent": 749,
+    "wh": 1683
+   },
+   {
+    "measured": 489,
+    "sent": 749,
+    "wh": 1720
+   },
+   {
+    "measured": 499,
+    "sent": 749,
+    "wh": 1756
+   },
+   {
+    "measured": 509,
+    "sent": 749,
+    "wh": 1793
+   },
+   {
+    "measured": 519,
+    "sent": 749,
+    "wh": 1829
+   },
+   {
+    "measured": 529,
+    "sent": 749,
+    "wh": 1866
+   },
+   {
+    "measured": 539,
+    "sent": 749,
+    "wh": 1903
+   },
+   {
+    "measured": 549,
+    "sent": 749,
+    "wh": 1940
+   },
+   {
+    "measured": 559,
+    "sent": 749,
+    "wh": 1976
+   },
+   {
+    "measured": 569,
+    "sent": 749,
+    "wh": 1994
+   },
+   {
+    "measured": 579,
+    "sent": 750,
+    "wh": 2009
+   },
+   {
+    "measured": 589,
+    "sent": 750,
+    "wh": 2024
+   },
+   {
+    "measured": 599,
+    "sent": 750,
+    "wh": 2039
+   },
+   {
+    "measured": 609,
+    "sent": 750,
+    "wh": 2054
+   },
+   {
+    "measured": 619,
+    "sent": 750,
+    "wh": 2068
+   },
+   {
+    "measured": 629,
+    "sent": 750,
+    "wh": 2083
+   },
+   {
+    "measured": 639,
+    "sent": 750,
+    "wh": 2098
+   },
+   {
+    "measured": 649,
+    "sent": 750,
+    "wh": 2113
+   },
+   {
+    "measured": 659,
+    "sent": 750,
+    "wh": 2129
+   },
+   {
+    "measured": 669,
+    "sent": 750,
+    "wh": 2144
+   },
+   {
+    "measured": 679,
+    "sent": 750,
+    "wh": 2159
+   }
+  ],
+  "stop": {
+   "measured": 682,
+   "sent": 750,
+   "wh": 2161
+  }
+ }
+]

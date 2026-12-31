@@ -12,6 +12,7 @@ import (
 
 	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/internal/control"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/vevseapi"
@@ -70,7 +71,7 @@ func (s *Server) StartFleet(
 		return nil, errFleetRuns //nolint:wrapcheck // the status
 	}
 
-	plan, err := planOf(req)
+	plan, operator, err := enrolmentOf(req)
 	if err != nil {
 		return nil, statusOf(err)
 	}
@@ -101,8 +102,9 @@ func (s *Server) StartFleet(
 
 			return s.launch(ctx, one, true)
 		},
-		Machine: s.machine,
-		Stop:    s.stopMember,
+		Operator: operator,
+		Machine:  s.machine,
+		Stop:     s.stopMember,
 	})
 	if err != nil {
 		return nil, statusOf(err)
@@ -126,9 +128,14 @@ func (s *Server) StartFleet(
 // checkStations builds each station of the fleet and starts none.
 func (s *Server) checkStations(setup Setup, plan fleet.Plan) error {
 	for _, identity := range plan.Identities() {
-		setup.Profile = plan.ProfileOf(identity)
+		prof, err := plan.WithCertificate(plan.ProfileOf(identity))
+		if err != nil {
+			return err //nolint:wrapcheck // it names the CA
+		}
 
-		_, err := s.newStation(setup)
+		setup.Profile = prof
+
+		_, err = s.newStation(setup)
 		if err != nil {
 			return err
 		}
@@ -339,6 +346,29 @@ func (s *Server) takeStations(
 	return taken, true
 }
 
+// enrolmentOf returns the plan, and who enrols its stations, or nil.
+//
+//nolint:ireturn // the fleet asks for the interface
+func enrolmentOf(
+	req *vevseapi.StartFleetRequest,
+) (fleet.Plan, fleet.Operator, error) {
+	plan, err := planOf(req)
+	if err != nil || req.GetEnrolment() == nil {
+		return plan, nil, err
+	}
+
+	plan.Enrolment = &fleet.Enrolment{
+		CSMSURL: req.GetEnrolment().GetCsmsUrl(),
+	}
+
+	adapter, err := control.New(req.GetEnrolment().GetAdapterUrl())
+	if err != nil {
+		return plan, nil, fmt.Errorf("%w: %w", fleet.ErrInvalidPlan, err)
+	}
+
+	return plan, adapter, nil
+}
+
 func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 	speed := int(req.GetSpeed())
 	if speed == unsetSpeed {
@@ -346,8 +376,9 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 	}
 
 	plan := fleet.Plan{
-		Profile:  profileOf(req.GetProfile()),
-		Versions: versionsOf(req), RandomVersions: req.GetRandomVersions(),
+		Profile: profileOf(req.GetProfile()), StationCA: nil,
+		Enrolment: nil,
+		Versions:  versionsOf(req), RandomVersions: req.GetRandomVersions(),
 		CSMSURLs: csmsURLsOf(req),
 		Count:    int(req.GetCount()),
 		Script:   nil, Cars: nil,
@@ -364,21 +395,36 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 		plan.Seed = seedOf(req)
 	}
 
+	err := readPlan(&plan, req)
+
+	return plan, err
+}
+
+// readPlan reads the texts of a plan.
+func readPlan(plan *fleet.Plan, req *vevseapi.StartFleetRequest) error {
 	var err error
+
+	if authority := req.GetStationCa(); authority != nil {
+		plan.StationCA, err = fleet.ParseStationCA(
+			authority.GetCertificate(), authority.GetKey())
+		if err != nil {
+			return err //nolint:wrapcheck // it names the CA
+		}
+	}
 
 	plan.Script, err = scriptOf(req)
 	if err != nil {
-		return plan, err
+		return err
 	}
 
 	plan.Cars, err = carsOf(req)
 	if err != nil || req.GetRandom() == "" {
-		return plan, err
+		return err
 	}
 
 	plan.Random, err = chance.Parse(strings.NewReader(req.GetRandom()))
 
-	return plan, err //nolint:wrapcheck // it names the line
+	return err //nolint:wrapcheck // it names the line
 }
 
 // scriptOf returns the script, or none for a fleet that is idle or has cars.

@@ -106,9 +106,6 @@ func (c Config) validate() error {
 	case c.Image == "", c.Run == nil, c.Dial == nil:
 		return fmt.Errorf("%w: Image, Run and Dial are required",
 			station.ErrInvalidConfig)
-	case c.Relay && c.Profile.SecurityProfile > profile.SecurityProfileBasic:
-		return fmt.Errorf("%w: the relay needs security profile 0 or 1",
-			station.ErrInvalidConfig)
 	case isLoopback(c.Profile.CSMSURL):
 		return fmt.Errorf("%w: %w: %s", station.ErrInvalidConfig,
 			ErrLoopbackCSMS, c.Profile.CSMSURL)
@@ -135,9 +132,10 @@ func isLoopback(csmsURL string) bool {
 
 // Station is one charging station in its own container. Its methods are
 // safe for concurrent use. PlugIn, Unplug, SetDemand, Pause, Resume,
-// CarFault, NetworkDown, NetworkUp, PresentToken, Reboot, Events and
-// Messages do what those of [station.Station] do; their error is
-// [station.ErrNotRunning] or the gRPC status of the container.
+// CarFault, RaiseFault, ClearFault, Faults, NetworkDown, DegradeNetwork,
+// NetworkState, NetworkUp, PresentToken, Reboot, Events and Messages do what
+// those of [station.Station] do; their error is [station.ErrNotRunning] or the
+// gRPC status of the container.
 type Station struct {
 	*remote.Station
 
@@ -340,5 +338,10 @@ func profileOf(prof profile.Profile) *vevseapi.Profile {
 		Model:             prof.Model,
 		FirmwareVersion:   prof.FirmwareVersion,
 		MeterInterval:     durationpb.New(prof.MeterInterval),
+		CsmsRootCa:        prof.CSMSRootCA,
+		Certificate:       prof.Certificate,
+		CertificateKey:    prof.CertificateKey,
+		OrganizationName:  prof.OrganizationName,
+		CountryName:       prof.CountryName,
 	}
 }

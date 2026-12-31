@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -93,7 +94,12 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 		return fmt.Errorf(wrapStart, station.Name, ErrStationExists)
 	}
 
-	err := p.writeComponentConfig(station.ConfigDir)
+	err := checkProxy(ctx, station.Env)
+	if err != nil {
+		return fmt.Errorf(wrapStart, station.Name, err)
+	}
+
+	err = p.writeComponentConfig(station.ConfigDir)
 	if err != nil {
 		return fmt.Errorf(wrapStart, station.Name, err)
 	}
@@ -112,6 +118,10 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 
 	p.name = station.Name
 	p.children = []*child{manager, broker}
+
+	if station.OnExit != nil {
+		go p.watch(manager, station.OnExit)
+	}
 
 	return nil
 }
@@ -134,6 +144,19 @@ func (p *Process) Stop(ctx context.Context, name string) error {
 	p.children = nil
 
 	return nil
+}
+
+// watch calls onExit when the manager ends, unless Stop ended it.
+func (p *Process) watch(manager *child, onExit func()) {
+	<-manager.exited
+
+	p.mu.Lock() // a Stop that runs holds it until the children are gone
+	isRunning := slices.Contains(p.children, manager)
+	p.mu.Unlock()
+
+	if isRunning {
+		onExit()
+	}
 }
 
 // startBroker refuses an address that some program serves already, starts

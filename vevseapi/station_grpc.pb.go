@@ -21,21 +21,27 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	StationService_GetVersion_FullMethodName    = "/vevse.v1.StationService/GetVersion"
-	StationService_StartStation_FullMethodName  = "/vevse.v1.StationService/StartStation"
-	StationService_StopStation_FullMethodName   = "/vevse.v1.StationService/StopStation"
-	StationService_PlugIn_FullMethodName        = "/vevse.v1.StationService/PlugIn"
-	StationService_Unplug_FullMethodName        = "/vevse.v1.StationService/Unplug"
-	StationService_SetDemand_FullMethodName     = "/vevse.v1.StationService/SetDemand"
-	StationService_Pause_FullMethodName         = "/vevse.v1.StationService/Pause"
-	StationService_Resume_FullMethodName        = "/vevse.v1.StationService/Resume"
-	StationService_PresentToken_FullMethodName  = "/vevse.v1.StationService/PresentToken"
-	StationService_CarFault_FullMethodName      = "/vevse.v1.StationService/CarFault"
-	StationService_RebootStation_FullMethodName = "/vevse.v1.StationService/RebootStation"
-	StationService_NetworkDown_FullMethodName   = "/vevse.v1.StationService/NetworkDown"
-	StationService_NetworkUp_FullMethodName     = "/vevse.v1.StationService/NetworkUp"
-	StationService_WatchEvents_FullMethodName   = "/vevse.v1.StationService/WatchEvents"
-	StationService_WatchMessages_FullMethodName = "/vevse.v1.StationService/WatchMessages"
+	StationService_GetVersion_FullMethodName     = "/vevse.v1.StationService/GetVersion"
+	StationService_StartStation_FullMethodName   = "/vevse.v1.StationService/StartStation"
+	StationService_StopStation_FullMethodName    = "/vevse.v1.StationService/StopStation"
+	StationService_ListStations_FullMethodName   = "/vevse.v1.StationService/ListStations"
+	StationService_PlugIn_FullMethodName         = "/vevse.v1.StationService/PlugIn"
+	StationService_Unplug_FullMethodName         = "/vevse.v1.StationService/Unplug"
+	StationService_SetDemand_FullMethodName      = "/vevse.v1.StationService/SetDemand"
+	StationService_Pause_FullMethodName          = "/vevse.v1.StationService/Pause"
+	StationService_Resume_FullMethodName         = "/vevse.v1.StationService/Resume"
+	StationService_PresentToken_FullMethodName   = "/vevse.v1.StationService/PresentToken"
+	StationService_CarFault_FullMethodName       = "/vevse.v1.StationService/CarFault"
+	StationService_RaiseFault_FullMethodName     = "/vevse.v1.StationService/RaiseFault"
+	StationService_ClearFault_FullMethodName     = "/vevse.v1.StationService/ClearFault"
+	StationService_ListFaults_FullMethodName     = "/vevse.v1.StationService/ListFaults"
+	StationService_RebootStation_FullMethodName  = "/vevse.v1.StationService/RebootStation"
+	StationService_NetworkDown_FullMethodName    = "/vevse.v1.StationService/NetworkDown"
+	StationService_DegradeNetwork_FullMethodName = "/vevse.v1.StationService/DegradeNetwork"
+	StationService_GetNetwork_FullMethodName     = "/vevse.v1.StationService/GetNetwork"
+	StationService_NetworkUp_FullMethodName      = "/vevse.v1.StationService/NetworkUp"
+	StationService_WatchEvents_FullMethodName    = "/vevse.v1.StationService/WatchEvents"
+	StationService_WatchMessages_FullMethodName  = "/vevse.v1.StationService/WatchMessages"
 )
 
 // StationServiceClient is the client API for StationService service.
@@ -53,6 +59,9 @@ type StationServiceClient interface {
 	// next start boots the same station again. After an error the server still
 	// knows the station, so call it again.
 	StopStation(ctx context.Context, in *StopStationRequest, opts ...grpc.CallOption) (*StopStationResponse, error)
+	// ListStations returns every station that the server knows, with those of
+	// the fleet, in the order of their identities.
+	ListStations(ctx context.Context, in *ListStationsRequest, opts ...grpc.CallOption) (*ListStationsResponse, error)
 	// PlugIn connects a car to an EVSE. It charges once the session is
 	// authorized.
 	PlugIn(ctx context.Context, in *PlugInRequest, opts ...grpc.CallOption) (*PlugInResponse, error)
@@ -73,6 +82,16 @@ type StationServiceClient interface {
 	// residual current device of the station reports an error. The car stays
 	// plugged in: unplug it to end the fault. Without a car it does nothing.
 	CarFault(ctx context.Context, in *CarFaultRequest, opts ...grpc.CallOption) (*CarFaultResponse, error)
+	// RaiseFault gives the hardware of an EVSE a fault, such as "emergency-stop"
+	// or "lock-stuck". EVerest reports it to the CSMS, and most faults interrupt
+	// the charge. It lasts until ClearFault or a reboot. A fault that the EVSE
+	// has already changes nothing.
+	RaiseFault(ctx context.Context, in *RaiseFaultRequest, opts ...grpc.CallOption) (*RaiseFaultResponse, error)
+	// ClearFault ends a fault of an EVSE, or all of them. A fault that the EVSE
+	// does not have changes nothing.
+	ClearFault(ctx context.Context, in *ClearFaultRequest, opts ...grpc.CallOption) (*ClearFaultResponse, error)
+	// ListFaults returns the faults that a station has now.
+	ListFaults(ctx context.Context, in *ListFaultsRequest, opts ...grpc.CallOption) (*ListFaultsResponse, error)
 	// RebootStation cuts the power of a station and starts it again. It
 	// returns once every EVSE is up. No car is plugged in afterwards. The
 	// WatchEvents streams of the station end, and the WatchMessages streams
@@ -83,7 +102,14 @@ type StationServiceClient interface {
 	// new ones until NetworkUp. The station goes on, also through a reboot. It
 	// needs StartStationRequest.relay.
 	NetworkDown(ctx context.Context, in *NetworkDownRequest, opts ...grpc.CallOption) (*NetworkDownResponse, error)
-	// NetworkUp brings the connection back. The station connects again at its
+	// DegradeNetwork makes the connection of a station to its CSMS bad, in
+	// place of what it was before, until NetworkUp or NetworkDown. It needs
+	// StartStationRequest.relay.
+	DegradeNetwork(ctx context.Context, in *DegradeNetworkRequest, opts ...grpc.CallOption) (*DegradeNetworkResponse, error)
+	// GetNetwork returns how the network of a station is now. It needs
+	// StartStationRequest.relay.
+	GetNetwork(ctx context.Context, in *GetNetworkRequest, opts ...grpc.CallOption) (*GetNetworkResponse, error)
+	// NetworkUp brings a good connection back. The station connects again at its
 	// next try.
 	NetworkUp(ctx context.Context, in *NetworkUpRequest, opts ...grpc.CallOption) (*NetworkUpResponse, error)
 	// WatchEvents streams the session events of every EVSE of a station
@@ -127,6 +153,16 @@ func (c *stationServiceClient) StopStation(ctx context.Context, in *StopStationR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StopStationResponse)
 	err := c.cc.Invoke(ctx, StationService_StopStation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *stationServiceClient) ListStations(ctx context.Context, in *ListStationsRequest, opts ...grpc.CallOption) (*ListStationsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStationsResponse)
+	err := c.cc.Invoke(ctx, StationService_ListStations_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +239,36 @@ func (c *stationServiceClient) CarFault(ctx context.Context, in *CarFaultRequest
 	return out, nil
 }
 
+func (c *stationServiceClient) RaiseFault(ctx context.Context, in *RaiseFaultRequest, opts ...grpc.CallOption) (*RaiseFaultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RaiseFaultResponse)
+	err := c.cc.Invoke(ctx, StationService_RaiseFault_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *stationServiceClient) ClearFault(ctx context.Context, in *ClearFaultRequest, opts ...grpc.CallOption) (*ClearFaultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClearFaultResponse)
+	err := c.cc.Invoke(ctx, StationService_ClearFault_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *stationServiceClient) ListFaults(ctx context.Context, in *ListFaultsRequest, opts ...grpc.CallOption) (*ListFaultsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFaultsResponse)
+	err := c.cc.Invoke(ctx, StationService_ListFaults_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *stationServiceClient) RebootStation(ctx context.Context, in *RebootStationRequest, opts ...grpc.CallOption) (*RebootStationResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RebootStationResponse)
@@ -217,6 +283,26 @@ func (c *stationServiceClient) NetworkDown(ctx context.Context, in *NetworkDownR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(NetworkDownResponse)
 	err := c.cc.Invoke(ctx, StationService_NetworkDown_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *stationServiceClient) DegradeNetwork(ctx context.Context, in *DegradeNetworkRequest, opts ...grpc.CallOption) (*DegradeNetworkResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DegradeNetworkResponse)
+	err := c.cc.Invoke(ctx, StationService_DegradeNetwork_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *stationServiceClient) GetNetwork(ctx context.Context, in *GetNetworkRequest, opts ...grpc.CallOption) (*GetNetworkResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetNetworkResponse)
+	err := c.cc.Invoke(ctx, StationService_GetNetwork_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +372,9 @@ type StationServiceServer interface {
 	// next start boots the same station again. After an error the server still
 	// knows the station, so call it again.
 	StopStation(context.Context, *StopStationRequest) (*StopStationResponse, error)
+	// ListStations returns every station that the server knows, with those of
+	// the fleet, in the order of their identities.
+	ListStations(context.Context, *ListStationsRequest) (*ListStationsResponse, error)
 	// PlugIn connects a car to an EVSE. It charges once the session is
 	// authorized.
 	PlugIn(context.Context, *PlugInRequest) (*PlugInResponse, error)
@@ -306,6 +395,16 @@ type StationServiceServer interface {
 	// residual current device of the station reports an error. The car stays
 	// plugged in: unplug it to end the fault. Without a car it does nothing.
 	CarFault(context.Context, *CarFaultRequest) (*CarFaultResponse, error)
+	// RaiseFault gives the hardware of an EVSE a fault, such as "emergency-stop"
+	// or "lock-stuck". EVerest reports it to the CSMS, and most faults interrupt
+	// the charge. It lasts until ClearFault or a reboot. A fault that the EVSE
+	// has already changes nothing.
+	RaiseFault(context.Context, *RaiseFaultRequest) (*RaiseFaultResponse, error)
+	// ClearFault ends a fault of an EVSE, or all of them. A fault that the EVSE
+	// does not have changes nothing.
+	ClearFault(context.Context, *ClearFaultRequest) (*ClearFaultResponse, error)
+	// ListFaults returns the faults that a station has now.
+	ListFaults(context.Context, *ListFaultsRequest) (*ListFaultsResponse, error)
 	// RebootStation cuts the power of a station and starts it again. It
 	// returns once every EVSE is up. No car is plugged in afterwards. The
 	// WatchEvents streams of the station end, and the WatchMessages streams
@@ -316,7 +415,14 @@ type StationServiceServer interface {
 	// new ones until NetworkUp. The station goes on, also through a reboot. It
 	// needs StartStationRequest.relay.
 	NetworkDown(context.Context, *NetworkDownRequest) (*NetworkDownResponse, error)
-	// NetworkUp brings the connection back. The station connects again at its
+	// DegradeNetwork makes the connection of a station to its CSMS bad, in
+	// place of what it was before, until NetworkUp or NetworkDown. It needs
+	// StartStationRequest.relay.
+	DegradeNetwork(context.Context, *DegradeNetworkRequest) (*DegradeNetworkResponse, error)
+	// GetNetwork returns how the network of a station is now. It needs
+	// StartStationRequest.relay.
+	GetNetwork(context.Context, *GetNetworkRequest) (*GetNetworkResponse, error)
+	// NetworkUp brings a good connection back. The station connects again at its
 	// next try.
 	NetworkUp(context.Context, *NetworkUpRequest) (*NetworkUpResponse, error)
 	// WatchEvents streams the session events of every EVSE of a station
@@ -345,6 +451,9 @@ func (UnimplementedStationServiceServer) StartStation(context.Context, *StartSta
 func (UnimplementedStationServiceServer) StopStation(context.Context, *StopStationRequest) (*StopStationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StopStation not implemented")
 }
+func (UnimplementedStationServiceServer) ListStations(context.Context, *ListStationsRequest) (*ListStationsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListStations not implemented")
+}
 func (UnimplementedStationServiceServer) PlugIn(context.Context, *PlugInRequest) (*PlugInResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PlugIn not implemented")
 }
@@ -366,11 +475,26 @@ func (UnimplementedStationServiceServer) PresentToken(context.Context, *PresentT
 func (UnimplementedStationServiceServer) CarFault(context.Context, *CarFaultRequest) (*CarFaultResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CarFault not implemented")
 }
+func (UnimplementedStationServiceServer) RaiseFault(context.Context, *RaiseFaultRequest) (*RaiseFaultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RaiseFault not implemented")
+}
+func (UnimplementedStationServiceServer) ClearFault(context.Context, *ClearFaultRequest) (*ClearFaultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClearFault not implemented")
+}
+func (UnimplementedStationServiceServer) ListFaults(context.Context, *ListFaultsRequest) (*ListFaultsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFaults not implemented")
+}
 func (UnimplementedStationServiceServer) RebootStation(context.Context, *RebootStationRequest) (*RebootStationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RebootStation not implemented")
 }
 func (UnimplementedStationServiceServer) NetworkDown(context.Context, *NetworkDownRequest) (*NetworkDownResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method NetworkDown not implemented")
+}
+func (UnimplementedStationServiceServer) DegradeNetwork(context.Context, *DegradeNetworkRequest) (*DegradeNetworkResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DegradeNetwork not implemented")
+}
+func (UnimplementedStationServiceServer) GetNetwork(context.Context, *GetNetworkRequest) (*GetNetworkResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetNetwork not implemented")
 }
 func (UnimplementedStationServiceServer) NetworkUp(context.Context, *NetworkUpRequest) (*NetworkUpResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method NetworkUp not implemented")
@@ -452,6 +576,24 @@ func _StationService_StopStation_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(StationServiceServer).StopStation(ctx, req.(*StopStationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StationService_ListStations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).ListStations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_ListStations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).ListStations(ctx, req.(*ListStationsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -582,6 +724,60 @@ func _StationService_CarFault_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StationService_RaiseFault_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RaiseFaultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).RaiseFault(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_RaiseFault_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).RaiseFault(ctx, req.(*RaiseFaultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StationService_ClearFault_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClearFaultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).ClearFault(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_ClearFault_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).ClearFault(ctx, req.(*ClearFaultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StationService_ListFaults_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFaultsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).ListFaults(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_ListFaults_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).ListFaults(ctx, req.(*ListFaultsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _StationService_RebootStation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RebootStationRequest)
 	if err := dec(in); err != nil {
@@ -614,6 +810,42 @@ func _StationService_NetworkDown_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(StationServiceServer).NetworkDown(ctx, req.(*NetworkDownRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StationService_DegradeNetwork_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DegradeNetworkRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).DegradeNetwork(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_DegradeNetwork_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).DegradeNetwork(ctx, req.(*DegradeNetworkRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StationService_GetNetwork_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetNetworkRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StationServiceServer).GetNetwork(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StationService_GetNetwork_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StationServiceServer).GetNetwork(ctx, req.(*GetNetworkRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -678,6 +910,10 @@ var StationService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _StationService_StopStation_Handler,
 		},
 		{
+			MethodName: "ListStations",
+			Handler:    _StationService_ListStations_Handler,
+		},
+		{
 			MethodName: "PlugIn",
 			Handler:    _StationService_PlugIn_Handler,
 		},
@@ -706,12 +942,32 @@ var StationService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _StationService_CarFault_Handler,
 		},
 		{
+			MethodName: "RaiseFault",
+			Handler:    _StationService_RaiseFault_Handler,
+		},
+		{
+			MethodName: "ClearFault",
+			Handler:    _StationService_ClearFault_Handler,
+		},
+		{
+			MethodName: "ListFaults",
+			Handler:    _StationService_ListFaults_Handler,
+		},
+		{
 			MethodName: "RebootStation",
 			Handler:    _StationService_RebootStation_Handler,
 		},
 		{
 			MethodName: "NetworkDown",
 			Handler:    _StationService_NetworkDown_Handler,
+		},
+		{
+			MethodName: "DegradeNetwork",
+			Handler:    _StationService_DegradeNetwork_Handler,
+		},
+		{
+			MethodName: "GetNetwork",
+			Handler:    _StationService_GetNetwork_Handler,
 		},
 		{
 			MethodName: "NetworkUp",

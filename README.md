@@ -12,6 +12,9 @@ from a script.
 - **For people and for CI.** A command line, a terminal interface, a gRPC API,
   and a job for [GitHub Actions and GitLab CI](docs/ci.md).
 
+**[Website and guides](https://evcorehq.github.io/virtual-evse/)**, with videos,
+measurements and every command.
+
 It works with any CSMS that speaks OCPP-J over WebSocket. CI runs it against
 CitrineOS v2.1.0 and the [evcore engine](https://github.com/evcorehq/ocpp).
 
@@ -100,9 +103,12 @@ One binary, `vevse`, with several surfaces
 ([ADR 0013](docs/adr/0013-user-surfaces.md)):
 
 - **CLI** (the main one): `vevse evse plug-in --station cp001 --evse 1`,
-  scripts with `vevse run`.
-- **TUI** for interactive work in a terminal, built with the
-  [Charm](https://github.com/charmbracelet) libraries.
+  scripts with `vevse run`. With `--output json` and exit codes, other programs
+  and [AI agents](website/docs/guides/ai-agents.md) can use it too.
+- **TUI** for interactive work in a terminal. It has the same operations as the
+  CLI ([ADR 0024](docs/adr/0024-same-operations-in-tui-and-cli.md)). Only
+  `vevse fleet run` also stops the fleet at its end: in the TUI you do that. Built
+  with the [Charm](https://github.com/charmbracelet) libraries.
 - **Native or Docker**: the binary on the host, or the
   `ghcr.io/evcorehq/virtual-evse` image with EVerest inside.
 - **CI**: a job for GitHub Actions and one for GitLab CI
@@ -207,9 +213,18 @@ vevse station stop --station cp001
 
 `vevse serve` listens on 127.0.0.1:50051. The API has no TLS and no
 authentication, so a `--grpc` address off the loopback exposes the
-station controls and each profile's `basic_auth_password` in plain text.
+station controls, and the password and the private key of each station, in
+plain text.
 Each station runs in `<data-dir>/<station id>`; `serve` refuses the
 station ids `.` and `..`.
+
+When the CSMS sends a `Reset`, the station boots again by itself. No car is
+plugged in afterwards, and `vevse events` ends, as after `vevse station reboot`.
+
+You can change the profile, or add `--relay`, between two starts of a station.
+When an OCPP setting of the profile changes, such as the address or the
+password, the station forgets what the CSMS configured. `--relay` and a new
+`maxCurrentA` do not do that.
 
 ### Scripts
 
@@ -233,11 +248,13 @@ vevse run session.txt --station cp001 --id AABBCCDD --speed 10
 | Action | Effect |
 | --- | --- |
 | `plug-in`, `unplug` | The car connects or leaves |
-| `token [ID]` | The driver shows the card of `--id`, or the given one |
+| `token [ID [TYPE]]` | The driver shows the card of `--id`, or the given one. TYPE is a token type of EVerest, `ISO14443` by default |
 | `demand 16 3` | The car draws 16 A on 3 phases |
 | `pause`, `resume` | The car stops or goes on charging, still plugged in |
 | `car-fault` | The car leaks current to earth, and the station reports an error until the car leaves |
 | `reboot` | The station loses power and boots again. The car is gone afterwards |
+| `fault lock-stuck`, `clear-fault` | The station gets a fault, or has none any more. `vevse fault kinds` prints the names |
+| `network-degrade delay=2s` | The connection gets bad: `delay=2s`, `rate=500` (bytes per second), `break-every=30s`, `silent`, or several of them. It needs `--relay` too |
 | `network-down`, `network-up` | The connection to the CSMS breaks, or comes back. The station needs `vevse station start --relay`, or a fleet |
 | `wait 30s` | Waits. The speed shortens it |
 | `wait-for EVENT 60s` | Waits for a session event of `vevse events`, for at most this real time |
@@ -268,7 +285,7 @@ it, and give each station its own `stationId`.
 
 - The station commands are the same as above.
 - `--image` names the virtual-evse image. The default is the image of the same
-  release, such as `ghcr.io/evcorehq/virtual-evse:0.4.0`. A `vevse` that is not
+  release, such as `ghcr.io/evcorehq/virtual-evse:0.6.0`. A `vevse` that is not
   a release takes `:main`, which CI builds from `main`.
 - In a container, `localhost` is the container itself. For a CSMS on this
   machine, write `ws://host.docker.internal:9000/` in the profile. `serve`
@@ -294,7 +311,14 @@ Without `--count` the fleet has the safe number of stations for your machine
 `fleet.json` is a profile like [examples/station.json](examples/station.json),
 with `"stationId": "cp"`. The `stationId` of the profile is the start of each
 identity: `cp` gives `cp001` to `cp100`. Their cards are `EC000001` to
-`EC000064`. A fleet needs one EVSE per station, and security profile 0 or 1.
+`EC000064`. A fleet needs one EVSE per station.
+
+With security profile 3 each station gets a client certificate of its own from
+the CA of `--station-ca` and `--station-ca-key`
+([ADR 0023](docs/adr/0023-certificates-of-a-station.md)). `vevse ca create`
+makes such a CA. Or the CSMS signs it:
+`--enrol http://localhost:8100` lets an Octane adapter register the stations and
+ask for that ([ADR 0026](docs/adr/0026-the-csms-signs-the-certificates.md)).
 
 `--ocpp` runs several OCPP versions in one fleet
 ([ADR 0017](docs/adr/0017-fleets-of-several-versions.md)):
@@ -405,8 +429,9 @@ vevse fleet run -f fleet.yml --count 3   # the command line wins
 ```
 
 - Every flag of `fleet run` is a key of the file, without the `--`.
-- `profile`, `script`, `cars` and `random` hold a path, or the content itself. A
-  path starts at the folder of the file.
+- `profile`, `script`, `cars` and `random` hold a path, or the content itself.
+  `csms-root-ca`, `station-ca` and `station-ca-key` hold a path. A path starts at
+  the folder of the file.
 - An unknown key is an error, so a typing mistake does not go unseen.
 - `fleet start`, `fleet list` and `vevse tui` take the same file.
 
@@ -513,7 +538,8 @@ vevse serve --backend docker --data-dir "$HOME/vevse" &
 vevse tui --profile fleet.json --count 20 --script session.txt --speed 10
 ```
 
-The flags fill the form that starts a fleet, which `n` opens. The screen
+The flags fill the form that starts a fleet, which `n` opens. `s` starts a
+single station. The screen
 works as in lazygit: the panels on the left choose what the main panel on the
 right shows.
 
@@ -532,15 +558,26 @@ The arrows, the keys of vim and the mouse all work:
 | `enter`, `esc` | Goes to the main panel, or back |
 | `/`, `z` | Filters the stations by identity, state or OCPP version, or zooms the panel |
 | `space`, `a` | Marks a station, or all that pass the filter |
+| `A` | Opens the list of what can happen at a charger, next to its OCPP messages |
 | `p`, `t`, `u`, `f`, `r` | Plug in, show the card, unplug, car fault, reboot |
 | `n`, `N` | Cuts the network, or brings it back |
 | `:` | Any other action of a script, such as `demand 10 1`. `tab` completes it |
+| `s`, `d` | Starts a single station, or stops the selected one |
+| `e`, `R` | Goes to the next EVSE of a single station, or runs a script on it |
+| `w` | Shows the session events in place of the OCPP messages |
+| `F`, `c` | Starts a fleet beside single stations, or shows its summary |
+| `i`, `m` | Shows the stations and cards for the CSMS, or the load of the machine |
+| `C` | Writes a test CA for the certificates of a fleet |
 | `+`, `-`, `S` | Changes the speed of the scripts, or stops the fleet |
 | `?` or `x`, `q` | Opens the menu with every key, or quits |
 
 - A click selects a panel, a row or a line of the menu. A second click on a
   row opens it, and the wheel scrolls. To select text, hold `shift` (`option`
   in iTerm2).
+- In the list of actions, enter or a click does one, and `space` picks several that
+  enter then does in their order. The list shows the faults that the station has
+  and how its network is. `vevse tui --card expired=04A1B2C3` adds a card with
+  a name. Network actions need a station with `--relay`.
 - An action is for the marked stations, or for the selected one. A
   reboot, and any action on all stations, asks first.
 - The fleet belongs to the server. It goes on after you quit, and another
@@ -606,6 +643,7 @@ runner, and caches the EVerest layer.
 
 | Document | Content |
 | --- | --- |
+| [Website](https://evcorehq.github.io/virtual-evse/) | Guides, videos and reference. Its source is in [website/](website/README.md) |
 | [docs/ci.md](docs/ci.md) | How to test a CSMS in GitHub Actions and GitLab CI |
 | [examples/](examples/README.md) | A station, a script, a fleet and the CI files |
 | [docs/design.md](docs/design.md) | Architecture, parts, test flow and limits |

@@ -16,6 +16,8 @@ type Named struct {
 	Action string
 	// Content is the payload, or the code and the description of an error.
 	Content string
+	// IsAnswer is true for a CALLRESULT and a CALLERROR.
+	IsAnswer bool
 }
 
 // Names finds the action of every message of a station: an answer does not
@@ -45,16 +47,19 @@ func NewNames(version profile.Version) *Names {
 // message.
 func (n *Names) Next(msg station.Message) (Named, error) {
 	if n.problem != nil {
-		return Named{Action: "", Content: msg.Text}, n.problem
+		return Named{Action: "", Content: msg.Text, IsAnswer: false}, n.problem
 	}
 
 	message, err := n.rules.parse([]byte(msg.Text))
 	if err != nil {
-		return Named{Action: "", Content: msg.Text},
+		return Named{Action: "", Content: msg.Text, IsAnswer: false},
 			fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
 
-	named := Named{Action: message.Action, Content: string(message.Payload)}
+	named := Named{
+		Action: message.Action, Content: string(message.Payload),
+		IsAnswer: message.Kind == KindResult || message.Kind == KindError,
+	}
 
 	switch message.Kind {
 	case KindCall:

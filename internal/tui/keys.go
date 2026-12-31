@@ -32,11 +32,15 @@ type keyMap struct {
 	// left, right and numbers go to another panel.
 	left, right, numbers key.Binding
 	open, back           key.Binding
-	// move and panel stand for those keys in the help.
-	move, panel                         key.Binding
+	// move, act, pick and do stand for those keys in the help.
+	move, act, pick, do                 key.Binding
 	mark, markAll, filter, zoom         key.Binding
 	faster, slower, command, start      key.Binding
 	stop, menu, quit, yes, no, complete key.Binding
+	// station starts a station and off stops it. fleet is start while there
+	// are stations.
+	station, off, fleet, evse, script, session key.Binding
+	cards, ca, machine, status, actions        key.Binding
 	// acts are the actions by hand.
 	acts []act
 }
@@ -60,7 +64,9 @@ func newKeyMap() keyMap {
 		right:    bind("l", "next panel", "right", "l", "tab"),
 		numbers:  bind("1", "panel", "0", "1", "2", "3"),
 		move:     bind("↑↓ jk", "move", "up"),
-		panel:    bind("←→ hl", "panel", "left"),
+		act:      bind("A", "actions", "A"),
+		pick:     bind("space", "pick more", "space"),
+		do:       bind(enter, "do", enter),
 		open:     bind(enter, "open", enter),
 		back:     bind(escape, "back", escape),
 		mark:     bind("space", "mark the station", "space"),
@@ -73,10 +79,21 @@ func newKeyMap() keyMap {
 		start:    bind("n", "new fleet", "n"),
 		stop:     bind("S", "stop the fleet", "S"),
 		menu:     bind("?", "all keys", "?", "x"),
-		quit:     bind("q", "quit, the fleet goes on", "q", interrupt),
+		quit:     bind("q", "quit, the stations go on", "q", interrupt),
 		yes:      bind("y", "yes", "y"),
 		no:       bind("n", "no", "n"),
 		complete: bind("tab", "complete", "tab"),
+		station:  bind("s", "new station", "s"),
+		off:      bind("d", "stop the station", "d"),
+		fleet:    bind("F", "new fleet", "F"),
+		evse:     bind("e", "next EVSE", "e"),
+		script:   bind("R", "run a script, or stop it", "R"),
+		session:  bind("w", "session events or messages", "w"),
+		actions:  bind("A", "list of actions: sessions, faults, network", "A"),
+		cards:    bind("i", "stations and cards for the CSMS", "i"),
+		ca:       bind("C", "new test CA for the certificates", "C"),
+		machine:  bind("m", "load of the machine", "m"),
+		status:   bind("c", "status and summary of the fleet", "c"),
 		acts: []act{
 			{bind("p", "plug in", "p"), script.PlugIn},
 			{bind("t", "show the card", "t"), script.Token},
@@ -117,7 +134,9 @@ func (k *keyMap) words() []string {
 	}
 
 	return append(words, string(script.Demand)+space,
-		string(script.Pause), string(script.Resume))
+		string(script.Pause), string(script.Resume),
+		string(script.Fault)+space, string(script.ClearFault),
+		string(script.NetworkDegrade)+space)
 }
 
 // newHelp returns the drawer of the keys in the footer.

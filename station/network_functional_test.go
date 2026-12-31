@@ -6,37 +6,18 @@ package station_test
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
-	"regexp"
+	"math"
 	"testing"
+	"time"
 
 	"github.com/evcorehq/virtual-evse/station"
 )
 
-const (
-	folderMode  = 0o700
-	ownFileMode = 0o600
-)
-
-// uriInside returns the address of the CSMS that EVerest reads.
-func uriInside(t *testing.T, dir string) string {
-	t.Helper()
-
-	data, err := os.ReadFile( //nolint:gosec // a folder of the test
-		filepath.Join(dir, "ocpp16.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return string(regexp.MustCompile(
-		`"CentralSystemURI": "ws://127\.0\.0\.1:\d+/`).Find(data))
-}
-
 func TestNetwork(t *testing.T) {
 	t.Parallel()
 
-	cfg := testConfig(t, newRuntime(nil), newFakeBus(readyModules()...))
+	runtime := newRuntime(nil)
+	cfg := testConfig(t, runtime, newFakeBus(readyModules()...))
 	cfg.Relay = true
 
 	vevse, err := station.New(cfg)
@@ -54,9 +35,8 @@ func TestNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	address := uriInside(t, cfg.Dir)
-	if address == "" {
-		t.Error("EVerest does not connect to the relay")
+	if runtime.started[first].Env["http_proxy"] == "" {
+		t.Error("EVerest does not know the relay")
 	}
 
 	err = errors.Join(vevse.NetworkDown(), vevse.NetworkUp(),
@@ -74,33 +54,26 @@ func TestNetwork(t *testing.T) {
 func TestNetwork_noRelay(t *testing.T) {
 	t.Parallel()
 
-	vevse, _, _ := started(t)
+	vevse, runtime, _ := started(t)
 
 	err := vevse.NetworkDown()
 	if !errors.Is(err, station.ErrNoRelay) {
 		t.Errorf("got %v, want ErrNoRelay", err)
 	}
+
+	if len(runtime.started[first].Env) != first {
+		t.Errorf("EVerest got %v, want nothing", runtime.started[first].Env)
+	}
 }
 
-// TestNetwork_startFails checks that a relay that cannot start leaves no
-// running station.
-func TestNetwork_startFails(t *testing.T) {
+// zero is the value of a problem that a network does not have.
+const zero = 0
+
+func TestDegradeNetwork(t *testing.T) {
 	t.Parallel()
 
 	cfg := testConfig(t, newRuntime(nil), newFakeBus(readyModules()...))
 	cfg.Relay = true
-
-	err := errors.Join(os.MkdirAll(cfg.Dir, folderMode), os.WriteFile(
-		filepath.Join(
-			cfg.Dir,
-			"relay-address",
-		),
-		[]byte("nowhere"),
-		ownFileMode,
-	))
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	vevse, err := station.New(cfg)
 	if err != nil {
@@ -108,12 +81,64 @@ func TestNetwork_startFails(t *testing.T) {
 	}
 
 	err = vevse.Start(t.Context())
-	if err == nil {
-		t.Error("starts without its relay")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	err = vevse.Stop(t.Context())
-	if !errors.Is(err, station.ErrNotRunning) {
-		t.Errorf("got %v, want ErrNotRunning", err)
+	defer func() { _ = vevse.Stop(t.Context()) }()
+
+	slow := station.Network{
+		Delay: shortWait, BytesPerSecond: maxCurrentA, BreakEvery: waitLimit,
+		IsSilent: true,
+	}
+	good := station.Network{
+		Delay: zero, BytesPerSecond: zero, BreakEvery: zero, IsSilent: false,
+	}
+
+	for _, step := range []struct {
+		change func() error
+		want   station.NetworkState
+	}{
+		{
+			func() error { return vevse.DegradeNetwork(slow) },
+			station.NetworkState{Network: slow, IsDown: false},
+		},
+		{vevse.NetworkDown, station.NetworkState{Network: good, IsDown: true}},
+		{vevse.NetworkUp, station.NetworkState{Network: good, IsDown: false}},
+	} {
+		err = step.change()
+		got, stateErr := vevse.NetworkState()
+
+		if err != nil || stateErr != nil || got != step.want {
+			t.Errorf("got %+v, %v, %v, want %+v", got, err, stateErr,
+				step.want)
+		}
+	}
+}
+
+func TestDegradeNetwork_invalid(t *testing.T) {
+	t.Parallel()
+
+	vevse, _, _ := started(t)
+
+	for _, delay := range []time.Duration{zero, -time.Second} {
+		err := vevse.DegradeNetwork(station.Network{
+			Delay: delay, BytesPerSecond: zero, BreakEvery: zero,
+			IsSilent: false,
+		})
+		if !errors.Is(err, station.ErrInvalidNetwork) {
+			t.Errorf("delay %s: got %v, want ErrInvalidNetwork", delay, err)
+		}
+	}
+
+	tooFast := math.MaxInt32
+	tooFast++ // negative where int has 32 bits, which is not valid either
+
+	err := vevse.DegradeNetwork(station.Network{
+		Delay: time.Second, BytesPerSecond: tooFast,
+		BreakEvery: zero, IsSilent: false,
+	})
+	if !errors.Is(err, station.ErrInvalidNetwork) {
+		t.Errorf("rate: got %v, want ErrInvalidNetwork", err)
 	}
 }

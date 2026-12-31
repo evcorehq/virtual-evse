@@ -31,6 +31,7 @@ Read first:
 | `container` | One station in a container of its own, driven over `vevseapi`; the only package that runs the docker CLI |
 | `mqtt` | The EVerest MQTT topic names, and the MQTT client (QoS 0, standard library only) |
 | `carsim` | The car command strings of EvManager; the only package that knows them |
+| `fault` | The faults of the hardware and the messages that raise them; the only package that knows them |
 | `station` | The station API: start, stop, plug in, present a token, session events |
 | `fleet` | Run up to 100 stations with one plan, and count their sessions from their OCPP messages |
 | `machine` | Read the load of the machine that runs the stations, and say how many more it can take |
@@ -82,7 +83,7 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
 | `make test-coverage` | Every level under `-race`, each package held to its floor (70%, `cmd/*` 50%) |
 | `make test-coverage-html` | The coverage report, in `reports/coverage.html` |
 | `make test-example` | The `Example` functions |
-| `make test-fuzz` | Each fuzz target for `FUZZ_TIME` (default 5s) |
+| `make test-fuzz` | Each fuzz target for `FUZZ_TIME` (default `100000x`, inputs) |
 | `make test-bench` | Benchmarks, saved to `reports/bench.txt` |
 | `make test-scripts` | The bats tests of the shell scripts (`scripts` and `rig`). Needs bats 1.13.0 |
 | `make lint` | golangci-lint, go vet (also with `GOARCH=386`) and the test-levels check. It fails on any finding |
@@ -111,6 +112,8 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
   command sends and in which order lives in the `carsim` package; config
   templates live in `render`. When you rely on a new
   EVerest fact, add a row to docs/upstream.md.
+- **Keep the website true.** `website/` shows recorded output. When the output of
+  a command changes, record it again (docs/recordings/README.md).
 - **Physical terms in the station API.** The API describes what happens to
   the station (plug in, present a token). It never sends OCPP messages.
 - **Report, do not decide.** Packages return errors. They never panic, log or

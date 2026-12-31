@@ -86,9 +86,9 @@ Upstream ships SIL configurations in `config/`, for example
    events.
 5. **OCPP recorder.** A WebSocket proxy between EVerest and the CSMS. It
    will record every frame with a time stamp and the direction, and delay or
-   drop frames. Today it only cuts the connection (`internal/relay`). It
-   sits outside EVerest, so it works the same for every OCPP version
-   ([ADR 0007](adr/0007-ocpp-recorder.md)).
+   drop frames ([ADR 0007](adr/0007-ocpp-recorder.md)). Today there is only the
+   network cut (`internal/relay`), an HTTP proxy that works with TLS too
+   ([ADR 0022](adr/0022-network-cut-with-tls.md)).
 6. **Station API.** The Go package that every surface calls. The surfaces
    never talk to EVerest or Docker directly.
 7. **Surfaces.** The CLI, the TUI and the gRPC API
@@ -113,7 +113,7 @@ command are clients of that server over the gRPC API, found with
 in a container, for example:
 
 ```text
-docker run -d -p 127.0.0.1:50051:50051 ghcr.io/evcorehq/virtual-evse:0.4.0
+docker run -d -p 127.0.0.1:50051:50051 ghcr.io/evcorehq/virtual-evse:0.6.0
 vevse --server 127.0.0.1:50051 station start --profile station.json   # native CLI
 docker exec <container> vevse evse plug-in --station cp001 --evse 1   # CLI in the container
 ```
