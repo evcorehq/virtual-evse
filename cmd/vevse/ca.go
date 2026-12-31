@@ -30,6 +30,7 @@ const (
 	day             = 24 * time.Hour
 	defaultDays     = 365
 	leastDays       = 1
+	mostDays        = 36500 // 100 years
 	// clockSkew makes the CA valid for a CSMS whose clock is behind.
 	clockSkew = time.Hour
 	wrapCA    = "%w: make the CA: %w"
@@ -58,9 +59,10 @@ func newCACreate(opts *options) *cobra.Command {
 			"is for tests.",
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			if organization == "" || days < leastDays {
+			if organization == "" || days < leastDays ||
+				days > mostDays {
 				return fmt.Errorf("%w: --%s must have a name, and --days be "+
-					"above 0", errUsage, flagOrganization)
+					"%d to %d", errUsage, flagOrganization, leastDays, mostDays)
 			}
 
 			made, err := makeCA(organization,
@@ -159,11 +161,18 @@ func writeNew(path string, data []byte, mode os.FileMode) error {
 		return fmt.Errorf("%w: %w", errFailed, err)
 	}
 
-	_, err = file.Write(data)
+	return fill(file, data)
+}
+
+// fill writes the data to a new file and closes it. After an error it leaves
+// no file, so that the user can try again.
+func fill(file *os.File, data []byte) error {
+	_, err := file.Write(data)
 
 	err = errors.Join(err, file.Close())
 	if err != nil {
-		return fmt.Errorf("%w: %w", errFailed, err)
+		return fmt.Errorf("%w: %w", errFailed,
+			errors.Join(err, os.Remove(file.Name())))
 	}
 
 	return nil

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,6 +94,30 @@ func folderWith(t *testing.T, name string) string {
 	return folder
 }
 
+// A closed file takes no data, as a full disk.
+func TestFill_leavesNoFile(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), fileStationCA)
+
+	file, err := os.Create(path) //nolint:gosec // a test folder
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = file.Close()
+
+	err = fill(file, []byte(ownerOfTest))
+	if !errors.Is(err, errFailed) {
+		t.Errorf("got %v, want errFailed", err)
+	}
+
+	_, err = os.Stat(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the file is left: %v", err)
+	}
+}
+
 func TestCACreate_wrongUsage(t *testing.T) {
 	t.Parallel()
 
@@ -100,6 +125,8 @@ func TestCACreate_wrongUsage(t *testing.T) {
 		{cmdCA, cmdCreate},
 		{cmdCA, cmdCreate, argOwner, ""},
 		{cmdCA, cmdCreate, argOwner, ownerOfTest, "--days", "0"},
+		// More days than a time.Duration holds.
+		{cmdCA, cmdCreate, argOwner, ownerOfTest, "--days", "106752"},
 	} {
 		got := runCLI(t, args...)
 		if got.code != exitUsage {
