@@ -42,6 +42,11 @@ The events of one charge:
 ```bash
 vevse evse plug-in --station cp001 --evse 1
 vevse token present --station cp001 --evse 1 --id AABBCCDD
+```
+
+Wait for `ChargingStarted` in `vevse events`, and let the car charge. Then unplug it:
+
+```bash
 vevse evse unplug --station cp001 --evse 1
 ```
 

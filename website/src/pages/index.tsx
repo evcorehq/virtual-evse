@@ -253,7 +253,7 @@ function Start(): ReactNode {
       alt
       kicker="Start"
       title="Your first charge in a few minutes"
-      lede="You need Docker, Go and the address of a CSMS. Your CSMS must know the station cp001 and the card AABBCCDD."
+      lede="You need Docker, Go and the address of a CSMS. Your CSMS must know the station cp001 and the card AABBCCDD. Write its address in examples/station.json first."
     >
       <div className={styles.columns}>
         <Terminal title="1. Install, and start the server">{INSTALL}</Terminal>

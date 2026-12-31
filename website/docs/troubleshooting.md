@@ -23,27 +23,25 @@ The station has not reached your CSMS. Look for `websocket` in `everest.log`.
 | The CSMS runs on this machine, and listens on `127.0.0.1` only (Linux) | Let it listen on `0.0.0.0`, or on the Docker bridge |
 | The path is missing | Many CSMSs want one, such as `/ocpp/`. The station adds its identity after it |
 | The CSMS does not know the station | Create it there. `vevse fleet list` prints the identities of a fleet |
-| The password is wrong | Set `basicAuthPassword` and `securityProfile`, and restart with an empty folder |
-| The station ran before with another address | See the next section |
+| The password is wrong | Set `basicAuthPassword` and `securityProfile`, and restart the station |
+| The address in the profile changed | See the next section |
 
 ## I changed the address, and nothing happens {#i-changed-the-address-and-nothing-happens}
 
-A station takes `csmsUrl` at its first start only, and keeps it in its folder. A
-later change of the profile does nothing. Stop the station and delete the
-folder:
+Restart the station: it reads the profile at its start.
 
 ```bash
 vevse station stop --station cp001
-rm -r "$HOME/vevse/cp001"
+vevse station start --profile examples/station.json
 ```
 
-A new `stationId` works too. A fleet always has new folders.
+Version 0.4.0 and earlier take `csmsUrl` at the first start only. There, delete the
+folder of the station too, such as `$HOME/vevse/cp001`.
 
 ## `network down` cuts nothing, or a station stays offline
 
-The reason is the same. With `--relay` the address in the folder is the one of
-the relay, and without it the one of your CSMS. So start a station always with
-`--relay`, or always without. To change, delete its folder.
+This happens with version 0.4.0 and earlier, when a station starts once with
+`--relay` and once without it. Update vevse, or delete the folder of the station.
 
 ## `serve` refuses `localhost`
 
@@ -56,7 +54,7 @@ Write `ws://host.docker.internal:9000/` for a CSMS on this machine.
 | --- | --- |
 | `AuthRequired`, and nothing after it | No card was shown, or the CSMS refused it. The answer to `Authorize` says why |
 | `Authorized`, and no `ChargingStarted` | The CSMS sent a charging profile with a limit of 0, or the car paused |
-| No event at all | The EVSE is not available. The CSMS may have set it to `Inoperative` |
+| No event at all | The command shows new events only, so start it before you plug the car in. If there is still none, the CSMS may have set the EVSE to `Inoperative` |
 
 ## The session starts without `Authorize`
 
