@@ -169,6 +169,10 @@ It runs against these CSMSs:
 | [Codetics OCPP](https://github.com/codetics-software/codetics-ocpp-rust) 1.0.0 | 1.6, 2.0.1, 2.1 | `OCPP_CA_CERT` and `OCPP_CA_KEY`: the CA that signs. `OCPP_TLS_CLIENT_CA`: the CA that it trusts, the same one. `OCPP_CSO_NAME`: your organization name |
 | CitrineOS v2.1.0 | 2.0.1, 2.1 | It signs only with `CITRINEOS_INTEGRATIONS_CHARGINGSTATIONCA` and `CITRINEOS_INTEGRATIONS_V2GCA` set. Profile 2 has port 8443 and profile 3 has 8444, so use `--enrol-csms-url` |
 
+With Codetics OCPP, a station of OCPP 1.6 can
+[hang at its first connection](../troubleshooting.md#a-station-of-ocpp-16-connects-and-sends-no-bootnotification).
+Start the fleet again then.
+
 CitrineOS v2.1.0 does not sign certificates with OCPP 1.6. Give the fleet a
 [station CA](#a-client-certificate) there.
 
