@@ -950,6 +950,7 @@ func arriveFrom(model *Model, start time.Time, count int) {
 			},
 			Named: ocpplog.Named{
 				Action: "Heartbeat", Content: fmt.Sprintf("{%d}", number),
+				IsAnswer: false,
 			},
 		}
 	}

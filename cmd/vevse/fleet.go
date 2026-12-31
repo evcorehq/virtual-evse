@@ -62,6 +62,7 @@ type planFlags struct {
 	force    bool
 	demand   demandFlags
 	pems     authorityFlags
+	enrol    enrolFlags
 }
 
 // who adds the flags that give the identities.
@@ -159,6 +160,7 @@ func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 			`"5% unplug-early": the chance per charging session`)
 	p.demand.flags(cmd)
 	p.pems.flags(cmd)
+	p.enrol.flags(cmd)
 }
 
 // request reads the files and returns the plan.
@@ -170,6 +172,7 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		Random: "", Seed: p.seed, Force: p.force,
 		OcppVersions: p.versions(), RandomVersions: p.shuffle,
 		CsmsUrls: map[string]string{}, Cars: nil, StationCa: nil,
+		Enrolment: p.enrol.enrolment(),
 	}
 
 	err := p.readProfile(req.GetProfile())

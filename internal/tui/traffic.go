@@ -231,6 +231,7 @@ func (t *traffic) readSession(
 				Action: next.GetName(), Content: fmt.Sprintf(
 					"on EVSE %d, session %s", next.GetEvse(),
 					next.GetSessionId()),
+				IsAnswer: false,
 			},
 		}:
 		case <-ctx.Done():

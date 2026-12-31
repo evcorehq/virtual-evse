@@ -313,7 +313,9 @@ identity: `cp` gives `cp001` to `cp100`. Their cards are `EC000001` to
 
 With security profile 3 each station gets a client certificate of its own from
 the CA of `--station-ca` and `--station-ca-key`
-([ADR 0023](docs/adr/0023-certificates-of-a-station.md)).
+([ADR 0023](docs/adr/0023-certificates-of-a-station.md)). Or the CSMS signs it:
+`--enrol http://localhost:8100` lets an Octane adapter register the stations and
+ask for that ([ADR 0026](docs/adr/0026-the-csms-signs-the-certificates.md)).
 
 `--ocpp` runs several OCPP versions in one fleet
 ([ADR 0017](docs/adr/0017-fleets-of-several-versions.md)):

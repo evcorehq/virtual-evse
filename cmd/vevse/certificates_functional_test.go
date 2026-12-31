@@ -19,6 +19,9 @@ const (
 	keyText  = "key of the CA"
 )
 
+// smallFile is the start of a config file.
+const smallFile = "profile: {stationId: cp}\n"
+
 // pemFiles writes files into the folder of a config file.
 func pemFiles(t *testing.T, config string) {
 	t.Helper()
@@ -38,7 +41,7 @@ func pemFiles(t *testing.T, config string) {
 func TestConfig_certificates(t *testing.T) {
 	t.Parallel()
 
-	path := configFile(t, "profile: {stationId: cp}\n"+
+	path := configFile(t, smallFile+
 		"csms-root-ca: root.pem\nstation-ca: ca.pem\n"+
 		"station-ca-key: ca.key\n")
 	pemFiles(t, path)
@@ -55,6 +58,25 @@ func TestConfig_certificates(t *testing.T) {
 	}
 }
 
+func TestConfig_enrol(t *testing.T) {
+	t.Parallel()
+
+	const adapter, csms = "http://localhost:8100", "wss://csms:8443"
+
+	path := configFile(t, smallFile+
+		"enrol: "+adapter+"\nenrol-csms-url: "+csms+"\n")
+
+	got, err := planOf(t, argConfig, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	enrolment := got.GetEnrolment()
+	if enrolment.GetAdapterUrl() != adapter || enrolment.GetCsmsUrl() != csms {
+		t.Errorf("got the enrolment %v", enrolment)
+	}
+}
+
 func TestConfig_wrongCertificates(t *testing.T) {
 	t.Parallel()
 
@@ -64,7 +86,7 @@ func TestConfig_wrongCertificates(t *testing.T) {
 		"no file": "csms-root-ca: missing.pem",
 		"empty":   "csms-root-ca: empty.pem",
 	} {
-		path := configFile(t, "profile: {stationId: cp}\n"+text+"\n")
+		path := configFile(t, smallFile+text+"\n")
 		pemFiles(t, path)
 
 		_, err := planOf(t, argConfig, path)
