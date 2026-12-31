@@ -10,7 +10,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### BREAKING CHANGES
 
-- `profile.Profile` has new fields `OrganizationName` and `CountryName`.
+- `profile.Profile` has new fields `OrganizationName` and `CountryName`,
+  `fleet.Plan` has `Enrolment` and `fleet.Config` has `Operator`.
 - `vevseapi.StationServiceClient` and `StationServiceServer` have the new methods
   `ListStations`, `RaiseFault`, `ClearFault`, `ListFaults`, `DegradeNetwork` and
   `GetNetwork`, so other implementations must add them.
@@ -20,6 +21,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `vevse fleet run --enrol http://localhost:8100` gets the stations their
+  certificates for security profile 3 without a step per station. An Octane
+  adapter registers each station, and the CSMS signs its certificate over OCPP and
+  moves it to profile 3. `--enrol-csms-url` is for a CSMS with another address for
+  profile 2.
 - The profile of a station can have the names for its certificate requests:
   `organizationName` and `countryName`. A CSMS that asks for a new
   certificate (use case A02) needs them. Without them a station of OCPP 1.6 names

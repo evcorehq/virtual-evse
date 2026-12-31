@@ -31,3 +31,4 @@ mark the old one "Superseded by ADR NNNN".
 | [0023](0023-certificates-of-a-station.md) | A profile has the root of the CSMS and a client certificate; a fleet has a CA |
 | [0024](0024-same-operations-in-tui-and-cli.md) | The TUI and the CLI have the same operations |
 | [0025](0025-faults-and-bad-networks.md) | Faults of the hardware, bad networks, and a list of actions in the TUI |
+| [0026](0026-the-csms-signs-the-certificates.md) | A fleet can let the CSMS sign its certificates, through an Octane adapter |

@@ -130,6 +130,7 @@ func TestConfig_wholeFleet(t *testing.T) {
 		Random: "5% unplug-early\n", Seed: noSeed, Force: true,
 		OcppVersions:   []string{version16, "2.0.1", version21},
 		RandomVersions: false, Cars: nil, StationCa: nil,
+		Enrolment: nil,
 		CsmsUrls: map[string]string{
 			version16: "ws://old/", version21: "ws://new/?a=b",
 		},

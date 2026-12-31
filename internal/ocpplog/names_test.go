@@ -6,6 +6,7 @@ package ocpplog_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,7 +46,11 @@ func TestNames(t *testing.T) {
 		got, err := names.Next(station.Message{
 			Time: time.Time{}, Sent: test.sent, Text: test.text,
 		})
-		want := ocpplog.Named{Action: test.action, Content: test.content}
+		want := ocpplog.Named{
+			Action: test.action, Content: test.content,
+			IsAnswer: strings.HasPrefix(test.text, "[3") ||
+				strings.HasPrefix(test.text, "[4"),
+		}
 
 		if err != nil || got != want {
 			t.Errorf("%s: got %+v, %v, want %+v", test.text, got, err, want)
@@ -93,7 +98,11 @@ func TestNames_ocpp21(t *testing.T) {
 			Time: time.Time{}, Sent: test.sent, Text: test.text,
 		})
 
-		want := ocpplog.Named{Action: test.action, Content: test.content}
+		want := ocpplog.Named{
+			Action: test.action, Content: test.content,
+			IsAnswer: strings.HasPrefix(test.text, "[3") ||
+				strings.HasPrefix(test.text, "[4"),
+		}
 		if err != nil || got != want {
 			t.Errorf("%s: got %+v, %v, want %+v", test.text, got, err, want)
 		}

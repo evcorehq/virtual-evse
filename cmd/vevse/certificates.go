@@ -18,6 +18,8 @@ const (
 	flagCertificateKey = "certificate-key"
 	flagStationCA      = "station-ca"
 	flagStationCAKey   = "station-ca-key"
+	flagEnrol          = "enrol"
+	flagEnrolURL       = "enrol-csms-url"
 )
 
 // rootFlag adds the flag for the root of the CSMS.
@@ -112,4 +114,28 @@ func (a *authorityFlags) read(req *vevseapi.StartFleetRequest) error {
 func isPEM(name string) bool {
 	return name == flagRootCA || name == flagStationCA ||
 		name == flagStationCAKey
+}
+
+// enrolFlags let the CSMS sign the certificates of a fleet.
+type enrolFlags struct {
+	adapter, csmsURL string
+}
+
+func (e *enrolFlags) flags(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&e.adapter, flagEnrol, "",
+		"address of an Octane adapter, such as http://localhost:8100: it "+
+			"registers each station, and the CSMS signs its certificate for "+
+			"security profile 3")
+	cmd.Flags().StringVar(&e.csmsURL, flagEnrolURL, "",
+		"address of the CSMS for security profile 2, where the stations "+
+			"of --enrol start; empty takes the one for profile 3")
+}
+
+// enrolment returns nil without the flags.
+func (e *enrolFlags) enrolment() *vevseapi.Enrolment {
+	if e.adapter == "" && e.csmsURL == "" {
+		return nil
+	}
+
+	return &vevseapi.Enrolment{AdapterUrl: e.adapter, CsmsUrl: e.csmsURL}
 }

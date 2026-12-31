@@ -29,6 +29,8 @@ import (
 // stations, which write the OCPP messages that EVerest and a CSMS would.
 
 const (
+	owner     = "evcore"
+	plainURL  = "ws://csms/"
 	bothDone  = "done: 2 completed, 0 failed, 0 ended"
 	comma     = ", "
 	csmsDelay = 100 * time.Millisecond
@@ -306,6 +308,9 @@ type bench struct {
 	slow   time.Duration // how long a launch takes, set before the run
 	load   machine.Load
 	noLoad error
+	// operator enrols the stations, nil for no enrolment.
+	operator fleet.Operator
+	profiles map[string]profile.Profile // that the stations started with
 }
 
 // look is how the fleet reads the machine.
@@ -338,6 +343,7 @@ func (b *bench) start(
 	fake := newFake(b.csms, prof.OCPPVersion)
 	b.fakes[prof.StationID] = fake
 	b.urls[prof.StationID] = prof.CSMSURL
+	b.profiles[prof.StationID] = prof
 
 	return fake, nil
 }
@@ -387,10 +393,10 @@ func testPlan(t *testing.T, text string, sessions int) fleet.Plan {
 	return fleet.Plan{
 		Profile: profile.Profile{
 			OCPPVersion: profile.OCPP16, StationID: "cp",
-			CSMSURL:         "ws://csms/",
+			CSMSURL:         plainURL,
 			SecurityProfile: profile.SecurityProfileNone,
 			EVSEs:           oneEVSE, ConnectorType: "cType2",
-			MaxCurrentA: maxCurrentA, Vendor: "evcore",
+			MaxCurrentA: maxCurrentA, Vendor: owner,
 			Model: "virtual-evse", FirmwareVersion: "0.1",
 			BasicAuthPassword: "", MeterInterval: never,
 			CSMSRootCA:       "",
@@ -400,6 +406,7 @@ func testPlan(t *testing.T, text string, sessions int) fleet.Plan {
 			CountryName:      "",
 		},
 		StationCA: nil,
+		Enrolment: nil,
 		Versions:  nil, RandomVersions: false, CSMSURLs: nil,
 		Count: stations, Script: steps, Sessions: sessions,
 		Cars: nil, Demand: carsim.Demand{CurrentA: never, Phases: never},
@@ -429,7 +436,7 @@ func newBench(answers csms, launch error) *bench {
 		load: machine.Load{
 			CPUs: never, CPU: never, Memory: never, Free: never,
 		},
-		noLoad: nil,
+		noLoad: nil, operator: nil, profiles: map[string]profile.Profile{},
 	}
 }
 
@@ -446,7 +453,7 @@ func runBench(
 		var err error
 
 		group.Fleet, err = fleet.New(fleet.Config{
-			Plan: plan, Launch: group.start,
+			Plan: plan, Launch: group.start, Operator: group.operator,
 			Machine: group.look, Stop: group.halt,
 		})
 		if err != nil {

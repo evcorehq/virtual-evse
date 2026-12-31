@@ -21,7 +21,8 @@ With Plan.Cars in place of the script, each session draws one of several cars,
 with a script of its own (ADR 0019). [Status] counts the sessions of each car.
 
 With security profile 3 each station has a client certificate of its own, which
-the [StationCA] of the plan issues (ADR 0023).
+the [StationCA] of the plan issues (ADR 0023). With an [Enrolment] the CSMS
+signs it over OCPP, and an [Operator] asks the CSMS to do so (ADR 0026).
 
 The package reads the OCPP messages of the stations to count the sessions: a
 session is completed when the CSMS accepted the start of its transaction and
@@ -130,6 +131,7 @@ CN=cp001,O=Example Charging
 | --- | --- | --- |
 | `Plan` | `Plan` |  |
 | `Launch` | `func(ctx context.Context, prof profile.Profile) (Station, error)` | Launch builds a station and starts it. The caller stops it, after [Fleet.Run] has returned. |
+| `Operator` | `Operator` | Operator enrols the stations. Plan.Enrolment needs it. |
 | `Machine` | `func(ctx context.Context) (machine.Load, error)` | Machine returns the load of the machine that runs the stations, and Stop stops a station when that machine stays too busy. Without Machine the fleet has no guard. |
 | `Stop` | `func(ctx context.Context, stationID string)` |  |
 
@@ -141,10 +143,12 @@ CN=cp001,O=Example Charging
 | [`Car`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Car) | Car is a kind of car that comes to charge, with its driver. |
 | [`CarStatus`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#CarStatus) | CarStatus counts the sessions of one car. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Config) | Config is what a fleet needs. |
+| [`Enrolment`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Enrolment) | Enrolment lets the CSMS sign the certificate of each station, in place of a StationCA (ADR 0026). |
 | [`Entry`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Entry) | Entry is one thing that happened in a fleet. |
 | [`Fleet`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet) | Fleet is a group of stations. |
 | [`New`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#New) | New checks the plan and returns a fleet that has not started. |
 | [`Identity`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Identity) | Identity is what a CSMS must know to accept a station. |
+| [`Operator`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Operator) | Operator does what the operator of a CSMS does by hand. |
 | [`Plan`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan) | Plan says what a fleet is and does. |
 | [`State`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#State) | State is what a station of a fleet does. |
 | [`Waiting`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Waiting) | Waiting stations have not started yet. |
@@ -173,11 +177,13 @@ This package is part of [`virtual-evse`](../README.md).
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
+[Enrolment]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Enrolment
 [Fleet.Do]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet.Do
 [Fleet.Run]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet.Run
 [Fleet.SetSpeed]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet.SetSpeed
 [Fleet.Status]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Fleet.Status
 [New]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#New
+[Operator]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Operator
 [Plan.Identities]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan.Identities
 [Plan]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan
 [StationCA]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#StationCA

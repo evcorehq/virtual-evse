@@ -66,7 +66,7 @@ numbers of OCPP:
 | 0 | Nothing | The default |
 | 1 | A password over `ws://` | `basicAuthPassword`, 16 to 40 characters |
 | 2 | A password over `wss://` | `basicAuthPassword`, and the root CA of your CSMS |
-| 3 | A client certificate over `wss://` | A certificate and its key, and the root CA of your CSMS |
+| 3 | A client certificate over `wss://` | A certificate and its key, or `--enrol`, and the root CA of your CSMS |
 
 All four work with every OCPP version, with `--relay` and in a fleet.
 
@@ -117,6 +117,53 @@ no more. Each start of the fleet issues new certificates.
 The keys go to the server without TLS, and it keeps them in the folders of the
 stations.
 :::
+
+### Let your CSMS sign the certificates
+
+A CSMS can sign the certificate of each station over OCPP (use case A02), and then move
+the station to profile 3 (A05). `--enrol` does that for a whole fleet:
+
+```bash
+vevse fleet run --config fleet.yml --csms-root-ca ca.crt \
+  --enrol http://localhost:8100
+```
+
+The address is that of an [Octane adapter](https://github.com/evcorehq/octane-adapters)
+for your CSMS. The adapter does the steps of the operator. For each station:
+
+1. The adapter registers the station, with a new password, the serial number and the
+   organization name.
+2. The station connects with profile 2.
+3. The CSMS asks for a certificate request, signs it, and sends the certificate. The
+   private key never leaves the station.
+4. The CSMS moves the station to profile 3.
+5. The charging sessions start.
+
+What you need:
+
+- `securityProfile` 3, an `organizationName` and a `countryName` in the
+  [profile](../reference/station-profile.md).
+- A CSMS with a CA that signs certificates of stations, and that trusts this CA for
+  profile 3.
+- The root of this CA in the file of `--csms-root-ca`, beside the root of the CSMS. A
+  station refuses a certificate from any other CA.
+- An address for both profiles. When your CSMS has two, `csmsUrl` is the one for profile
+  3, and `--enrol-csms-url` the one for profile 2. A station of OCPP 1.6 cannot change
+  its address.
+
+It runs against these CSMSs:
+
+| CSMS | OCPP | Settings of the CSMS |
+| --- | --- | --- |
+| evcore engine | 1.6, 2.0.1, 2.1 | The [certificates of the engine](https://github.com/evcorehq/ocpp/blob/main/docs/certificates.md) |
+| [Codetics OCPP](https://github.com/codetics-software/codetics-ocpp-rust) 1.0.0 | 1.6, 2.0.1, 2.1 | `OCPP_CA_CERT` and `OCPP_CA_KEY`: the CA that signs. `OCPP_TLS_CLIENT_CA`: the CA that it trusts, the same one. `OCPP_CSO_NAME`: your organization name |
+| CitrineOS v2.1.0 | 2.0.1, 2.1 | It signs only with `CITRINEOS_INTEGRATIONS_CHARGINGSTATIONCA` and `CITRINEOS_INTEGRATIONS_V2GCA` set. Profile 2 has port 8443 and profile 3 has 8444, so use `--enrol-csms-url` |
+
+CitrineOS v2.1.0 does not sign certificates with OCPP 1.6. Give the fleet a station CA
+there.
+
+Each start of the fleet registers the stations again. The error of a station names the
+step that failed, such as `enrol: sign the certificate: SignCertificate: refused`.
 
 ### Raise the profile while the station runs
 
