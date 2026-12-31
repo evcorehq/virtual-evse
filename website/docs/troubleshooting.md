@@ -36,6 +36,10 @@ connection. Boot the station again:
 vevse station reboot --station cp001
 ```
 
+A fleet waits two minutes for the `BootNotification`, and then the station has
+failed. A reboot does not start its enrolment or its sessions again. Stop the
+fleet, and start it again.
+
 If it happens often, let your CSMS wait for the `BootNotification` before it
 sends a request. Codetics OCPP 1.0.0 does not wait. Stations of 2.0.1 and 2.1 do
 not hang.
