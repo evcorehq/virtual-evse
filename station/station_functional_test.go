@@ -885,6 +885,10 @@ func TestCarCommands_onePhase(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Cleanup(func() {
+		_ = vevse.Stop(context.Background()) // a failed start is fine
+	})
+
 	one := carsim.Demand{CurrentA: maxCurrentA, Phases: carsim.SinglePhase}
 
 	plugIn, plugInErr := carsim.PlugIn(evse1, one)
