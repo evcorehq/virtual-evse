@@ -8,6 +8,35 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `profile.Profile` has a new field `Phases`. Zero stands for three phases, as
+  before.
+- A new `maxCurrentA` now makes a station forget what the CSMS configured, as an
+  OCPP setting does. The first start after the upgrade does so too, for every
+  single station. The transactions, the charging profiles and the local
+  authorization list stay.
+
+### Features
+
+- `--charger` starts a station or a fleet as one of eight types of charger:
+  `home-7kw`, `home-11kw`, `home-type1-11kw`, `street-4kw`, `work-11kw`,
+  `public-22kw`, `depot-22kw` and `fast-43kw`. It takes the place of the hardware
+  and the model in the profile. `vevse charger list` prints them, and the forms of
+  `vevse tui` let you select one with the arrow keys. The new package `charger`
+  has the list.
+- `phases` in the profile makes a station with one phase. A car that can use three
+  then draws from one, and `ChargingStation.SupplyPhases` says 1 with OCPP 2.0.1
+  and 2.1.
+
+### Bug Fixes
+
+- A station with a `maxCurrentA` above 32 gave a car no more than 32 A. It now
+  gives the current of the profile, up to the 80 A that a control pilot can
+  offer.
+- `EVSE.Power` of OCPP 2.0.1 and 2.1 had a `maxLimit` of 22 kW for every station.
+  It now follows `maxCurrentA`.
+
 ## [v0.6.0] - 2026-12-31
 
 `vevse tui` does everything that the commands do, and has a list of what can

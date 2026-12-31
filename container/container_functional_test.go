@@ -184,6 +184,7 @@ func config(t *testing.T, docker *fakeDocker) container.Config {
 			EVSEs:             evse1,
 			ConnectorType:     "cType2",
 			MaxCurrentA:       maxA,
+			Phases:            profile.ThreePhases,
 			Vendor:            "evcore",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",

@@ -33,6 +33,7 @@ const (
 	everyVersion = ""
 	defaultRamp  = time.Minute
 	normalSpeed  = 1
+	onlyEVSE     = 1 // a station of a fleet has no more
 	oneSession   = 1
 	noEnd        = 0
 	noSeed       = 0
@@ -48,6 +49,7 @@ type planFlags struct {
 	config   string
 	inside   map[string]string // the texts that the config file holds itself
 	profile  string
+	charger  chargerFlag
 	ocpp     string
 	shuffle  bool
 	csmsURLs string
@@ -137,6 +139,7 @@ func addressOf(text string) address {
 // all adds every flag.
 func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 	p.who(cmd)
+	p.charger.flag(cmd)
 	cmd.Flags().Int32Var(&p.count, flagCount, safeCount,
 		"number of stations, at most 100; 0 takes the safe number")
 	cmd.Flags().BoolVar(&p.force, "force", false,
@@ -178,6 +181,10 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 	err := p.readProfile(req.GetProfile())
 	if err != nil {
 		return nil, err
+	}
+
+	if p.charger.fill(req.GetProfile()) {
+		req.Profile.Evses = onlyEVSE
 	}
 
 	err = p.connect(req)
@@ -624,6 +631,7 @@ func checkIdentity(one fleet.Identity) error {
 		EVSEs:             firstEVSE,
 		ConnectorType:     anything,
 		MaxCurrentA:       defaultCurrentA,
+		Phases:            profile.ThreePhases,
 		Vendor:            anything,
 		Model:             anything,
 		FirmwareVersion:   anything,

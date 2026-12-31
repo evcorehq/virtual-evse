@@ -118,6 +118,7 @@ func newStationCmd(opts *options) *cobra.Command {
 // stationFlags are the flags that describe a single station.
 type stationFlags struct {
 	profile string
+	charger chargerFlag
 	relay   bool
 	demand  demandFlags
 	files   certificateFlags
@@ -125,6 +126,7 @@ type stationFlags struct {
 
 func (s *stationFlags) flags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&s.profile, flagProfile, "", "profile file")
+	s.charger.flag(cmd)
 	s.demand.flags(cmd)
 	s.files.flags(cmd)
 	cmd.Flags().BoolVar(&s.relay, "relay", false,
@@ -140,6 +142,8 @@ func (s *stationFlags) request() (*vevseapi.StartStationRequest, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	s.charger.fill(prof)
 
 	err = s.files.read(prof)
 	if err != nil {

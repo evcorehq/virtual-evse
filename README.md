@@ -223,8 +223,34 @@ plugged in afterwards, and `vevse events` ends, as after `vevse station reboot`.
 
 You can change the profile, or add `--relay`, between two starts of a station.
 When an OCPP setting of the profile changes, such as the address or the
-password, the station forgets what the CSMS configured. `--relay` and a new
-`maxCurrentA` do not do that.
+password, or its current or phases, the station forgets what the CSMS
+configured. `--relay` does not do that.
+
+### Types of charger
+
+`--charger` makes the station one of these types, in place of the hardware and
+the model in the profile
+([ADR 0027](docs/adr/0027-types-of-charger.md)):
+
+```sh
+vevse charger list
+vevse station start --profile examples/station.json --charger home-7kw --current 32
+```
+
+| Type | EVSEs | Connector | Current, phases | Power | What |
+| --- | --- | --- | --- | --- | --- |
+| `home-7kw` | 1 | Type 2 cable | 32 A, 1 | 7.4 kW | Wall box at home |
+| `home-11kw` | 1 | Type 2 cable | 16 A, 3 | 11 kW | Wall box at home |
+| `home-type1-11kw` | 1 | Type 1 cable | 48 A, 1 | 11 kW | Wall box at home, SAE J1772 |
+| `street-4kw` | 1 | Type 2 socket | 16 A, 1 | 3.7 kW | Lamp post |
+| `work-11kw` | 2 | Type 2 sockets | 16 A, 3 | 11 kW | Workplace post |
+| `public-22kw` | 2 | Type 2 sockets | 32 A, 3 | 22 kW | Public post |
+| `depot-22kw` | 4 | Type 2 cables | 32 A, 3 | 22 kW | Depot of a vehicle fleet |
+| `fast-43kw` | 1 | Type 2 cable | 63 A, 3 | 43 kW | Fast AC charger |
+
+The power is that of each EVSE. The car decides how much of it to take: 16 A,
+or `--current`. `vevse fleet run` takes `--charger` too, and gives each station one
+EVSE. DC chargers are not there yet.
 
 ### Scripts
 

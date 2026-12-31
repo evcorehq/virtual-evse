@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -18,6 +19,15 @@ type Field struct {
 	Hint string
 	// Value is the text at the start.
 	Value string
+	// Choices are the only values it can have. Without them it is a text.
+	Choices []Choice
+}
+
+// Choice is a value of a field that the user selects.
+type Choice struct {
+	Value string
+	// About says what it stands for. The form shows it in place of the hint.
+	About string
 }
 
 // Form is a form that asks for what a command needs.
@@ -122,8 +132,8 @@ func newForm(title, note string, fields []Field, colors *theme) *form {
 
 	for index, field := range fields {
 		made.values[index] = field.Value
-		inputs[index] = huh.NewInput().Key(field.Label).Title(field.Label).
-			Prompt("").Inline(true).Value(&made.values[index])
+		inputs[index] = field.input(&made.values[index],
+			labelWidth(fields))
 	}
 
 	made.Form = huh.NewForm(huh.NewGroup(inputs...)).
@@ -134,6 +144,40 @@ func newForm(title, note string, fields []Field, colors *theme) *form {
 		}))
 
 	return made
+}
+
+// input returns what the user types into, or a list to select from.
+//
+//nolint:ireturn // the form takes the interface
+func (f Field) input(value *string, width int) huh.Field {
+	if len(f.Choices) == none {
+		return huh.NewInput().Key(f.Label).Title(f.Label).
+			Prompt("").Inline(true).Value(value)
+	}
+
+	// The list has its title on a line of its own, so the label is a part of
+	// each option.
+	label := lipgloss.NewStyle().Width(width).Render(f.Label)
+	options := make([]huh.Option[string], len(f.Choices))
+
+	for index, choice := range f.Choices {
+		options[index] = huh.NewOption(
+			label+"‹ "+cmp.Or(choice.Value, "none")+" ›", choice.Value)
+	}
+
+	return huh.NewSelect[string]().Key(f.Label).Options(options...).
+		Inline(true).Value(value)
+}
+
+// hint says what the field takes, or what its choice stands for.
+func (f Field) hint(value string) string {
+	for _, choice := range f.Choices {
+		if choice.Value == value {
+			return "← → " + choice.About
+		}
+	}
+
+	return f.Hint
 }
 
 // labelWidth returns a width that has room for the longest label and a space.
@@ -169,11 +213,15 @@ func formStyles(colors *theme, width int) *huh.Styles {
 		fields.Base = base.
 			Border(side, false, false, false, true)
 		fields.Title = colors.plain.Width(width)
+		fields.SelectedOption = colors.plain
+		fields.PrevIndicator = lipgloss.NewStyle()
+		fields.NextIndicator = lipgloss.NewStyle()
 		fields.TextInput.Text = colors.plain
 		fields.TextInput.Cursor = colors.plain
 	}
 
 	styles.Focused.Title = colors.strong.Width(width)
+	styles.Focused.SelectedOption = colors.strong
 
 	return styles
 }
@@ -191,9 +239,18 @@ func (m *Model) pressForm(msg tea.KeyPressMsg) tea.Cmd {
 		return m.form.next()
 	case msg.String() == "shift+tab", msg.Code == tea.KeyUp:
 		return m.form.before()
+	case m.form.ignores(msg):
+		return nil
 	default:
 		return m.form.pass(msg)
 	}
+}
+
+// ignores says whether a key is nothing for the field with the focus: a list of
+// choices takes the arrows only.
+func (f *form) ignores(msg tea.KeyPressMsg) bool {
+	return len(f.fields[f.at()].Choices) != none &&
+		msg.Code != tea.KeyLeft && msg.Code != tea.KeyRight
 }
 
 // submit does what the form is for, or shows what is wrong.
@@ -255,6 +312,6 @@ func (f *form) panel(colors *theme) panel {
 		title: f.title, note: f.note,
 		border: colors.accent,
 		lines: append(lines, "",
-			colors.faint.Render(f.fields[f.at()].Hint), news),
+			colors.faint.Render(f.fields[f.at()].hint(f.values[f.at()])), news),
 	}
 }

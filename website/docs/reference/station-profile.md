@@ -31,6 +31,7 @@ JSON, and a [fleet file](./fleet-file.mdx) holds it as YAML.
 | `evses` | Yes | 1 to 100, with one connector each. A fleet needs 1 |
 | `connectorType` | Yes | An EVerest connector type, such as `cType2` |
 | `maxCurrentA` | Yes | The most current per phase of each EVSE, at least 0.1 A |
+| `phases` | | The phases of each EVSE: 1 or 3, the default |
 | `vendor`, `model` | Yes | For BootNotification, 1 to 20 bytes each |
 | `firmwareVersion` | Yes | For BootNotification, 1 to 50 bytes |
 | `meterInterval` | | The time between two meter values, such as `"10s"`, in whole seconds. Without it a single station sends none, and a station of a fleet sends one every 60 s |
@@ -41,8 +42,16 @@ JSON, and a [fleet file](./fleet-file.mdx) holds it as YAML.
 With OCPP 1.6 the vendor, the model and the firmware version have printable ASCII
 characters only.
 
+[`--charger`](../guides/charger-types.mdx) sets `evses`, `connectorType`,
+`maxCurrentA`, `phases` and `model` for you, and wins over the file.
+
 ## Where this is not OCPP
 
+- With one phase, a station of OCPP 2.0.1 or 2.1 reports `SupplyPhases` 1 for the
+  charging station, but EVerest reports 3 for its EVSEs, and three times their
+  power.
+- A `maxCurrentA` above 80 A gives a car 80 A, the most that an AC charger can
+  offer.
 - The upper limit of 100 EVSEs is one of virtual-evse. OCPP has none.
 - In OCPP the firmware version is optional. EVerest needs one.
 - In OCPP a certificate request needs the organization name only. EVerest needs the
@@ -55,9 +64,9 @@ characters only.
 
 A changed profile applies at the next start of the station. The station keeps its
 state in its folder, `<data-dir>/<station>`. When you change an OCPP setting,
-such as the address or the password, it forgets what the CSMS configured. It
-keeps its transactions. Other changes, such as a new `maxCurrentA`, keep all of
-it. `--relay` does not change an OCPP setting either.
+such as the address or the password, or its current or phases, it forgets what
+the CSMS configured. It keeps its transactions. `--relay` changes no OCPP
+setting.
 
 To start with nothing, delete the folder.
 

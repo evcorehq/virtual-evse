@@ -283,6 +283,7 @@ func testProfile() profile.Profile {
 		EVSEs:             twoEVSEs,
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,
+		Phases:            profile.ThreePhases,
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
@@ -868,6 +869,41 @@ func TestSetDemand_beforeTheCar(t *testing.T) {
 	if len(got) != sent || string(got[sent-one].Payload) != want.Payload {
 		t.Errorf("sent %q, want %d messages with %q last", got, sent,
 			want.Payload)
+	}
+}
+
+// A car that can use three phases draws from one at a charger with one phase.
+func TestCarCommands_onePhase(t *testing.T) {
+	t.Parallel()
+
+	bus := newFakeBus(readyModules()...)
+	cfg := testConfig(t, newRuntime(nil), bus)
+	cfg.Profile.Phases = profile.SinglePhase
+
+	vevse, err := station.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = vevse.Stop(context.Background()) // a failed start is fine
+	})
+
+	one := carsim.Demand{CurrentA: maxCurrentA, Phases: carsim.SinglePhase}
+
+	plugIn, plugInErr := carsim.PlugIn(evse1, one)
+	set, setErr := carsim.SetDemand(evse1, one)
+
+	err = errors.Join(plugInErr, setErr, vevse.Start(t.Context()),
+		vevse.PlugIn(evse1), vevse.SetDemand(evse1, fullDemand()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := bus.messages()
+	if string(got[first].Payload) != plugIn.Payload ||
+		string(got[evse1].Payload) != set.Payload {
+		t.Errorf("sent %q, want %q and %q", got, plugIn.Payload, set.Payload)
 	}
 }
 

@@ -184,6 +184,8 @@ message Profile {
   // station have them (OCPP use case A02). Set both, or neither. The CSMS can change them.
   string organization_name = 16;
   string country_name = 17;
+  // The number of phases of each EVSE: 1 or 3. Unset or zero stands for 3.
+  int32 phases = 18;
 }
 
 // Demand is the power a car draws.

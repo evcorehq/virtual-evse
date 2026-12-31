@@ -115,6 +115,7 @@ func TestConfig_wholeFleet(t *testing.T) {
 			OcppVersion: version16, StationId: "cp", CsmsUrl: "ws://shared/",
 			SecurityProfile: noEnd, BasicAuthPassword: "", Evses: oneEVSE,
 			ConnectorType: "cType2", MaxCurrentA: amperes,
+			Phases: noEnd,
 			Vendor: "evcore", Model: "virtual-evse",
 			FirmwareVersion: "0.10",
 			MeterInterval:   durationpb.New(interval),

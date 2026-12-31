@@ -891,6 +891,34 @@ func TestForm_longLabel(t *testing.T) {
 	wantTexts(t, model, label+" ca.key")
 }
 
+// The arrows go through the choices, and the form says what each is.
+func TestForm_choices(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.cfg.CA = Form[[]string]{
+		Fields: []Field{{
+			Label: "charger", Hint: "the type", Value: "",
+			Choices: []Choice{
+				{Value: "", About: "as the profile says"},
+				{Value: "home-7kw", About: "wall box"},
+			},
+		}},
+		Read:   func(values []string) ([]string, error) { return values, nil },
+		Refill: nil,
+	}
+	model.Update(fleetMsg{fleet: nil, err: nil})
+
+	press(model, "C")
+	wantTexts(t, model, "▸ charger     ‹ none ›", "as the profile says")
+
+	press(model, "right", "x")
+	wantTexts(t, model, "▸ charger     ‹ home-7kw ›", "wall box")
+
+	press(model, enter)
+	wantTexts(t, model, "Files of the CA", "home-7kw")
+}
+
 func TestForm_ca(t *testing.T) {
 	t.Parallel()
 

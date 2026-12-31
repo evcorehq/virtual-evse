@@ -37,6 +37,7 @@ func valid() profile.Profile {
 		EVSEs:             oneEVSE,
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,
+		Phases:            profile.ThreePhases,
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
@@ -147,6 +148,25 @@ func TestValidate_limits(t *testing.T) {
 	}
 }
 
+func TestValidate_phases(t *testing.T) {
+	t.Parallel()
+
+	for phases, want := range map[int]int{
+		zero:                profile.ThreePhases, // nobody said it
+		profile.SinglePhase: profile.SinglePhase,
+		profile.ThreePhases: profile.ThreePhases,
+	} {
+		prof := valid()
+		prof.Phases = phases
+
+		err := prof.Validate()
+		if err != nil || prof.PhaseCount() != want {
+			t.Errorf("%d: got %d, %v, want %d", phases, prof.PhaseCount(),
+				err, want)
+		}
+	}
+}
+
 type invalidCase struct {
 	field  string
 	change func(*profile.Profile)
@@ -161,6 +181,7 @@ func invalidCases() []invalidCase {
 		shortPassword = 15
 		longPassword  = 41
 		tooManyEVSEs  = 101
+		twoPhases     = 2
 	)
 
 	return []invalidCase{
@@ -202,6 +223,8 @@ func invalidCases() []invalidCase {
 		{"EVSEs", func(p *profile.Profile) { p.EVSEs = zero }},
 		{"EVSEs", func(p *profile.Profile) { p.EVSEs = tooManyEVSEs }},
 		{"ConnectorType", func(p *profile.Profile) { p.ConnectorType = "" }},
+		{"Phases", func(p *profile.Profile) { p.Phases = twoPhases }},
+		{"Phases", func(p *profile.Profile) { p.Phases = negative }},
 	}
 }
 

@@ -1,0 +1,75 @@
+---
+title: Types of charger
+description: Start a station as a wall box, a public post, a depot or a fast AC charger.
+sidebar_position: 3
+---
+
+import {Screen} from '@site/src/components/Media';
+
+# Types of charger
+
+A CSMS sees other chargers at a home than in a depot: one phase or three, one EVSE
+or four, a socket or a cable. `--charger` gives a station the hardware of a typical one:
+
+```bash
+vevse station start --profile examples/station.json --charger public-22kw
+```
+
+`vevse charger list` prints them all:
+
+| Type | EVSEs | Connector | Current | Phases | Power of each EVSE | Where |
+| --- | --- | --- | --- | --- | --- | --- |
+| `home-7kw` | 1 | Type 2 cable | 32 A | 1 | 7.4 kW | Wall box at home |
+| `home-11kw` | 1 | Type 2 cable | 16 A | 3 | 11 kW | Wall box at home |
+| `home-type1-11kw` | 1 | Type 1 cable (SAE J1772) | 48 A | 1 | 11 kW | Wall box at home |
+| `street-4kw` | 1 | Type 2 socket | 16 A | 1 | 3.7 kW | Lamp post |
+| `work-11kw` | 2 | Type 2 sockets | 16 A | 3 | 11 kW | Workplace post |
+| `public-22kw` | 2 | Type 2 sockets | 32 A | 3 | 22 kW | Public post |
+| `depot-22kw` | 4 | Type 2 cables | 32 A | 3 | 22 kW | Depot of a vehicle fleet |
+| `fast-43kw` | 1 | Type 2 cable | 63 A | 3 | 43 kW | Fast AC charger |
+
+DC chargers, such as ultra-fast ones, are not there yet.
+
+## In the terminal interface
+
+Press `s`, go to `charger`, and choose with `←` and `→`.
+
+<Screen
+  name="charger"
+  title="s"
+  alt="The form of a new station. The field charger says depot-22kw, and the line below says 4 times 22.1 kW, 32 A, cType2, depot of a vehicle fleet, four cables."
+  caption="The line at the bottom says what the type is."
+/>
+
+## What it changes
+
+The type takes the place of `evses`, `connectorType`, `maxCurrentA`, `phases` and
+`model` in the [profile](../reference/station-profile.md). So your CSMS sees the name
+of the type as the model in `BootNotification`. The identity, the address, the password
+and the vendor stay those of the profile.
+
+Change those five fields in the profile yourself for a charger that is not in the list.
+
+## The car takes less
+
+A type says what the charger can give. A car takes 16 A on three phases, unless you say
+otherwise:
+
+```bash
+vevse station start --profile examples/station.json --charger fast-43kw --current 63
+```
+
+- A car that can use three phases takes one from a charger with one phase.
+- The simulated grid is not perfect: at 32 A the voltage falls from 230 V to about
+  214 V. So a car at `home-7kw` gets 6.9 kW, and one at `fast-43kw` about 37 kW.
+
+## A fleet of one type
+
+`vevse fleet run` and the [fleet file](../reference/fleet-file.mdx) take the type too:
+
+```yaml
+charger: home-7kw
+```
+
+Each station of a fleet has one EVSE, also with a type that has more. To test all four
+EVSEs of `depot-22kw`, start single stations, and choose the EVSE with `--evse`.

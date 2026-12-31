@@ -26,6 +26,7 @@ Read first:
 | Package | Job |
 | --- | --- |
 | `profile` | The station profile and its validation |
+| `charger` | The ready-made types of charger: the hardware of each; it does no I/O |
 | `render` | The EVerest files for a profile: manager YAML, and the 1.6 JSON or the 2.x device model variables |
 | `backend` | Start and stop EVerest on this host; the runtime interface and the process backend |
 | `container` | One station in a container of its own, driven over `vevseapi`; the only package that runs the docker CLI |

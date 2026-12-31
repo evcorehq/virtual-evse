@@ -829,6 +829,7 @@ func profileOf(prof *vevseapi.Profile) profile.Profile {
 		EVSEs:             int(prof.GetEvses()),
 		ConnectorType:     prof.GetConnectorType(),
 		MaxCurrentA:       prof.GetMaxCurrentA(),
+		Phases:            int(prof.GetPhases()),
 		Vendor:            prof.GetVendor(),
 		Model:             prof.GetModel(),
 		FirmwareVersion:   prof.GetFirmwareVersion(),

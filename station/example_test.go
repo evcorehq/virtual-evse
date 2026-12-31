@@ -33,6 +33,7 @@ func ExampleNew() {
 			EVSEs:             oneEVSE,
 			ConnectorType:     "cType2",
 			MaxCurrentA:       maxCurrentA,
+			Phases:            profile.ThreePhases,
 			Vendor:            "example vendor",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",

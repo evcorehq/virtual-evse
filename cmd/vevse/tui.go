@@ -127,12 +127,22 @@ func fieldsOf(flags *pflag.FlagSet) []tui.Field {
 		if flag.Name != "help" {
 			fields = append(fields, tui.Field{
 				Label: flag.Name, Hint: flag.Usage,
-				Value: flag.Value.String(),
+				Value: flag.Value.String(), Choices: choicesOf(flag),
 			})
 		}
 	})
 
 	return fields
+}
+
+// choicesOf returns the values that a flag can have, or none for a text.
+func choicesOf(flag *pflag.Flag) []tui.Choice {
+	choice, isChoice := flag.Value.(interface{ Choices() []tui.Choice })
+	if !isChoice {
+		return nil
+	}
+
+	return choice.Choices()
 }
 
 // setFlags gives the flags the values of their fields.

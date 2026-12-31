@@ -42,6 +42,7 @@ the server runs in a command, so the screen never waits for one.
 | Name | What it is |
 | --- | --- |
 | [`Keys`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Keys) | Keys returns the keys that do something with a station or the fleet, as the menu shows them, with what they do. |
+| [`Choice`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Choice) | Choice is a value of a field that the user selects. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Config) | Config is what the interface works with. |
 | [`Field`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Field) | Field is a field of a form. |
 | [`Form`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Form) | Form is a form that asks for what a command needs. |

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"path"
 	"strconv"
 	"strings"
@@ -139,6 +140,9 @@ type managerData struct {
 	ConnectorType         string
 	MaxCurrentA           string
 	GridLimitA            string
+	Phases                int
+	BoardLimitA           string
+	SliceA                string
 	Mode                  string
 	ChargePointConfigPath string
 	UserConfigPath        string
@@ -172,6 +176,30 @@ func gridLimit(prof profile.Profile) string {
 	return formatAmpere(prof.MaxCurrentA * float64(prof.EVSEs))
 }
 
+// maxPilotA is the most current that the control pilot can offer to a car in
+// AC charging (IEC 61851-1).
+const maxPilotA = 80
+
+// boardLimit is the current that the simulated power board allows. Its own
+// default is 32 A.
+func boardLimit(prof profile.Profile) float64 {
+	return math.Min(prof.MaxCurrentA, maxPilotA)
+}
+
+// The energy manager gives an EVSE its current in slices, at most 100 of them.
+// With its default of half an ampere an EVSE gets no more than about 55 A.
+const (
+	leastSliceA = 0.5
+	sliceCount  = 80
+	tenth       = 10
+)
+
+// slice is the size of a slice, rounded up to a tenth of an ampere.
+func slice(prof profile.Profile) float64 {
+	return math.Max(leastSliceA,
+		math.Ceil(boardLimit(prof)/sliceCount*tenth)/tenth)
+}
+
 func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 	data := managerData{
 		EVSEs:                 prof.EVSEs,
@@ -179,6 +207,9 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		ConnectorType:         prof.ConnectorType,
 		MaxCurrentA:           formatAmpere(prof.MaxCurrentA),
 		GridLimitA:            gridLimit(prof),
+		Phases:                prof.PhaseCount(),
+		BoardLimitA:           formatAmpere(boardLimit(prof)),
+		SliceA:                formatAmpere(slice(prof)),
 		Mode:                  modeOnly2,
 		ChargePointConfigPath: "",
 		UserConfigPath:        "",
@@ -247,6 +278,25 @@ func uriOCPP16(prof profile.Profile) string {
 	return address
 }
 
+// The settings of libocpp with the limit of an EVSE that has no charging
+// profile. Without them it is 48 A on three phases.
+const (
+	keyLimitAmps  = "CompositeScheduleDefaultLimitAmps"
+	keyLimitWatts = "CompositeScheduleDefaultLimitWatts"
+	keyPhases     = "CompositeScheduleDefaultNumberPhases"
+)
+
+// limitAmps returns the current of an EVSE in whole ampere, rounded up. The
+// fuse of the EVSE has the exact limit.
+func limitAmps(prof profile.Profile) int {
+	return int(math.Ceil(boardLimit(prof)))
+}
+
+func limitWatts(prof profile.Profile) int {
+	return int(math.Ceil(boardLimit(prof) * profile.NominalVoltage *
+		float64(prof.PhaseCount())))
+}
+
 // renderOCPP16 returns the libocpp 1.6 user configuration: the keys that
 // differ from the base configuration, with the profile's values. OCPPmulti
 // merges it over the base as a JSON merge patch (RFC 7396).
@@ -284,6 +334,9 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 		// The base config.json logs no message; "log" writes them as
 		// text to [OCPPLogDir].
 		"LogMessagesFormat": []string{"log"},
+		keyLimitAmps:        limitAmps(prof),
+		keyLimitWatts:       limitWatts(prof),
+		keyPhases:           prof.PhaseCount(),
 	}
 	if prof.CountryName != "" {
 		internal["SeccLeafSubjectCountry"] = prof.CountryName
@@ -329,8 +382,9 @@ type deviceModel struct {
 	EVSEs int `json:"evses"`
 }
 
-// renderDeviceModel returns the device model of the station.
-func renderDeviceModel(prof profile.Profile) ([]byte, error) {
+// connectionProfiles returns the only network connection profile, as the text
+// that the variable holds.
+func connectionProfiles(prof profile.Profile) (string, error) {
 	connection := map[string]any{
 		"configurationSlot": configurationSlot,
 		"connectionData": map[string]any{
@@ -343,10 +397,19 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 		},
 	}
 
-	// The value of the variable is a text that holds JSON.
 	connections, err := json.Marshal([]any{connection})
 	if err != nil {
-		return nil, fmt.Errorf(wrapRender, err)
+		return "", fmt.Errorf(wrapRender, err)
+	}
+
+	return string(connections), nil
+}
+
+// renderDeviceModel returns the device model of the station.
+func renderDeviceModel(prof profile.Profile) ([]byte, error) {
+	connections, err := connectionProfiles(prof)
+	if err != nil {
+		return nil, err
 	}
 
 	security := map[string]any{
@@ -360,7 +423,10 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 	model := deviceModel{
 		EVSEs: prof.EVSEs,
 		Variables: map[string]map[string]any{
-			"Connector": {"ConnectorType": prof.ConnectorType},
+			// The phases of the EVSEs and the connectors come from the
+			// simulated power board (docs/upstream.md).
+			"ChargingStation": {"SupplyPhases": prof.PhaseCount()},
+			"Connector":       {"ConnectorType": prof.ConnectorType},
 			// EVerest cannot reset one EVSE. Without this it accepts the
 			// Reset and does nothing, but it must reject it (B11.FR.09 of
 			// OCPP 2.0.1 and 2.1 Part 2).
@@ -373,7 +439,7 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 				"ChargePointVendor":         prof.Vendor,
 				"FirmwareVersion":           prof.FirmwareVersion,
 				"LogMessagesFormat":         "log",
-				"NetworkConnectionProfiles": string(connections),
+				"NetworkConnectionProfiles": connections,
 				// Without it a station that loses its power never reports
 				// the end of its transaction (docs/upstream.md).
 				"ResumeTransactionsOnBoot": true,
@@ -385,6 +451,11 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 				"TxUpdatedInterval": int(prof.MeterInterval.Seconds()),
 			},
 			"SecurityCtrlr": security,
+			"SmartChargingCtrlr": {
+				keyLimitAmps:  limitAmps(prof),
+				keyLimitWatts: limitWatts(prof),
+				keyPhases:     prof.PhaseCount(),
+			},
 		},
 	}
 
