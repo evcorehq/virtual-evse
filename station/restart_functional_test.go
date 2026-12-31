@@ -183,10 +183,7 @@ func TestStop_whileEVerestEnds(t *testing.T) {
 			t.Fatalf("Stop: %v", err)
 		}
 
-		if starts, stops := runtime.starts(), len(runtime.stops()); starts !=
-			stops {
-			t.Fatalf("%d starts and %d stops", starts, stops)
-		}
+		expectAllStopped(t, runtime)
 
 		err = vevse.Start(t.Context())
 		if err != nil {
@@ -197,6 +194,15 @@ func TestStop_whileEVerestEnds(t *testing.T) {
 	err := vevse.Stop(t.Context())
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func expectAllStopped(t *testing.T, runtime *fakeRuntime) {
+	t.Helper()
+
+	starts, stops := runtime.starts(), len(runtime.stops())
+	if starts != stops {
+		t.Fatalf("%d starts and %d stops", starts, stops)
 	}
 }
 
