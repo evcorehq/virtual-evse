@@ -218,7 +218,10 @@ func TestRelay_tls(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(csms.Certificate())
 
-	station := open(t, startRelay(t), csms.Listener.Addr().String())
+	started := startRelay(t)
+	started.Degrade(bad(delay, nothing, nothing)) // it works too
+
+	station := open(t, started, csms.Listener.Addr().String())
 
 	//nolint:exhaustruct_v5 // the defaults of crypto/tls
 	secured := tls.Client(station.Conn, &tls.Config{

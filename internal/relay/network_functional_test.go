@@ -63,11 +63,11 @@ func silence() relay.Conditions {
 }
 
 func bad(
-	delay time.Duration, rate int, breakEvery time.Duration, isSilent bool,
+	delay time.Duration, rate int, breakEvery time.Duration,
 ) relay.Conditions {
 	return relay.Conditions{
 		Delay: delay, BytesPerSecond: rate, BreakEvery: breakEvery,
-		IsSilent: isSilent,
+		IsSilent: false,
 	}
 }
 
@@ -89,9 +89,8 @@ func TestRelay_slow(t *testing.T) {
 	t.Parallel()
 
 	for name, state := range map[string]relay.Conditions{
-		"delay": bad(delay, nothing, nothing, false),
-		"rate": bad(nothing, len(hello)*int(time.Second/delay), nothing,
-			false),
+		"delay": bad(delay, nothing, nothing),
+		"rate": bad(nothing, len(hello)*int(time.Second/delay), nothing),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -167,7 +166,7 @@ func TestRelay_breaks(t *testing.T) {
 	t.Parallel()
 
 	started, conn, csms := connected(t)
-	started.Degrade(bad(nothing, nothing, delay, false))
+	started.Degrade(bad(nothing, nothing, delay))
 	expectEnd(t, theStation, conn.reader)
 
 	started.Up() // now a new one stays
