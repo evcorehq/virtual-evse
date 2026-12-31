@@ -531,7 +531,7 @@ func (m *Model) act(step script.Step) tea.Cmd {
 	case step.Action == script.Wait, step.Action == script.WaitFor:
 		return m.refuse(string(step.Action) + " works in a script only")
 	case step.Action == script.Token && !m.hasToken(step, whom):
-		return m.askToken(func() tea.Cmd { return m.act(m.token) })
+		return m.askToken(func() tea.Cmd { return m.act(step) })
 	case whom.isAll, step.Action == script.Reboot:
 		m.ask(step.String()+" on "+whom.name+"?", run)
 

@@ -411,6 +411,27 @@ func TestCalls_fleetAndSingle(t *testing.T) {
 	}
 }
 
+// A card that the user types is for the single stations. Those of the fleet
+// show their own.
+func TestCalls_typedCard(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{hasFleet: true, singles: []*vevseapi.StationInfo{
+		{StationId: firstID, InFleet: true},
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, "atAABB\ny")
+
+	slices.Sort(fake.asked) // the calls run at the same time
+
+	want := []string{"token", "token AABB ISO14443"}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+}
+
 func TestScript(t *testing.T) {
 	t.Parallel()
 
