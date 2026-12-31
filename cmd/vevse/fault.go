@@ -134,7 +134,7 @@ func newFaultKinds(opts *options) *cobra.Command {
 		Short: "List the names of the faults, and what happens",
 		RunE: func(*cobra.Command, []string) error {
 			all := fault.All()
-			lines := make([]string, noKind, len(all)+1)
+			lines := make([]string, noKind, len(all)+header)
 			lines = append(lines, "FAULT\tWHAT HAPPENS")
 			kinds := make([]faultKind, noKind, len(all))
 

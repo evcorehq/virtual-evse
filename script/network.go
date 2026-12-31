@@ -19,6 +19,7 @@ const (
 	rateOf       = "rate"
 	breakEveryOf = "break-every"
 	silent       = "silent"
+	equals       = "="
 )
 
 var errProblem = errors.New(
@@ -35,15 +36,15 @@ func Problems(network station.Network) []string {
 	var words []string
 
 	if network.Delay != none {
-		words = append(words, delayOf+"="+network.Delay.String())
+		words = append(words, delayOf+equals+network.Delay.String())
 	}
 
 	if network.BytesPerSecond != none {
-		words = append(words, rateOf+"="+strconv.Itoa(network.BytesPerSecond))
+		words = append(words, rateOf+equals+strconv.Itoa(network.BytesPerSecond))
 	}
 
 	if network.BreakEvery != none {
-		words = append(words, breakEveryOf+"="+network.BreakEvery.String())
+		words = append(words, breakEveryOf+equals+network.BreakEvery.String())
 	}
 
 	if network.IsSilent {
@@ -66,7 +67,7 @@ func readNetwork(step *Step, args []string) error {
 
 //nolint:wrapcheck // the caller does not show it
 func readProblem(network *station.Network, arg string) error {
-	name, value, _ := strings.Cut(arg, "=")
+	name, value, _ := strings.Cut(arg, equals)
 
 	var err error
 
