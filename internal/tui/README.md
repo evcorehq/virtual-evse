@@ -32,6 +32,7 @@ the server runs in a command, so the screen never waits for one.
 | `Station` | `Form[*vevseapi.StartStationRequest]` |  |
 | `Script` | `Form[Run]` | Script is the form that runs a script on a station. Its field for the EVSE has the label [EVSELabel]. |
 | `Cards` | `Form[[]string]` | Cards is the form that lists the stations and cards of a fleet, one per line. |
+| `CA` | `Form[[]string]` | CA is the form that writes a test CA. Its result names the files. |
 | `Status` | `func(*vevseapi.Fleet) string` | Status returns the state of a fleet as text, and Summary that of a fleet that stopped. |
 | `Summary` | `func(*vevseapi.Fleet) string` | Status returns the state of a fleet as text, and Summary that of a fleet that stopped. |
 

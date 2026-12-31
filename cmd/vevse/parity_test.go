@@ -19,6 +19,7 @@ func inTUI() map[string]string {
 	const field = ":" // the field for any action of a script
 
 	return map[string]string{
+		"vevse ca create":      "C",
 		"vevse evse car-fault": "f",
 		"vevse evse demand":    field,
 		"vevse evse pause":     field,

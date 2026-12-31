@@ -354,6 +354,16 @@ func (m *Model) openCards() tea.Cmd {
 		})
 }
 
+// openCA opens the form that writes a test CA.
+func (m *Model) openCA() tea.Cmd {
+	return openForm(m, "New test CA", "enter writes, esc closes", &m.cfg.CA,
+		func(lines []string) tea.Cmd {
+			m.openText("Files of the CA", lines)
+
+			return nil
+		})
+}
+
 // askOff asks before it stops the target.
 func (m *Model) askOff() tea.Cmd {
 	whom := m.target()
@@ -548,8 +558,8 @@ func Keys() map[string]string {
 	for _, one := range []key.Binding{
 		keys.station, keys.off, keys.start, keys.fleet, keys.stop,
 		keys.faster, keys.slower, keys.command, keys.evse, keys.script,
-		keys.session, keys.open, keys.cards, keys.machine, keys.status,
-		keys.menu,
+		keys.session, keys.open, keys.cards, keys.ca,
+		keys.machine, keys.status, keys.menu,
 	} {
 		made[one.Help().Key] = one.Help().Desc
 	}

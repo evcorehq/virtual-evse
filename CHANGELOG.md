@@ -32,7 +32,8 @@ with the section names of Conventional Changelog. The project follows
 - `vevse tui` does everything that the commands do. It starts, drives and stops
   single stations (`s`, `d`), chooses the EVSE (`e`), runs a script on one station
   (`R`), and shows the session events (`w`), the stations and cards for the CSMS
-  (`i`), the load of the machine (`m`) and the summary of the fleet (`c`).
+  (`i`), the load of the machine (`m`) and the summary of the fleet (`c`). `C`
+  makes a test CA.
 - A config file fills the form of a new fleet in `vevse tui`.
 - `vevse station list` and the call `ListStations` give every station of the
   server, with its state. The state is `stopped` when EVerest ended by itself

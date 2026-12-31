@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -43,11 +44,41 @@ func newCACmd(opts *options) *cobra.Command {
 	return cmd
 }
 
+// caFlags describe a new CA.
+type caFlags struct {
+	folder, organization string
+	days                 int
+}
+
+func (c *caFlags) flags(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&c.organization, flagOrganization, "",
+		"organizationName of the CA and of the certificates that it issues: "+
+			"the operator that your CSMS expects")
+	cmd.Flags().StringVar(&c.folder, "dir", ".", "folder of the two files")
+	cmd.Flags().IntVar(&c.days, "days", defaultDays,
+		"days until the CA expires")
+	_ = cmd.MarkFlagRequired(flagOrganization) // the flag exists
+}
+
+// create writes the CA and returns its files.
+func (c *caFlags) create() (caFiles, error) {
+	var none caFiles
+
+	if c.organization == "" || c.days < leastDays || c.days > mostDays {
+		return none, fmt.Errorf("%w: --%s must have a name, and --days be "+
+			"%d to %d", errUsage, flagOrganization, leastDays, mostDays)
+	}
+
+	made, err := makeCA(c.organization, time.Duration(c.days)*day)
+	if err != nil {
+		return none, fmt.Errorf(wrapCA, errFailed, err)
+	}
+
+	return writeCA(c.folder, made)
+}
+
 func newCACreate(opts *options) *cobra.Command {
-	var (
-		folder, organization string
-		days                 int
-	)
+	var authority caFlags
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -59,28 +90,15 @@ func newCACreate(opts *options) *cobra.Command {
 			"is for tests.",
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			if organization == "" || days < leastDays ||
-				days > mostDays {
-				return fmt.Errorf("%w: --%s must have a name, and --days be "+
-					"%d to %d", errUsage, flagOrganization, leastDays, mostDays)
-			}
-
-			made, err := makeCA(organization,
-				time.Duration(days)*day)
+			files, err := authority.create()
 			if err != nil {
-				return fmt.Errorf(wrapCA, errFailed, err)
+				return err
 			}
 
-			return opts.writeCA(folder, made)
+			return opts.print(strings.Join(files.lines(), "\n"), files)
 		},
 	}
-	cmd.Flags().StringVar(&organization, flagOrganization, "",
-		"organizationName of the CA and of the certificates that it issues: "+
-			"the operator that your CSMS expects")
-	cmd.Flags().StringVar(&folder, "dir", ".", "folder of the two files")
-	cmd.Flags().IntVar(&days, "days", defaultDays,
-		"days until the CA expires")
-	_ = cmd.MarkFlagRequired(flagOrganization) // the flag exists
+	authority.flags(cmd)
 
 	return cmd
 }
@@ -132,25 +150,37 @@ func makeCA(organization string, life time.Duration) (authority, error) {
 	}, nil
 }
 
+// caFiles are the paths of a CA and its key.
+type caFiles struct {
+	Certificate string `json:"certificate"`
+	Key         string `json:"key"`
+}
+
+// lines says what each file is for.
+func (c caFiles) lines() []string {
+	return []string{
+		c.Certificate + ": your CSMS must trust it", c.Key + ": its key",
+	}
+}
+
 // writeCA writes both files, or none.
-func (o *options) writeCA(folder string, made authority) error {
-	certificatePath := filepath.Join(folder, fileStationCA)
-	keyPath := filepath.Join(folder, fileStationCAKey)
-
-	err := writeNew(keyPath, made.key, keyMode)
-	if err != nil {
-		return err
+func writeCA(folder string, made authority) (caFiles, error) {
+	files := caFiles{
+		Certificate: filepath.Join(folder, fileStationCA),
+		Key:         filepath.Join(folder, fileStationCAKey),
 	}
 
-	err = writeNew(certificatePath, made.certificate, certificateMode)
+	err := writeNew(files.Key, made.key, keyMode)
 	if err != nil {
-		return errors.Join(err, os.Remove(keyPath))
+		return files, err
 	}
 
-	return o.print(fmt.Sprintf("%s: your CSMS must trust it\n%s: its key",
-		certificatePath, keyPath), map[string]string{
-		"certificate": certificatePath, "key": keyPath,
-	})
+	err = writeNew(files.Certificate, made.certificate, certificateMode)
+	if err != nil {
+		return files, errors.Join(err, os.Remove(files.Key))
+	}
+
+	return files, nil
 }
 
 // writeNew writes a file that does not exist yet.

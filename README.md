@@ -564,6 +564,7 @@ The arrows, the keys of vim and the mouse all work:
 | `w` | Shows the session events in place of the OCPP messages |
 | `F`, `c` | Starts a fleet beside single stations, or shows its summary |
 | `i`, `m` | Shows the stations and cards for the CSMS, or the load of the machine |
+| `C` | Writes a test CA for the certificates of a fleet |
 | `+`, `-`, `S` | Changes the speed of the scripts, or stops the fleet |
 | `?` or `x`, `q` | Opens the menu with every key, or quits |
 
