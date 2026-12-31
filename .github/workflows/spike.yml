@@ -1,58 +1,36 @@
 # SPDX-License-Identifier: MIT
-#
-# Phase 1 spike: EVerest against CitrineOS, one job per OCPP version.
-# See docs/roadmap.md, phase 1.
 name: Spike
 
 on:
   workflow_dispatch:
-    inputs:
-      csms-ref:
-        description: CitrineOS-Server branch, tag or commit
-        default: main
-  pull_request:
-    paths:
-      - "spike/**"
-      - ".github/workflows/spike.yml"
 
 permissions:
   contents: read
 
 jobs:
   spike:
-    name: OCPP ${{ matrix.ocpp }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        ocpp: ["1.6", "2.0.1", "2.1"]
+        slac: [shared, own]
     steps:
-      - name: Check out virtual-evse
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Check out CitrineOS-Server
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.slac == 'shared'
+        run: cp spike/dc/old.tmpl render/templates/manager.yaml.tmpl
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          repository: evcorehq/CitrineOS-Server
-          ref: ${{ inputs.csms-ref || 'main' }}
-          path: csms
-          submodules: true
-          persist-credentials: false
-
-      - name: Run the spike
-        run: spike/run.sh "${{ matrix.ocpp }}" csms "out/${{ matrix.ocpp }}"
-
-      - name: Write the job summary
-        if: always()
-        run: cat "out/${{ matrix.ocpp }}/summary.md" >>"$GITHUB_STEP_SUMMARY" || true
-
-      - name: Keep the logs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          name: spike-ocpp-${{ matrix.ocpp }}
-          path: out/${{ matrix.ocpp }}
-          retention-days: 14
+          context: .
+          file: image/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: vevse:dc
+          cache-from: type=gha,scope=image-ubuntu-24.04
+      - run: bash spike/dc/run.sh ultra-350kw:1.6:2 depot-dc-100kw:2.1:2
