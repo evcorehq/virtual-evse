@@ -12,6 +12,7 @@ import (
 
 	"github.com/evcorehq/virtual-evse/chance"
 	"github.com/evcorehq/virtual-evse/fleet"
+	"github.com/evcorehq/virtual-evse/internal/control"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/vevseapi"
@@ -70,7 +71,7 @@ func (s *Server) StartFleet(
 		return nil, errFleetRuns //nolint:wrapcheck // the status
 	}
 
-	plan, err := planOf(req)
+	plan, operator, err := enrolmentOf(req)
 	if err != nil {
 		return nil, statusOf(err)
 	}
@@ -101,8 +102,9 @@ func (s *Server) StartFleet(
 
 			return s.launch(ctx, one, true)
 		},
-		Machine: s.machine,
-		Stop:    s.stopMember,
+		Operator: operator,
+		Machine:  s.machine,
+		Stop:     s.stopMember,
 	})
 	if err != nil {
 		return nil, statusOf(err)
@@ -344,6 +346,29 @@ func (s *Server) takeStations(
 	return taken, true
 }
 
+// enrolmentOf returns the plan, and who enrols its stations, or nil.
+//
+//nolint:ireturn // the fleet asks for the interface
+func enrolmentOf(
+	req *vevseapi.StartFleetRequest,
+) (fleet.Plan, fleet.Operator, error) {
+	plan, err := planOf(req)
+	if err != nil || req.GetEnrolment() == nil {
+		return plan, nil, err
+	}
+
+	plan.Enrolment = &fleet.Enrolment{
+		CSMSURL: req.GetEnrolment().GetCsmsUrl(),
+	}
+
+	adapter, err := control.New(req.GetEnrolment().GetAdapterUrl())
+	if err != nil {
+		return plan, nil, fmt.Errorf("%w: %w", fleet.ErrInvalidPlan, err)
+	}
+
+	return plan, adapter, nil
+}
+
 func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 	speed := int(req.GetSpeed())
 	if speed == unsetSpeed {
@@ -352,7 +377,8 @@ func planOf(req *vevseapi.StartFleetRequest) (fleet.Plan, error) {
 
 	plan := fleet.Plan{
 		Profile: profileOf(req.GetProfile()), StationCA: nil,
-		Versions: versionsOf(req), RandomVersions: req.GetRandomVersions(),
+		Enrolment: nil,
+		Versions:  versionsOf(req), RandomVersions: req.GetRandomVersions(),
 		CSMSURLs: csmsURLsOf(req),
 		Count:    int(req.GetCount()),
 		Script:   nil, Cars: nil,

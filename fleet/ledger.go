@@ -25,6 +25,7 @@ type ledger struct {
 	records *records
 	version profile.Version
 	pairs   *ocpplog.Exchanges
+	names   *ocpplog.Names
 
 	mu      sync.Mutex
 	booted  bool
@@ -32,7 +33,9 @@ type ledger struct {
 	open    map[string]bool // those that are not stopped
 	refusal string          // the last refusal of this session
 	isCut   bool            // a refusal ended a transaction
-	news    chan struct{}   // closed and replaced at each answer
+	// answers has the last answer to each action, of either side.
+	answers map[string]string
+	news    chan struct{} // closed and replaced at each answer
 }
 
 func newLedger(shared *records, version profile.Version) *ledger {
@@ -40,7 +43,8 @@ func newLedger(shared *records, version profile.Version) *ledger {
 		records: shared, version: version,
 		pairs: ocpplog.NewExchanges(version), mu: sync.Mutex{},
 		booted: false, started: none, open: map[string]bool{}, refusal: "",
-		isCut: false,
+		isCut: false, answers: map[string]string{},
+		names: ocpplog.NewNames(version),
 		news:  make(chan struct{}),
 	}
 }
@@ -48,6 +52,8 @@ func newLedger(shared *records, version profile.Version) *ledger {
 // follow reads the messages until the channel closes.
 func (l *ledger) follow(messages <-chan station.Message) {
 	for msg := range messages {
+		l.keepAnswer(msg)
+
 		exchange, isAnswer, err := l.pairs.Next(msg)
 		if err != nil || !isAnswer {
 			continue // no OCPP-J message, so no answer to count
@@ -56,6 +62,56 @@ func (l *ledger) follow(messages <-chan station.Message) {
 		l.records.answered(l.version, exchange)
 		l.enter(exchange)
 	}
+}
+
+// keepAnswer remembers the content of an answer, of the station or the CSMS.
+func (l *ledger) keepAnswer(msg station.Message) {
+	named, err := l.names.Next(msg)
+	if err != nil || !named.IsAnswer || named.Action == "" {
+		return
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.answers[named.Action] = named.Content
+	l.tell()
+}
+
+// forget drops the answers to the actions, to wait for new ones.
+func (l *ledger) forget(actions ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	for _, action := range actions {
+		delete(l.answers, action)
+	}
+}
+
+// awaitAnswer waits for an answer to the action and returns its content.
+func (l *ledger) awaitAnswer(
+	ctx context.Context, action string,
+) (string, error) {
+	var content string
+
+	err := l.await(ctx, func() error {
+		found, ok := l.answers[action]
+		if !ok {
+			return fmt.Errorf("%s: %w", action, errNoAnswer)
+		}
+
+		content = found
+
+		return nil
+	})
+
+	return content, err
+}
+
+// tell wakes those who wait. The caller holds mu.
+func (l *ledger) tell() {
+	close(l.news)
+	l.news = make(chan struct{})
 }
 
 func (l *ledger) enter(exchange ocpplog.Exchange) {
@@ -88,8 +144,7 @@ func (l *ledger) enter(exchange ocpplog.Exchange) {
 	default:
 	}
 
-	close(l.news)
-	l.news = make(chan struct{})
+	l.tell()
 }
 
 // begin starts a new session.

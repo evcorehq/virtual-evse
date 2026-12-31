@@ -30,6 +30,8 @@ import {Example} from '@site/src/components/Example';
 | `seed` | Drawn | Repeats the versions, the cars and the events |
 | `force` | `false` | Allows more stations than the safe number |
 | `csms-root-ca` | `csmsRootCa` of the profile, or else the public authorities | The path of a PEM file with the root of your CSMS. See [security profiles](../guides/connect-your-csms.mdx#security-profiles) |
+| `enrol` | None | The address of an Octane adapter, as `vevse serve` reaches it. The CSMS then [signs the certificates](../guides/connect-your-csms.mdx#let-your-csms-sign-the-certificates) of security profile 3 |
+| `enrol-csms-url` | The address for profile 3 | The address of the CSMS for security profile 2, where the stations of `enrol` start. Not with OCPP 1.6 |
 | `station-ca`, `station-ca-key` | None | The paths of a CA and its key, for the client certificates of security profile 3 |
 
 - A path starts at the folder of the file.

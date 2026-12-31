@@ -19,7 +19,8 @@
 // each car.
 //
 // With security profile 3 each station has a client certificate of its own,
-// which the [StationCA] of the plan issues (ADR 0023).
+// which the [StationCA] of the plan issues (ADR 0023). With an [Enrolment] the
+// CSMS signs it over OCPP, and an [Operator] asks the CSMS to do so (ADR 0026).
 //
 // The package reads the OCPP messages of the stations to count the sessions:
 // a session is completed when the CSMS accepted the start of its transaction
