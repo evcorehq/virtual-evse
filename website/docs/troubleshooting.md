@@ -44,7 +44,12 @@ transactions and its logs are gone.
 
 A server that still runs is the old version. End `vevse serve`, which stops its
 stations too. Start it again with the same `--data-dir`, and then start the
-stations again. If you set `--image`, name an image of the new version.
+stations again. If you set `--image`, name an image of the new version. Docker
+looks for no newer image under a tag that it has, such as `main`. Run
+`docker pull` for such an image first.
+
+After an update from version 0.4.0 or earlier, a station forgets once what the
+CSMS configured. See [the station profile](./reference/station-profile.md).
 
 ## `network down` cuts nothing, or a station stays offline
 
