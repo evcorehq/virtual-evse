@@ -54,6 +54,9 @@ while [ $# -gt 1 ]; do
   shift
 done
 echo "$1 $body" >>"$CALLS"
+case "$body" in
+*"${REFUSES:-no such text}"*) CODE=400 ;;
+esac
 printf '%s' "${CODE:-204}"
 SH
   PATH="${BIN}:${PATH}"
@@ -79,10 +82,35 @@ stand_in() {
   [ "${status}" -eq 0 ]
   local url=http://127.0.0.1:8100/v1
   grep -qxF "${url}/stations/cp001 {\"ocppVersion\":\"1.6\"}" "${CALLS}"
-  grep -qxF "${url}/id-tokens/EC1 {\"status\":\"Accepted\"}" "${CALLS}"
+  grep -qxF "${url}/id-tokens/EC1 {\"status\":\"Accepted\",\"ocppVersion\":\"1.6\"}" "${CALLS}"
   grep -qxF "${url}/stations/cp002 {\"ocppVersion\":\"2.0.1\"}" "${CALLS}"
-  grep -qxF "${url}/id-tokens/EC2 {\"status\":\"Accepted\",\"type\":\"ISO14443\"}" \
-    "${CALLS}"
+  local card='{"status":"Accepted","ocppVersion":"2.0.1","type":"ISO14443"}'
+  grep -qxF "${url}/id-tokens/EC2 ${card}" "${CALLS}"
+}
+
+@test "with a root certificate the CSMS signs the certificates" {
+  local root="${BATS_TEST_TMPDIR}/ca.pem"
+  touch "${root}"
+  ENROL_ROOT_CA="${root}" ENROL_CSMS_URL=wss://csms:8443/ ORGANIZATION=owner \
+    run bash "${SCRIPT}" "${OUT}"
+  [ "${status}" -eq 0 ]
+  grep -qx '  securityProfile: 3' "${OUT}/fleet.yml"
+  grep -qx '  organizationName: "owner"' "${OUT}/fleet.yml"
+  grep -qx "csms-root-ca: \"${root}\"" "${OUT}/fleet.yml"
+  grep -qx 'enrol: "http://127.0.0.1:8100"' "${OUT}/fleet.yml"
+  grep -qx 'enrol-csms-url: "wss://csms:8443/"' "${OUT}/fleet.yml"
+  grep -q '/id-tokens/EC1 ' "${CALLS}"
+  run grep -q '/stations/' "${CALLS}"
+  [ "${status}" -eq 1 ]
+}
+
+@test "an older adapter gets a card without the OCPP version" {
+  REFUSES='"Accepted","ocppVersion"' run bash "${SCRIPT}" "${OUT}"
+  [ "${status}" -eq 0 ]
+  local url=http://127.0.0.1:8100/v1
+  grep -qxF "${url}/id-tokens/EC1 {\"status\":\"Accepted\"}" "${CALLS}"
+  local card='{"status":"Accepted","type":"ISO14443"}'
+  grep -qxF "${url}/id-tokens/EC2 ${card}" "${CALLS}"
 }
 
 @test "a card that the target does not take stops the run" {
