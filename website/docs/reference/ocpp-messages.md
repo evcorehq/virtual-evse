@@ -47,18 +47,22 @@ We sent these to one station of each version. It accepted them all:
 | Unlock the connector | `UnlockConnector` | `UnlockConnector` | `Unlocked` |
 | Clear the cache | `ClearCache` | `ClearCache` | `Accepted` |
 | Read the list version | `GetLocalListVersion` | `GetLocalListVersion` | Version 0: the list is empty |
-| Restart | `Reset` | `Reset` | `Accepted`, but the station does not come back. See below |
+| Restart | `Reset` | `Reset` | `Accepted`, and the station boots again. See below |
 
 libocpp knows more than these. We have not tried the others.
 
 ### After a `Reset`
 
-The station accepts `Reset` and stops, and then stays off. A real station boots
-again. Until virtual-evse does this too, boot it yourself:
+The station boots again by itself, a few seconds later. No car is plugged in then.
 
-```bash
-vevse station reboot --station cp001
-```
+| Reset | What the station sends |
+| --- | --- |
+| OCPP 1.6, during a transaction | `StopTransaction` with `SoftReset`, then `BootNotification` |
+| `Immediate` during a transaction | `TransactionEvent` `Ended` with `ImmediateReset`, then `BootNotification` with `RemoteReset` |
+| `OnIdle` during a transaction | `Scheduled`. After the transaction, `BootNotification` with `ScheduledReset` |
+| Of one EVSE, with `evseId` | `Rejected`, because EVerest cannot do it |
+
+After a `Reset`, version 0.4.0 and earlier stay off until `vevse station reboot`.
 
 ## Not in EVerest
 

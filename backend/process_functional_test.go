@@ -34,6 +34,7 @@ const (
 	termFile = "manager-ended"
 	// envStubborn makes the fake manager ignore SIGTERM.
 	envStubborn = "VEVSE_STUBBORN"
+	envExits    = "VEVSE_TEST_EXITS"
 	stationName = "cp003"
 	argsMode    = 0o600
 	exitOK      = 0
@@ -105,6 +106,10 @@ func runFakeManager() int {
 	err := os.WriteFile(argsFile, []byte(args), argsMode)
 	if err != nil {
 		return exitFailed
+	}
+
+	if os.Getenv(envExits) != "" {
+		return exitOK
 	}
 
 	if isStubborn {
@@ -197,6 +202,7 @@ func TestProcess_startStop(t *testing.T) {
 		Name:      stationName,
 		ConfigDir: dir,
 		Env:       map[string]string{"VEVSE_TEST": "env-ok"},
+		OnExit:    nil,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +222,7 @@ func TestProcess_startStop(t *testing.T) {
 	// One station at a time, whatever its name: a second broker could not
 	// bind the address and the second manager would join the first bus.
 	err = process.Start(ctx, backend.Station{
-		Name: "cp004", ConfigDir: t.TempDir(), Env: nil,
+		Name: "cp004", ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
 	})
 	if !errors.Is(err, backend.ErrStationExists) {
 		t.Errorf("second Start: got %v, want ErrStationExists", err)
@@ -237,6 +243,42 @@ func TestProcess_startStop(t *testing.T) {
 	_, err = os.Stat(filepath.Join(dir, termFile))
 	if err != nil {
 		t.Errorf("the manager could not end by itself: %v", err)
+	}
+}
+
+// A Reset from the CSMS ends the manager, and the station must hear of it.
+//
+// Not parallel: the broker address is fixed.
+//
+//nolint:paralleltest // see above
+func TestProcess_onExit(t *testing.T) {
+	fake := fakePrefix(t)
+	process := &backend.Process{Prefix: fake.prefix, Broker: fake.broker}
+	exited := make(chan struct{})
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+
+	err := process.Start(ctx, backend.Station{
+		Name:      stationName,
+		ConfigDir: t.TempDir(),
+		Env:       map[string]string{envExits: "yes"},
+		OnExit:    func() { close(exited) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-exited:
+	case <-ctx.Done():
+		t.Error("the manager ended, but OnExit was not called")
+	}
+
+	// The broker still runs, so the station needs its Stop.
+	err = process.Stop(ctx, stationName)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -262,7 +304,7 @@ func TestProcess_silentBroker(t *testing.T) {
 	begin := time.Now()
 
 	err = process.Start(ctx, backend.Station{
-		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("got %v, want DeadlineExceeded", err)
@@ -300,7 +342,9 @@ func TestProcess_deviceModel(t *testing.T) {
 	process := &backend.Process{
 		Prefix: prefix, Broker: filepath.Join(prefix, "no-broker"),
 	}
-	station := backend.Station{Name: stationName, ConfigDir: dir, Env: nil}
+	station := backend.Station{
+		Name: stationName, ConfigDir: dir, Env: nil, OnExit: nil,
+	}
 
 	err := process.Start(t.Context(), station)
 	if err == nil || errors.Is(err, render.ErrDeviceModel) {
@@ -358,8 +402,8 @@ func TestProcess_errors(t *testing.T) {
 	process := &backend.Process{Prefix: "", Broker: ""}
 
 	invalid := []backend.Station{
-		{Name: "", ConfigDir: t.TempDir(), Env: nil},
-		{Name: stationName, ConfigDir: "relative", Env: nil},
+		{Name: "", ConfigDir: t.TempDir(), Env: nil, OnExit: nil},
+		{Name: stationName, ConfigDir: "relative", Env: nil, OnExit: nil},
 	}
 	for _, station := range invalid {
 		err := process.Start(ctx, station)
@@ -379,7 +423,7 @@ func TestProcess_errors(t *testing.T) {
 	}
 
 	err = missing.Start(ctx, backend.Station{
-		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
 	})
 	if err == nil {
 		t.Error("Start with no broker program: want an error")
@@ -399,7 +443,7 @@ func TestProcess_noManager(t *testing.T) {
 	defer cancel()
 
 	err := process.Start(ctx, backend.Station{
-		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
 	})
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("got %v, want ErrNotExist for the manager", err)
@@ -434,7 +478,8 @@ func TestProcess_stopKills(t *testing.T) {
 
 	err := process.Start(t.Context(), backend.Station{
 		Name: stationName, ConfigDir: dir,
-		Env: map[string]string{envStubborn: "yes"},
+		Env:    map[string]string{envStubborn: "yes"},
+		OnExit: nil,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -479,7 +524,7 @@ func TestProcess_foreignBroker(t *testing.T) {
 	process := &backend.Process{Prefix: fake.prefix, Broker: fake.broker}
 
 	err = process.Start(ctx, backend.Station{
-		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
 	})
 	if !errors.Is(err, backend.ErrBrokerInUse) {
 		t.Fatalf("got %v, want ErrBrokerInUse", err)
@@ -496,7 +541,7 @@ func TestProcess_brokerExits(t *testing.T) {
 	process := &backend.Process{Prefix: t.TempDir(), Broker: "false"}
 
 	err := process.Start(ctx, backend.Station{
-		Name: stationName, ConfigDir: t.TempDir(), Env: nil,
+		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
 	})
 	if !errors.Is(err, backend.ErrBrokerInUse) {
 		t.Fatalf("got %v, want ErrBrokerInUse", err)

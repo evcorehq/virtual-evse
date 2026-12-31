@@ -145,8 +145,10 @@ func serve(ctx context.Context, flags *serveFlags, opts *options) error {
 
 	go stopServer(ctx, grpcServer)
 
+	// A signal right after the start can stop the server before it serves.
+	// That is a normal end too, and the containers still need the clean-up.
 	err = grpcServer.Serve(listener)
-	if err != nil {
+	if err != nil && !errors.Is(err, grpc.ErrServerStopped) {
 		return fmt.Errorf(wrapServe, errFailed, err)
 	}
 

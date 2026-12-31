@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -177,6 +176,9 @@ type Station struct {
 	stop     context.CancelFunc
 	done     chan struct{}
 	relay    *relay.Relay
+	// restart is the last boot after EVerest ended by itself. It is nil
+	// without one that runs.
+	restart *restart
 
 	// run has the message logs since Start. A reboot does not end it.
 	run *ocppfile.Run
@@ -204,6 +206,7 @@ func New(cfg Config) (*Station, error) {
 		stop:     nil,
 		done:     nil,
 		relay:    nil,
+		restart:  nil,
 		run:      nil,
 		watchMu:  sync.Mutex{},
 		watchers: map[*watcher]struct{}{},
@@ -223,6 +226,15 @@ func (s *Station) Profile() profile.Profile {
 // reported neither would make Start wait until ctx ends. ctx bounds the
 // whole start; give it a minute or more, since EVerest takes tens of
 // seconds to boot.
+//
+// When the CSMS sends a Reset, EVerest ends, and the station boots again by
+// itself. That is as after [Station.Reboot]: no car is plugged in, and the
+// channels of [Station.Events] close. Until every EVSE is up again, the other
+// methods answer [ErrNotRunning]. The same happens when EVerest ends for
+// another reason. A station that is not up within 5 minutes is stopped.
+//
+// Start applies every setting of the profile. When they are not those of the
+// last start in this folder, EVerest forgets what the CSMS configured.
 func (s *Station) Start(ctx context.Context) error {
 	s.mu.Lock()
 	if s.bus != nil || s.starting {
@@ -245,16 +257,23 @@ func (s *Station) Start(ctx context.Context) error {
 
 // Stop powers the station off. It keeps the station folder, which holds
 // the logs and the OCPP databases, so the next Start boots the same
-// station again.
+// station again. It also ends a restart after a Reset.
 func (s *Station) Stop(ctx context.Context) error {
-	s.mu.Lock()
+	wasRestarting, err := s.lockIdle(ctx, (*restart).cut)
+	if err != nil {
+		return err
+	}
 	defer s.mu.Unlock()
 
-	if s.bus == nil {
+	switch {
+	case s.bus != nil:
+	case wasRestarting:
+		return nil // the restart ended without a station
+	default:
 		return ErrNotRunning
 	}
 
-	err := s.halt(ctx)
+	err = s.halt(ctx)
 	s.endMessages() // after the last message that EVerest logs
 	s.closeRelay()
 
@@ -268,7 +287,11 @@ func (s *Station) Stop(ctx context.Context) error {
 // those of [Station.Messages] go on. When Reboot fails, the station is
 // stopped, except for [ErrNotRunning], which changes nothing.
 func (s *Station) Reboot(ctx context.Context) error {
-	s.mu.Lock()
+	_, err := s.lockIdle(ctx, func(*restart) {})
+	if err != nil {
+		return err
+	}
+
 	if s.bus == nil {
 		s.mu.Unlock()
 
@@ -276,7 +299,7 @@ func (s *Station) Reboot(ctx context.Context) error {
 	}
 
 	s.starting = true
-	err := s.halt(ctx)
+	err = s.halt(ctx)
 	s.mu.Unlock()
 
 	if err != nil {
@@ -465,30 +488,63 @@ func (s *Station) finishStart(err error) error {
 	return err
 }
 
-// boot starts EVerest and connects to it.
+// boot starts EVerest and connects to it. EVerest can end before it is ready,
+// as after an early Reset from the CSMS. Then boot starts it again, until ctx
+// ends.
 func (s *Station) boot(ctx context.Context) error {
 	err := s.writeFiles()
 	if err != nil {
 		return err
 	}
 
-	err = s.cfg.Runtime.Start(ctx, backend.Station{
+	for {
+		err = s.bootOnce(ctx)
+		if !errors.Is(err, errExited) {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %w: %w", ErrNotReady, ctx.Err(), err)
+		case <-time.After(dialRetry):
+		}
+	}
+}
+
+// bootOnce starts EVerest and connects to it. It returns errExited when
+// EVerest ended meanwhile.
+func (s *Station) bootOnce(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	exited := make(chan struct{})
+
+	err := s.cfg.Runtime.Start(ctx, backend.Station{
 		Name:      s.name(),
 		ConfigDir: s.cfg.Dir,
 		Env:       nil,
+		OnExit: func() {
+			close(exited)
+			cancel()
+		},
 	})
 	if err != nil {
 		return fmt.Errorf("station: start EVerest: %w", err)
 	}
 
-	err = s.connect(ctx)
-	if err != nil {
-		s.stopRuntime(ctx)
-
-		return err
+	err = s.connect(ctx, exited)
+	if err == nil {
+		return nil
 	}
 
-	return nil
+	s.stopRuntime(ctx)
+
+	select {
+	case <-exited:
+		return errExited
+	default:
+		return err
+	}
 }
 
 // endMessages ends the message streams once. The caller holds mu.
@@ -517,8 +573,10 @@ func (s *Station) halt(ctx context.Context) error {
 
 // connect dials the broker, retrying while EVerest starts, subscribes to
 // the events, waits for the ready heartbeats and starts forward. That ends
-// the start: the station is running.
-func (s *Station) connect(ctx context.Context) error {
+// the start: the station is running. When exited closes later, it restarts.
+func (s *Station) connect(
+	ctx context.Context, exited <-chan struct{},
+) error {
 	bus, err := s.dial(ctx)
 	if err != nil {
 		return err
@@ -560,6 +618,7 @@ func (s *Station) connect(ctx context.Context) error {
 	s.mu.Unlock()
 
 	go s.forward(loopCtx, beats, events, done)
+	go s.awaitExit(loopCtx, exited)
 
 	return nil
 }
@@ -662,28 +721,16 @@ func (s *Station) writeFiles() error {
 		return fmt.Errorf(wrapStation, err)
 	}
 
-	err = errors.Join(os.MkdirAll(s.cfg.Dir, dirMode), s.removeSettings())
+	err = errors.Join(os.MkdirAll(s.cfg.Dir, dirMode),
+		s.forgetSettings(files), s.removeSettings(files))
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
 
 	for name, data := range files {
-		err = os.WriteFile(filepath.Join(s.cfg.Dir, name), data, fileMode)
+		err = s.replace(name, data)
 		if err != nil {
 			return fmt.Errorf(wrapStation, err)
-		}
-	}
-
-	return nil
-}
-
-// removeSettings removes the settings of an earlier start. EVerest would also
-// read those of another OCPP version.
-func (s *Station) removeSettings() error {
-	for _, name := range []string{render.OCPP16File, render.DeviceModelFile} {
-		err := os.Remove(filepath.Join(s.cfg.Dir, name))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err //nolint:wrapcheck // the caller wraps it
 		}
 	}
 

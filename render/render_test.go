@@ -134,6 +134,7 @@ func TestRender_manager16(t *testing.T) {
 		`DatabasePath: "/var/lib/vevse/cp001/ocpp16"`,
 		`DeviceModelDatabasePath: "/var/lib/vevse/cp001/device_model_`+
 			`storage.db"`,
+		"ResetStopDelay: 2",
 		`MessageLogPath: "/var/lib/vevse/cp001/`+render.OCPPLogDir+`"`,
 		"evse_manager_1:",
 		"evse_manager_2:",
@@ -149,6 +150,23 @@ func TestRender_manager16(t *testing.T) {
 	if strings.Contains(manager, "evse_manager_3:") {
 		t.Error("manager config has a third EVSE")
 	}
+}
+
+// EVerest keeps the reason of a boot in its store. Without it the station
+// says PowerUp after a Reset, not RemoteReset or ScheduledReset
+// (BootReasonEnumType of OCPP 2.0.1 and 2.1 Part 2).
+func TestRender_bootReason(t *testing.T) {
+	t.Parallel()
+
+	files := mustRender(t, station(profile.OCPP201, oneEVSE))
+
+	assertContains(t, string(files[render.ManagerFile]), `
+  system:
+    module: System
+    connections:
+      store:
+        - module_id: persistent_store
+`)
 }
 
 func TestRender_manager21(t *testing.T) {
@@ -317,6 +335,7 @@ func checkDeviceModel(t *testing.T, version profile.Version, sub, enum string) {
 		"InternalCtrlr.ChargePointModel":      chargerModel,
 		"InternalCtrlr.FirmwareVersion":       firmware,
 		"Connector.ConnectorType":             connector,
+		"EVSE.AllowReset":                     false, // B11.FR.09
 		"SecurityCtrlr.SecurityProfile": float64(
 			profile.SecurityProfileBasic),
 		"InternalCtrlr.AllowSecurityLevelZeroConnections": false,

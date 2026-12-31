@@ -46,10 +46,9 @@ Change `csmsUrl` in this file:
 - On Linux, a CSMS on the same machine must listen on all interfaces or on the Docker
   bridge, and not only on `127.0.0.1`.
 
-:::warning Set the address before the first start
-A station reads the address once, at its first boot. If you change it later, stop the
-station and delete its folder, `$HOME/vevse/cp001`.
-[More about this](./troubleshooting.md#i-changed-the-address-and-nothing-happens)
+:::note You can change the address later
+Change the profile, then stop the station and start it again. Version 0.4.0 and earlier
+need [one more step](./troubleshooting.md#i-changed-the-address-and-nothing-happens).
 :::
 
 ## 3. Tell your CSMS about the station and the card

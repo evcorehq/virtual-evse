@@ -93,7 +93,8 @@ The rule is 20 stations for each idle CPU and 100 MB for each station:
 <MachineTable />
 
 - 1 GB stays free for the rest, or 10 % of the memory when that is more.
-- Without `--count` a fleet takes the safe number. `--force` allows more.
+- A fleet with no count takes the safe number. `--count 0` overrides a count in the config
+  file. `--force` allows more.
 - While the fleet runs, the server looks at the machine every 5 seconds. When it is too
   busy, no station starts, and later the server stops stations one by one. The summary
   says so.

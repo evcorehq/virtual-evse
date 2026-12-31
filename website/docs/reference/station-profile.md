@@ -44,8 +44,13 @@ ASCII characters only.
 - In OCPP the firmware version is optional. EVerest needs one.
 - OCPP 2.0.1 and 2.1 allow a vendor name of 50 characters. EVerest takes 20.
 
-## The address is read once
+## When you change the profile
 
-A station keeps its settings in its folder, `<data-dir>/<station>`. It takes
-`csmsUrl` from the profile at its first start only. To change it later, stop the
-station and delete its folder, or use another identity.
+A changed profile applies at the next start of the station. The station keeps its
+state in its folder, `<data-dir>/<station>`. When you change an OCPP setting,
+such as the address or the password, it forgets what the CSMS configured. It
+keeps its transactions. Other changes, such as a new `maxCurrentA`, keep all of it.
+To start with nothing, delete the folder.
+
+Version 0.4.0 and earlier take the OCPP settings, such as `csmsUrl` and
+`basicAuthPassword`, at the first start only.

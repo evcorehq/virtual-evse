@@ -216,6 +216,13 @@ station controls and each profile's `basic_auth_password` in plain text.
 Each station runs in `<data-dir>/<station id>`; `serve` refuses the
 station ids `.` and `..`.
 
+When the CSMS sends a `Reset`, the station boots again by itself. No car is
+plugged in afterwards, and `vevse events` ends, as after `vevse station reboot`.
+
+You can change the profile, or add `--relay`, between two starts of a station.
+When that changes an OCPP setting, such as the address or the password, the
+station forgets what the CSMS configured. A new `maxCurrentA` does not do that.
+
 ### Scripts
 
 `vevse run` runs a script on a started station: one action per line, in
