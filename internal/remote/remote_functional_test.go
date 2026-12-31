@@ -39,6 +39,7 @@ const (
 	carCurrentA = 16
 	cardUID     = "AABBCCDD"
 	one         = 1
+	zero        = 0
 )
 
 func demand() carsim.Demand {
@@ -386,9 +387,12 @@ func TestDegradeNetwork_invalid(t *testing.T) {
 
 	vevse, _ := startRemote(t)
 
-	for _, rate := range []int{-one, math.MaxInt32 + one} {
+	tooFast := math.MaxInt32
+	tooFast++ // negative where int has 32 bits, which is not valid either
+
+	for _, rate := range []int{-one, tooFast} {
 		err := vevse.DegradeNetwork(station.Network{
-			Delay: time.Second, BytesPerSecond: rate, BreakEvery: 0,
+			Delay: time.Second, BytesPerSecond: rate, BreakEvery: zero,
 			IsSilent: false,
 		})
 		if !errors.Is(err, station.ErrInvalidNetwork) {

@@ -131,8 +131,11 @@ func TestDegradeNetwork_invalid(t *testing.T) {
 		}
 	}
 
+	tooFast := math.MaxInt32
+	tooFast++ // negative where int has 32 bits, which is not valid either
+
 	err := vevse.DegradeNetwork(station.Network{
-		Delay: time.Second, BytesPerSecond: math.MaxInt32 + 1,
+		Delay: time.Second, BytesPerSecond: tooFast,
 		BreakEvery: zero, IsSilent: false,
 	})
 	if !errors.Is(err, station.ErrInvalidNetwork) {
