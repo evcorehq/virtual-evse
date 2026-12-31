@@ -25,7 +25,8 @@ the code never sees command strings. Use the versioned API for everything
 around the hardware:
 
 - tokens through `auth_token_provider_API`,
-- faults through `generic_error_raiser_API`,
+- faults through `generic_error_raiser_API` (replaced by
+  [ADR 0025](0025-faults-and-bad-networks.md)),
 - EVSE state through `evse_manager_consumer_API`.
 
 Move to option 2 only when a scenario needs control that the upstream

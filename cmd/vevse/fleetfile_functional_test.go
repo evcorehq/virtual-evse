@@ -118,6 +118,8 @@ func TestConfig_wholeFleet(t *testing.T) {
 			Vendor: "evcore", Model: "virtual-evse",
 			FirmwareVersion: "0.10",
 			MeterInterval:   durationpb.New(interval),
+			CsmsRootCa:      "", Certificate: "", CertificateKey: "",
+			OrganizationName: "", CountryName: "",
 		},
 		Demand: &vevseapi.Demand{
 			CurrentA: defaultCurrentA, Phases: defaultPhases,
@@ -127,7 +129,8 @@ func TestConfig_wholeFleet(t *testing.T) {
 		Script: fleetSteps + lineEnd, Sessions: sessions, Speed: speed,
 		Random: "5% unplug-early\n", Seed: noSeed, Force: true,
 		OcppVersions:   []string{version16, "2.0.1", version21},
-		RandomVersions: false, Cars: nil,
+		RandomVersions: false, Cars: nil, StationCa: nil,
+		Enrolment: nil,
 		CsmsUrls: map[string]string{
 			version16: "ws://old/", version21: "ws://new/?a=b",
 		},

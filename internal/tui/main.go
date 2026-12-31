@@ -92,8 +92,8 @@ func (m *Model) answersPanel() panel {
 func (m *Model) messagesPanel() panel {
 	if m.traffic == nil {
 		return panel{
-			title: "[0] OCPP messages", note: "", border: m.colors.line,
-			lines: nil,
+			title: trafficTitle[m.showsSession], note: "",
+			border: m.colors.line, lines: nil,
 		}
 	}
 
@@ -117,6 +117,10 @@ func (m *Model) detailPanel() panel {
 	one := stations[place]
 	line := func(label, value string) string {
 		return m.colors.faint.Render(fit(label, labelWidth)) + value
+	}
+
+	if m.isSingle(one.GetStationId()) {
+		return m.singlePanel(one, line)
 	}
 
 	session := count(one.GetSession())

@@ -1,0 +1,131 @@
+---
+title: Get started
+description: Install vevse, start a station and charge a car against your CSMS.
+sidebar_position: 2
+---
+
+import {Recording} from '@site/src/components/Media';
+import {Example} from '@site/src/components/Example';
+
+# Get started
+
+At the end of this page a virtual car has charged at a virtual station, and your CSMS
+has the transaction.
+
+## What you need
+
+| You need | Why |
+| --- | --- |
+| **Docker** | EVerest runs in a container, on Linux and on a Mac, also with Apple silicon |
+| **[Go](https://go.dev/dl/) 1.26** or later | It installs the command `vevse` |
+| **A CSMS** that speaks OCPP-J over WebSocket | It is what you test. Use a test installation |
+
+## 1. Install vevse
+
+```bash
+go install github.com/evcorehq/virtual-evse/cmd/vevse@latest
+git clone https://github.com/evcorehq/virtual-evse
+cd virtual-evse
+vevse --version
+```
+
+`go install` writes to `$(go env GOPATH)/bin`, or to `GOBIN` if you set it. That
+folder must be in your `PATH`. Run all the commands below in the folder
+`virtual-evse`, in each terminal.
+
+## 2. Set the address of your CSMS
+
+Change `csmsUrl` in this file:
+
+<Example file="examples/station.json" />
+
+- `host.docker.internal` is your own machine, as a container sees it. So the address
+  above is port 9000 of your machine.
+- Leave the identity of the station out. The station adds it: `ws://…:9000/` becomes
+  `ws://…:9000/cp001`.
+- On Linux, a CSMS on the same machine must listen on all interfaces or on the Docker
+  bridge, and not only on `127.0.0.1`.
+
+:::note You can change the address later
+Change the profile, then stop the station and start it again. Version 0.4.0 and earlier
+need [one more step](./troubleshooting.md#i-changed-the-address-and-nothing-happens).
+:::
+
+## 3. Tell your CSMS about the station and the card
+
+Most CSMSs refuse a station that they do not know. Create these two in yours:
+
+| What | Value |
+| --- | --- |
+| Station | `cp001`, OCPP 1.6, no password |
+| Card (idTag) | `AABBCCDD` |
+
+## 4. Start the server
+
+The server owns the stations. Leave it running in its own terminal:
+
+```bash
+vevse serve --backend docker --data-dir "$HOME/vevse"
+```
+
+## 5. Start the station
+
+In a second terminal. The first start downloads the image:
+
+```bash
+vevse station start --profile examples/station.json
+vevse messages --station cp001
+```
+
+`>` is a message from the station, and `<` is one from your CSMS. Wait until the
+answer to `BootNotification` says `Accepted`:
+
+```text
+> [2,"7c967425-…","BootNotification",{"chargeBoxSerialNumber":"cp001","chargePointModel":"virtual-evse",…}]
+< [3,"7c967425-…",{"currentTime":"2026-12-31T06:58:54.928Z","interval":60,"status":"Accepted"}]
+```
+
+No message at all? See [Troubleshooting](./troubleshooting.md).
+
+## 6. Charge a car
+
+In a third terminal:
+
+```bash
+vevse run examples/session.txt --station cp001 --id AABBCCDD --speed 10
+```
+
+The script plugs a car in, shows the card, charges and leaves. `--speed 10` makes its
+waits ten times shorter. When the messages show the answer to `StopTransaction`, stop
+the station:
+
+```bash
+vevse station stop --station cp001
+```
+
+<Recording
+  name="first-session"
+  title="One session, from the start of the station to its end"
+  alt="Two panes. The upper one shows the OCPP messages of the station cp001. In the lower one vevse run executes examples/session.txt, and the messages from Preparing to StopTransaction appear."
+  caption="Steps 5 and 6. The messages are above, the commands below."
+/>
+
+## Then three stations at once
+
+Set the address of your CSMS in `examples/fleet.yml` too. The first command prints the
+stations and the cards that your CSMS must know:
+
+```bash
+vevse fleet list --config examples/fleet.yml
+vevse fleet run --config examples/fleet.yml
+```
+
+<Example file="examples/fleet.yml" />
+
+## Next
+
+- [How it works](./how-it-works.mdx): what runs where, and which messages an action
+  causes.
+- [Fleets](./guides/fleets.mdx): up to 100 stations.
+- [The terminal interface](./guides/terminal-interface.mdx): the same on a screen.
+- [CI](./guides/ci.mdx): one session on each pull request.

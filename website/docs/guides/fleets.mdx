@@ -1,0 +1,109 @@
+---
+title: Fleets
+description: Run up to 100 charging stations with one command, and read what your CSMS did.
+sidebar_position: 5
+---
+
+import {Example} from '@site/src/components/Example';
+import {MachineTable} from '@site/src/components/Charts';
+import {Recording} from '@site/src/components/Media';
+
+# Fleets
+
+A fleet is up to 100 stations with one profile and one script. Each one runs its own
+EVerest in its own container, and has its own identity and card. The server must run
+with `--backend docker`.
+
+<Recording
+  name="fleet-run"
+  title="vevse fleet run --config examples/fleet.yml"
+  alt="The command prints three stations with their cards, runs one session on each, and prints the summary: three sessions completed, none failed, and the answer times of the CSMS."
+  caption="Three stations, one of each OCPP version. The wait for the sessions is cut."
+/>
+
+## Run one
+
+```bash
+vevse fleet list --config examples/fleet.yml # what your CSMS must know
+vevse fleet run --config examples/fleet.yml  # run to the end, and print the summary
+```
+
+The file has the options, and a flag on the command line wins over it:
+
+```bash
+vevse fleet run --config examples/fleet.yml --count 30 --sessions 5
+```
+
+[The fleet file](../reference/fleet-file.mdx) has every key.
+
+## Read the summary
+
+```text
+stations: 12 up, 0 failed, 12 in all
+sessions: 31 completed, 0 failed, 5 ended by an event
+```
+
+| Word | Meaning |
+| --- | --- |
+| Completed | Your CSMS accepted the start of the transaction and answered its end |
+| Failed | A step failed, your CSMS refused the card, or a message was missing 60 seconds after the script |
+| Ended | A random event ended the session, such as a car that left early. This is not a failure |
+| Refused | Answers that said no, such as `Invalid` for a wrong card |
+| Average, longest | How long your CSMS took to answer, as the stations saw it |
+
+`fleet run` ends with exit code 1 when a session or a station failed, or when the
+machine was too busy. So it works as a test.
+
+## Mix OCPP versions
+
+```bash
+vevse fleet run --config examples/fleet.yml --count 30 --ocpp 1.6,2.0.1,2.1
+```
+
+- The stations take the versions in turn: `cp001` speaks 1.6, `cp002` 2.0.1, `cp003`
+  2.1, `cp004` 1.6 again.
+- `1.6,1.6,2.1` gives 1.6 twice the stations of 2.1.
+- `--ocpp-random` draws the version of each station. `--seed 42` repeats the draw.
+
+## Work with a fleet while it runs
+
+`fleet start` returns at once, and the fleet goes on in the server:
+
+```bash
+vevse fleet start --config examples/car-park.yml
+vevse fleet status
+vevse fleet do network-down --station cp001,cp002
+vevse fleet do unplug --all
+vevse fleet speed 5
+vevse fleet stop
+```
+
+[The terminal interface](./terminal-interface.mdx) does the same on a screen.
+
+## How many stations your machine takes
+
+```console
+$ vevse fleet machine
+machine: 4 CPUs at 7%, 14.8 of 15.7 GB memory free
+safe number of stations: 74
+```
+
+The rule is 20 stations for each idle CPU and 100 MB for each station:
+
+<MachineTable />
+
+- 1 GB stays free for the rest, or 10 % of the memory when that is more.
+- A fleet with no count takes the safe number. `--count 0` overrides a count in the config
+  file. `--force` allows more.
+- While the fleet runs, the server looks at the machine every 5 seconds. When it is too
+  busy, no station starts, and later the server stops stations one by one. The summary
+  says so.
+- With Docker Desktop, the machine is its virtual machine.
+
+[Measurements](../measurements.mdx) shows where the numbers come from.
+
+## A larger example
+
+Twelve stations, three OCPP versions, four kinds of cars and random events:
+
+<Example file="examples/car-park.yml" />

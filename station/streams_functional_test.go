@@ -5,7 +5,10 @@
 package station_test
 
 import (
+	"bufio"
 	"context"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,24 +92,32 @@ func endUnread(
 	expectClosed(t, events)
 }
 
-// reaches says whether EVerest would reach the CSMS.
-func reaches(t *testing.T, address string) bool {
+// reaches says whether EVerest would reach the CSMS through its proxy.
+func reaches(t *testing.T, env map[string]string, csms string) bool {
 	t.Helper()
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-		address, http.NoBody)
+	_, proxy, _ := strings.Cut(env["http_proxy"], ":")
+	port, _, _ := strings.Cut(proxy, ".")
+
+	var dialer net.Dialer
+
+	conn, err := dialer.DialContext(t.Context(), "tcp", "127.0.0.1:"+port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	_, _ = io.WriteString(conn, "CONNECT "+csms+" HTTP/1.1\r\nHost: "+csms+
+		"\r\n\r\n") // the answer tells
+
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return false
-	}
-
 	_ = resp.Body.Close() // it is empty
 
-	return true
+	return resp.StatusCode == http.StatusOK
 }
 
 // A cut connection stays cut over a reboot.
@@ -116,12 +127,12 @@ func TestNetwork_cutsTheConnection(t *testing.T) {
 	csms := httptest.NewServer(http.NotFoundHandler())
 	defer csms.Close()
 
-	cfg := testConfig(t, newRuntime(nil), nil)
+	runtime := newRuntime(nil)
+	cfg := testConfig(t, runtime, nil)
 	cfg.Dial = func(context.Context) (station.Bus, error) {
 		return newFakeBus(readyModules()...), nil
 	}
 	cfg.Relay = true
-	cfg.Profile.CSMSURL = "ws" + strings.TrimPrefix(csms.URL, "http") + "/"
 
 	vevse, err := station.New(cfg)
 	if err != nil {
@@ -143,8 +154,10 @@ func TestNetwork_cutsTheConnection(t *testing.T) {
 			t.Fatalf("%s: %v", step.name, err)
 		}
 
-		_, address, _ := strings.Cut(uriInside(t, cfg.Dir), `: "ws`)
-		if got := reaches(t, "http"+address); got != step.reaches {
+		env := runtime.started[runtime.starts()-one].Env
+
+		got := reaches(t, env, csms.Listener.Addr().String())
+		if got != step.reaches {
 			t.Errorf("after %s: reaches the CSMS: %t", step.name, got)
 		}
 	}

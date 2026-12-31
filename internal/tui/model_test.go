@@ -44,6 +44,8 @@ const (
 // styling matches the sequences that set colors.
 var styling = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
 
+const unplugs = "unplug on cp001…"
+
 var errPlan = errors.New("no such file")
 
 // newTestModel returns a model without a server. The tests do not run the
@@ -53,17 +55,21 @@ func newTestModel(t *testing.T) *Model {
 
 	model := NewModel(t.Context(), Config{
 		Fleets: nil, Stations: nil, Server: "localhost:50051",
-		Fields: []Field{
-			{Label: "count", Hint: "number of stations", Value: "6"},
-			{Label: "script", Hint: "script to run", Value: ""},
-		},
-		Plan: func(values []string) (*vevseapi.StartFleetRequest, error) {
-			if values[1] == "" {
-				return nil, errPlan
-			}
+		Fleet: Form[*vevseapi.StartFleetRequest]{
+			Fields: []Field{
+				{Label: "count", Hint: "number of stations", Value: "6"},
+				{Label: "script", Hint: "script to run", Value: ""},
+			},
+			Read: func(values []string) (*vevseapi.StartFleetRequest, error) {
+				if values[1] == "" {
+					return nil, errPlan
+				}
 
-			return &vevseapi.StartFleetRequest{Script: values[1]}, nil
+				return &vevseapi.StartFleetRequest{Script: values[1]}, nil
+			},
 		},
+		Status:  func(*vevseapi.Fleet) string { return "the status" },
+		Summary: func(*vevseapi.Fleet) string { return "the summary" },
 	})
 	model.Update(tea.WindowSizeMsg{Width: width, Height: height})
 
@@ -93,7 +99,7 @@ func testFleet(count int) *vevseapi.Fleet {
 
 	return &vevseapi.Fleet{
 		Speed: 5, Sessions: 3, Seed: 42, Stations: stations,
-		Machine: testMachine(),
+		Machine: busyMachine(),
 		Answers: []*vevseapi.FleetAnswers{{
 			Action: "Authorize", Count: 9, Refused: 1, OcppVersion: "2.0.1",
 			Average: durationpb.New(90 * time.Millisecond),
@@ -112,7 +118,7 @@ func testFleet(count int) *vevseapi.Fleet {
 	}
 }
 
-func testMachine() *vevseapi.Machine {
+func busyMachine() *vevseapi.Machine {
 	return &vevseapi.Machine{
 		Cpus: 4, CpuPercent: 78, MemoryBytes: 16 << 30, FreeBytes: 3 << 30,
 	}
@@ -125,7 +131,7 @@ func TestView_machine(t *testing.T) {
 	model.Update(fleetMsg{
 		fleet: nil, err: status.Error(codes.NotFound, "no fleet"),
 		machine: &vevseapi.GetMachineResponse{
-			Machine: testMachine(), SafeStations: 17,
+			Machine: busyMachine(), SafeStations: 17,
 		},
 	})
 	wantTexts(t, model, "This machine can take 17 stations now.",
@@ -137,6 +143,17 @@ func TestView_machine(t *testing.T) {
 	busy.Stations[2].Error = "the machine is busy"
 	model.Update(fleetMsg{fleet: busy})
 	wantTexts(t, model, "Machine   CPU 78%, 3.0 GB free", "■ 1 stopped")
+}
+
+func wantTexts(t *testing.T, model *Model, texts ...string) {
+	t.Helper()
+
+	shown := screen(t, model)
+	for _, text := range texts {
+		if !strings.Contains(shown, text) {
+			t.Errorf("screen does not show %q:\n%s", text, shown)
+		}
+	}
 }
 
 // screen returns the text of the model without colors. It fails when a line
@@ -159,17 +176,6 @@ func screen(t *testing.T, model *Model) string {
 	}
 
 	return styling.ReplaceAllString(content, "")
-}
-
-func wantTexts(t *testing.T, model *Model, texts ...string) {
-	t.Helper()
-
-	shown := screen(t, model)
-	for _, text := range texts {
-		if !strings.Contains(shown, text) {
-			t.Errorf("screen does not show %q:\n%s", text, shown)
-		}
-	}
 }
 
 func wantNone(t *testing.T, model *Model, text string) {
@@ -215,7 +221,8 @@ func TestView_noFleet(t *testing.T) {
 	model.Update(fleetMsg{
 		fleet: nil, err: status.Error(codes.NotFound, "no fleet"),
 	})
-	wantTexts(t, model, "No fleet runs. Press n to start one.")
+	wantTexts(t, model, "No station runs. Press s to start one, "+
+		"or n to start a fleet.")
 
 	model.Update(fleetMsg{
 		fleet: nil, err: status.Error(codes.Unavailable, "refused"),
@@ -540,7 +547,7 @@ func TestMouse(t *testing.T) {
 
 	click(t, model, "all keys")
 	click(t, model, "unplug")
-	wantTexts(t, model, "unplug on cp001…")
+	wantTexts(t, model, unplugs)
 
 	click(t, model, "all keys")
 	click(t, model, "virtual-evse") // beside the menu
@@ -636,10 +643,9 @@ func TestMark_anotherFleet(t *testing.T) {
 	model.Update(fleetMsg{fleet: next, err: nil})
 	wantTexts(t, model, "1 ✓")
 
-	whom, stationIDs := model.target()
-	if whom != "1 station" || !slices.Equal(stationIDs, []string{cp1}) {
-		t.Errorf("an action goes to %s: %q, want only %s", whom, stationIDs,
-			cp1)
+	whom := model.target()
+	if whom.name != "1 station" || !slices.Equal(whom.fleet, []string{cp1}) {
+		t.Errorf("an action goes to %+v, want only %s", whom, cp1)
 	}
 }
 
@@ -707,15 +713,15 @@ func TestActions(t *testing.T) {
 		{"stop, yes", []string{"S", "y"}, "stop the fleet…"},
 		{"command", []string{":", pause, enter}, "pause on cp001…"},
 		{"command field", []string{":", pause}, ": pause"},
-		{"suggestion", []string{":", "u", keyTab, enter}, "unplug on cp001…"},
+		{"suggestion", []string{":", "u", keyTab, enter}, unplugs},
 		{
 			"wrong command",
 			[]string{":", "fly", enter},
 			`unknown action "fly"`,
 		},
 		{"keys", []string{"?"}, "mark all or none"},
-		{"from the keys", []string{"?", "j", enter}, "token on cp001…"},
-		{"key of the keys", []string{"?", "u"}, "unplug on cp001…"},
+		{"from the keys", []string{"?", "j", "j", enter}, "token on cp001…"},
+		{"key of the keys", []string{"?", "u"}, unplugs},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -871,6 +877,38 @@ func TestQuit(t *testing.T) {
 	}
 }
 
+// Two labels that differ only in their end stay apart.
+func TestForm_longLabel(t *testing.T) {
+	t.Parallel()
+
+	const label = "station-certificate-key"
+
+	model := newTestModel(t)
+	model.cfg.Fleet.Fields = append(model.cfg.Fleet.Fields,
+		Field{Label: label, Hint: "", Value: "ca.key"})
+	model.Update(fleetMsg{fleet: nil, err: status.Error(codes.NotFound, "")})
+	press(model, "n")
+	wantTexts(t, model, label+" ca.key")
+}
+
+func TestForm_ca(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.cfg.CA = Form[[]string]{
+		Fields: []Field{{Label: "organization", Hint: "", Value: "evcore"}},
+		Read:   func(values []string) ([]string, error) { return values, nil },
+		Refill: nil,
+	}
+	model.Update(fleetMsg{fleet: nil, err: nil})
+
+	press(model, "C")
+	wantTexts(t, model, "New test CA", "organization")
+
+	press(model, enter)
+	wantTexts(t, model, "Files of the CA", "evcore")
+}
+
 func TestForm(t *testing.T) {
 	t.Parallel()
 
@@ -932,6 +970,7 @@ func arriveFrom(model *Model, start time.Time, count int) {
 			},
 			Named: ocpplog.Named{
 				Action: "Heartbeat", Content: fmt.Sprintf("{%d}", number),
+				IsAnswer: false,
 			},
 		}
 	}
@@ -1151,5 +1190,141 @@ func TestStation_ended(t *testing.T) {
 	}
 
 	model.Update(fleetMsg{fleet: nil, err: status.Error(codes.NotFound, "")})
-	wantTexts(t, model, "No fleet runs.")
+	wantTexts(t, model, "No station runs.")
+}
+
+// The answer to a question is for the stations that it was asked for, also
+// when a station joins the fleet in the meantime.
+func TestCalls_joinsFleet(t *testing.T) {
+	t.Parallel()
+
+	alone := testFleet(1)
+	joined := testFleet(2)
+	model := newTestModel(t)
+	model.Update(fleetMsg{fleet: alone, stations: []*vevseapi.StationInfo{
+		{StationId: cp1, InFleet: true}, {StationId: cp2},
+	}})
+	press(model, keySpace, "r")
+
+	if model.menu == nil {
+		t.Fatal("no question")
+	}
+
+	model.Update(fleetMsg{fleet: joined, stations: []*vevseapi.StationInfo{
+		{StationId: cp1, InFleet: true}, {StationId: cp2, InFleet: true},
+	}})
+
+	if model.menu != nil {
+		t.Error("the question is still open")
+	}
+}
+
+// A window shows the whole of its longest line, also when the screen is narrow.
+func TestOpenText_longLine(t *testing.T) {
+	t.Parallel()
+
+	const narrow = 80
+
+	line := strings.Repeat("x", narrow) + "END"
+	model := newTestModel(t)
+	model.openText("Long", []string{line})
+	wantTexts(t, model, line)
+
+	model.Update(tea.WindowSizeMsg{Width: narrow, Height: height})
+	wantTexts(t, model, "xEND")
+}
+
+// A window keeps its line when the terminal gets another size.
+func TestResizeMenu(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	// The first line takes two rows on the narrow screen.
+	model.openText("Lines", []string{strings.Repeat("x", minWidth), cp2})
+	press(model, "down")
+	model.Update(tea.WindowSizeMsg{Width: 1, Height: 1})
+	model.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
+
+	row := strings.Join(model.menu.grid.SelectedRow(), "")
+	if !strings.Contains(row, cp2) || model.menu.width > minWidth {
+		t.Errorf("row %q, width %d", row, model.menu.width)
+	}
+}
+
+// The last station can end while the user types an action.
+func TestCommand_stationIsGone(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+		{StationId: cp1, State: string(single), Evses: 1},
+	}})
+	press(model, ":", "u", "n", "p", "l", "u", "g")
+	model.Update(fleetMsg{})
+	press(model, enter)
+
+	wantTexts(t, model, "not there any more: cp001")
+}
+
+// An action that the user types does not go to another station either.
+func TestCommand_otherStation(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+		{StationId: cp1, State: string(single), Evses: 1},
+		{StationId: cp2, State: string(single), Evses: 1},
+	}})
+	press(model, ":", "u", "n", "p", "l", "u", "g")
+	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+		{StationId: cp2, State: string(single), Evses: 1},
+	}})
+	press(model, enter)
+	wantTexts(t, model, "not there any more: cp001")
+}
+
+// A card that the user types does not go to another station.
+func TestToken_stationIsGone(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+		{StationId: cp1, State: string(single), Evses: 1},
+		{StationId: cp2, State: string(single), Evses: 1},
+	}})
+	press(model, "t")
+	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+		{StationId: cp2, State: string(single), Evses: 1},
+	}})
+	press(model, "A", "B", enter)
+	wantTexts(t, model, "not there any more: cp001")
+}
+
+// An action for an EVSE does not go to another one, when the station starts
+// again with fewer of them.
+func TestTarget_evseIsGone(t *testing.T) {
+	t.Parallel()
+
+	const both = 2
+
+	for key, want := range map[string]string{
+		":": "not there any more: cp001",
+		"d": "EVSE",
+	} {
+		model := newTestModel(t)
+		model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+			{StationId: cp1, State: string(single), Evses: both},
+		}})
+		press(model, "e", key)
+		model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+			{StationId: cp1, State: string(single), Evses: 1},
+		}})
+
+		if model.menu != nil {
+			t.Errorf("%s: the question is still open", key)
+		}
+
+		press(model, enter)
+		wantTexts(t, model, want)
+	}
 }

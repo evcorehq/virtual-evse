@@ -22,12 +22,16 @@ The actions:
 ```text
 plug-in            the car connects
 unplug             the car leaves
-token [ID]         the driver shows the card ID, or the station's own
+token [ID [TYPE]]  the driver shows the card ID, or the station's own
 demand AMPERE PHASES  the car draws this current on 1 or 3 phases
 pause, resume      the car stops or goes on charging, still plugged in
 car-fault          the car leaks current to earth, until it leaves
+fault NAME         the station gets a fault, such as emergency-stop
+clear-fault [NAME]  this fault ends, or every one
 network-down       the station loses its connection to the CSMS
-network-up         the station can reach the CSMS again
+network-degrade PROBLEM...  the connection gets bad: delay=2s, rate=500
+                   (bytes per second), break-every=30s or silent
+network-up         the connection is good again
 reboot             the station loses power and boots again
 wait DURATION      waits; the speed shortens it
 wait-for EVENT DURATION  waits for a session event, at most this long
@@ -89,6 +93,7 @@ line 2: invalid script: unknown action "fly"
 
 | Name | What it is |
 | --- | --- |
+| [`Problems`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Problems) | Problems returns the arguments of NetworkDegrade for a bad network. |
 | [`Action`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Action) | Action is what one line of a script does. |
 | [`PlugIn`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#PlugIn) | The actions, as a script writes them. |
 | [`Unplug`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Unplug) | The actions, as a script writes them. |
@@ -97,10 +102,13 @@ line 2: invalid script: unknown action "fly"
 | [`Pause`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Pause) | The actions, as a script writes them. |
 | [`Resume`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Resume) | The actions, as a script writes them. |
 | [`CarFault`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#CarFault) | The actions, as a script writes them. |
+| [`Fault`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Fault) | Fault and ClearFault are for the hardware of the station. |
+| [`ClearFault`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#ClearFault) | The actions, as a script writes them. |
 | [`Reboot`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Reboot) | The actions, as a script writes them. |
 | [`Wait`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Wait) | The actions, as a script writes them. |
 | [`WaitFor`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#WaitFor) | The actions, as a script writes them. |
-| [`NetworkDown`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#NetworkDown) | NetworkDown and NetworkUp need a station with a relay. |
+| [`NetworkDown`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#NetworkDown) | NetworkDown, NetworkDegrade and NetworkUp need a station with a relay. |
+| [`NetworkDegrade`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#NetworkDegrade) | The actions, as a script writes them. |
 | [`NetworkUp`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#NetworkUp) | The actions, as a script writes them. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Config) | Config says where and how a script runs. |
 | [`Script`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/script#Script) | Script is a list of steps that run in order. |

@@ -41,6 +41,7 @@ type charger struct {
 	plan     Plan
 	fleet    *Fleet
 	launch   func(context.Context, profile.Profile) (Station, error)
+	operator Operator // nil without an enrolment
 	ledger   *ledger
 	car      Car // of the session; only the driver uses it
 
@@ -58,7 +59,7 @@ func newCharger(
 	number int,
 	identity Identity,
 	fleet *Fleet,
-	launch func(context.Context, profile.Profile) (Station, error),
+	cfg Config,
 ) *charger {
 	return &charger{
 		number:   number,
@@ -66,7 +67,8 @@ func newCharger(
 		profile:  fleet.plan.ProfileOf(identity),
 		plan:     fleet.plan,
 		fleet:    fleet,
-		launch:   launch,
+		launch:   cfg.Launch,
+		operator: cfg.Operator,
 		ledger:   newLedger(fleet.records, identity.OCPPVersion),
 		car:      Car{Name: "", Share: none, Script: nil},
 		mu:       sync.Mutex{},
@@ -115,6 +117,10 @@ func (c *charger) run(
 	<-turns
 
 	if err == nil {
+		err = c.enrol(running)
+	}
+
+	if err == nil {
 		err = c.sessions(running)
 	}
 
@@ -148,7 +154,17 @@ func (c *charger) shed(reason string) {
 // start starts the station. The context it returns ends with errStopped
 // when the station stops.
 func (c *charger) start(ctx context.Context) (context.Context, error) {
-	vevse, err := c.launch(ctx, c.profile)
+	prof, err := c.plan.WithCertificate(c.profile)
+	if err != nil {
+		return ctx, err
+	}
+
+	prof, err = c.register(ctx, prof)
+	if err != nil {
+		return ctx, err
+	}
+
+	vevse, err := c.launch(ctx, prof)
 	if err != nil {
 		return ctx, err
 	}

@@ -3,6 +3,9 @@
 - **Status:** Accepted
 - **Date:** 2026-12-29
 
+The limit to security profiles 0 and 1 is lifted by
+[ADR 0023](0023-certificates-of-a-station.md).
+
 Lifts the limit to OCPP 1.6 of [ADR 0015](0015-fleets.md).
 
 ## Context

@@ -32,6 +32,11 @@ type Station struct {
 	ConfigDir string
 	// Env holds extra environment variables for EVerest.
 	Env map[string]string
+	// OnExit, if not nil, is called once when EVerest ends without a Stop. It
+	// does so after a Reset from the CSMS, because the service manager of a
+	// real station starts it again. It runs in a goroutine of its own. The
+	// station still needs a Stop.
+	OnExit func()
 }
 
 // Runtime starts and stops stations. ADR 0005 names it the runtime

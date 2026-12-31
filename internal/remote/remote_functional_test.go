@@ -7,6 +7,7 @@ package remote_test
 import (
 	"context"
 	"errors"
+	"math"
 	"net"
 	"strings"
 	"testing"
@@ -38,6 +39,7 @@ const (
 	carCurrentA = 16
 	cardUID     = "AABBCCDD"
 	one         = 1
+	zero        = 0
 )
 
 func demand() carsim.Demand {
@@ -332,5 +334,69 @@ func awaitMessage(
 		}
 	case <-time.After(waitLimit):
 		t.Fatal("no message")
+	}
+}
+
+// listClient answers ListStations only.
+type listClient struct {
+	vevseapi.StationServiceClient
+
+	state string
+	err   error
+}
+
+func (c listClient) ListStations(
+	context.Context, *vevseapi.ListStationsRequest, ...grpc.CallOption,
+) (*vevseapi.ListStationsResponse, error) {
+	//nolint:exhaustruct_v5 // the state is enough
+	return &vevseapi.ListStationsResponse{Stations: []*vevseapi.StationInfo{
+		{StationId: stationID, State: c.state},
+	}}, c.err
+}
+
+func TestHasEnded(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		state string
+		err   error
+		want  bool
+	}{
+		"ended":     {"stopped", nil, true},
+		"runs":      {"running", nil, false},
+		"no answer": {"stopped", errNoAnswer, false},
+	} {
+		vevse := remote.New(stationID,
+			func() (vevseapi.StationServiceClient, error) {
+				return listClient{
+					StationServiceClient: nil,
+					state:                test.state, err: test.err,
+				}, nil
+			})
+		if got := vevse.HasEnded(t.Context()); got != test.want {
+			t.Errorf("%s: got %t, want %t", name, got, test.want)
+		}
+	}
+}
+
+var errNoAnswer = errors.New("no answer")
+
+// A rate that the message cannot carry must not become no limit.
+func TestDegradeNetwork_invalid(t *testing.T) {
+	t.Parallel()
+
+	vevse, _ := startRemote(t)
+
+	tooFast := math.MaxInt32
+	tooFast++ // negative where int has 32 bits, which is not valid either
+
+	for _, rate := range []int{-one, tooFast} {
+		err := vevse.DegradeNetwork(station.Network{
+			Delay: time.Second, BytesPerSecond: rate, BreakEvery: zero,
+			IsSilent: false,
+		})
+		if !errors.Is(err, station.ErrInvalidNetwork) {
+			t.Errorf("rate %d: got %v, want ErrInvalidNetwork", rate, err)
+		}
 	}
 }

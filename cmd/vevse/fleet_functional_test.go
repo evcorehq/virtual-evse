@@ -29,7 +29,6 @@ const (
 	argRamp     = "--ramp"
 	countOne    = "1"
 	cmdDo       = "do"
-	cmdList     = "list"
 	noRamp      = "0s"
 	poll        = 10 * time.Millisecond
 	waitLimit   = 10 * time.Second

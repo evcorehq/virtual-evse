@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/fault"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/station"
@@ -57,6 +58,18 @@ func (f *fakeStation) CarFault(evse int) error {
 	return f.at(evse, "car-fault")
 }
 
+func (f *fakeStation) RaiseFault(evse int, kind fault.Fault) error {
+	return f.at(evse, "fault "+string(kind))
+}
+
+func (f *fakeStation) ClearFault(evse int, kind fault.Fault) error {
+	return f.at(evse, "clear-fault "+string(kind))
+}
+
+func (f *fakeStation) DegradeNetwork(network station.Network) error {
+	return f.do(fmt.Sprintf("network-degrade %s", network.Delay))
+}
+
 func (f *fakeStation) NetworkDown() error { return f.do("network-down") }
 func (f *fakeStation) NetworkUp() error   { return f.do("network-up") }
 
@@ -66,7 +79,12 @@ func (f *fakeStation) SetDemand(evse int, demand carsim.Demand) error {
 }
 
 func (f *fakeStation) PresentToken(evse int, token station.Token) error {
-	return f.at(evse, "token "+token.Value)
+	text := "token " + token.Value
+	if token.Type != station.TokenISO14443 {
+		text += " " + token.Type
+	}
+
+	return f.at(evse, text)
 }
 
 // Reboot takes a second.
@@ -204,16 +222,16 @@ func TestRun_actionsInOrder(t *testing.T) {
 		began := time.Now()
 
 		err := run(t, fake, fast, ownCard, "plug-in\nwait 9m\ntoken\n"+
-			"token OTHER\ndemand 6 1\npause\nresume\ncar-fault\nwait 1m\n"+
-			"network-down\nnetwork-up\nreboot\nunplug")
+			"token OTHER MacAddress\ndemand 6 1\npause\nresume\n"+
+			"car-fault\nwait 1m\nnetwork-down\nnetwork-up\nreboot\nunplug")
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		want := []string{
-			doPlugIn, "token " + ownCard, "token OTHER", "demand 6 1",
-			doPause, doResume, "car-fault", "network-down", "network-up",
-			doReboot, "unplug",
+			doPlugIn, "token " + ownCard, "token OTHER MacAddress",
+			"demand 6 1", doPause, doResume, "car-fault",
+			"network-down", "network-up", doReboot, "unplug",
 		}
 		if !slices.Equal(fake.did, want) {
 			t.Errorf(gotWant, fake.did, want)
@@ -344,7 +362,7 @@ func cancelDuring(t *testing.T, step string) {
 	}
 }
 
-// A step that does not wait can end the run too.
+// A run that ends while Before tells about a step does not do that step.
 func TestRun_cancelledBetweenSteps(t *testing.T) {
 	t.Parallel()
 
@@ -361,7 +379,11 @@ func TestRun_cancelledBetweenSteps(t *testing.T) {
 
 	err = parseScript(t, "plug-in\npause").Run(ctx, script.Config{
 		Station: fake, EVSE: evse1, Card: ownCard, Clock: clock,
-		Before: func(script.Step) { cancel() },
+		Before: func(step script.Step) {
+			if step.Action == script.Pause {
+				cancel()
+			}
+		},
 	})
 	if !errors.Is(err, context.Canceled) ||
 		!strings.HasPrefix(err.Error(), "line 2: pause") {

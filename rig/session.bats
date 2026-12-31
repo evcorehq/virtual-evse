@@ -30,6 +30,14 @@ version) [ -s "$FOLDER" ] ;; # the server is up
   logs="$(cat "$FOLDER")/VEVSE16/ocpp-logs"
   mkdir -p "$logs" && touch "$logs/boot.log" ;;
 events*) echo events >>"$CALLS" ;;
+"fault raise"*)
+  case "$3" in
+  "${QUIET:-}") code= ;;
+  emergency-stop) code=CX008 ;;
+  lock-stuck) code=CX001 ;;
+  lock-forced) code=ConnectorLockUnexpectedOpen ;;
+  esac
+  echo "$code" >>"$(cat "$FOLDER")/VEVSE16/ocpp-logs/boot.log" ;;
 esac
 SH
   # go build -o <program> <package>, or go run <sessioncheck> ... <logs>
@@ -69,6 +77,19 @@ stand_in() {
   [ "${status}" -eq 1 ]
   [ ! -e "${OUT}/result.txt" ]
   [[ "$(cat "${OUT}/steps.txt")" != *pass* ]]
+}
+
+@test "a fault that the CSMS does not get fails the run" {
+  export CSMS_URL=ws://csms/
+  while read -r name code; do
+    QUIET="${name}" run bash "${SCRIPT}" none "${RIG}" "${OUT}"
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"does not report ${code}"* ]]
+  done <<'FAULTS'
+emergency-stop CX008
+lock-stuck CX001
+lock-forced ConnectorLockUnexpectedOpen
+FAULTS
 }
 
 @test "the events are read from a station that is there" {

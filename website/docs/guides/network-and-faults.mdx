@@ -1,0 +1,146 @@
+---
+title: Network loss and faults
+description: Cut or slow down the network, cut the power, break the hardware, and see what your CSMS gets.
+sidebar_position: 4
+---
+
+import {OfflineChart} from '@site/src/components/Charts';
+import {Recording} from '@site/src/components/Media';
+
+# Network loss and faults
+
+:::tip
+`A` in the [terminal interface](./terminal-interface.mdx#do-anything-to-one-charger-a)
+has all of these in one list.
+:::
+
+Real stations lose their connection, their power and their patience. Your CSMS must get
+the transaction right anyway.
+
+## The network breaks
+
+Start the station with a relay, which can cut the connection:
+
+```bash
+vevse station start --profile examples/station.json --relay
+vevse network down --station cp001
+vevse network up --station cp001
+```
+
+- The stations of a fleet always have the relay.
+- It works with `ws://` and `wss://`. The relay has no certificate: the station checks
+  the one of your CSMS itself. Version 0.4.0 and earlier need security profile 0 or 1.
+- You can add `--relay` at any start, or leave it out. Version 0.4.0 and earlier need a
+  new folder for that.
+
+<Recording
+  name="network-loss"
+  title="The car leaves while the station is offline"
+  alt="Two panes. A car charges at the station cp020. The network goes down, and the car leaves: no message appears. When the network is back, the station sends StopTransaction with the earlier time."
+  caption="The car leaves while the network is down. StopTransaction arrives after it is back, with the time at which the car left."
+/>
+
+### What your CSMS gets afterwards
+
+A station keeps the messages of a transaction while it is offline, and sends them later
+with their own times. This is one charge of the car `bad-signal`, whose network breaks
+twice:
+
+<OfflineChart />
+
+So check three things in your CSMS:
+
+1. It takes the time from the message, and not the time of arrival.
+2. It ends a transaction whose end arrives minutes late.
+3. It accepts many messages at once after a reconnect.
+
+## The network is bad
+
+A bad network is harder for a CSMS than none, because the connection stays open:
+
+```bash
+vevse network degrade --station cp001 --delay 2s --rate 500
+vevse network status --station cp001
+vevse network up --station cp001
+```
+
+| Flag | What happens |
+| --- | --- |
+| `--delay 2s` | Each piece of data needs 2 seconds, in each direction |
+| `--rate 500` | At most 500 bytes per second, in each direction |
+| `--break-every 30s` | The connection breaks again and again, on average after 30 seconds |
+| `--silent` | Nothing gets through, and no side sees an end |
+
+The flags can come together. Check these things in your CSMS:
+
+1. It waits for a late answer, and does not send the command twice.
+2. It notices a silent station, and shows it as offline.
+3. It takes a new connection of a station whose old one still looks open.
+
+## The power fails
+
+```bash
+vevse station reboot --station cp001
+```
+
+The station stops at once, boots again and has no car. If a transaction ran, it ends it
+after the boot, with the reason `PowerLoss`.
+
+## The car leaks current
+
+```bash
+vevse evse car-fault --station cp001
+```
+
+The residual current device of the station trips. In OCPP 1.6 the CSMS gets a
+`StatusNotification` with the error `OtherError`. Unplug the car to end the fault.
+
+## The hardware breaks
+
+```bash
+vevse fault raise emergency-stop --station cp001
+vevse fault list --station cp001
+vevse fault clear emergency-stop --station cp001
+```
+
+There are [26 faults](../reference/actions.md#faults): the emergency stop, the connector
+lock, the cable, the contactor, the power meter, the temperature and more. During a
+charge, your CSMS gets this:
+
+| | OCPP 1.6 | OCPP 2.0.1 and 2.1 |
+| --- | --- | --- |
+| The fault starts | `StatusNotification` with its error, then `Faulted` | `NotifyEvent`, `StatusNotification` with `Faulted`, `TransactionEvent` with `SuspendedEVSE` |
+| The fault ends | `StatusNotification` with `SuspendedEVSE`, then `Charging` | `NotifyEvent`, `StatusNotification` with `Occupied`, `TransactionEvent` with `Charging` |
+
+The transaction goes on. The driver or your CSMS ends it.
+
+`high-temperature` and `cable-warm` are only warnings. Your CSMS gets the error, but
+no `Faulted`, and the charge goes on.
+
+### The cable stays locked
+
+```bash
+vevse token present --station cp001 --id AABBCCDD # the driver stops
+vevse fault raise lock-stuck --station cp001
+```
+
+The transaction ends, and the station is `Faulted` with the cable in it.
+
+## The card is wrong
+
+```bash
+vevse token present --station cp001 --evse 1 --id DEADBEEF
+```
+
+The station asks your CSMS, and the CSMS must refuse a card that it does not know.
+
+## Faults at random
+
+A fleet can draw all of these with a chance per session:
+[Cars and random events](./cars-and-events.mdx#random-events).
+
+## What it does not simulate
+
+- A failed `UnlockConnector`. EVerest answers `Unlocked`, also while the lock is stuck.
+- An unknown card during a charge, with OCPP 1.6. EVerest then does not ask your CSMS.
+  With 2.0.1 and 2.1 it sends `Authorize`.

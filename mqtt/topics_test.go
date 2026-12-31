@@ -44,3 +44,17 @@ func ExampleAPITopic() {
 	// everest_api/1/evse_manager_consumer/evse_api_1/e2m/session_event
 	// everest_api/1/auth_token_provider/token_api/m2e/provided_token
 }
+
+func ExampleBoardErrorTopic() {
+	const first = 1
+
+	fmt.Println(mqtt.BoardErrorTopic(first))
+	// Output: everest_external/nodered/1/carsim/error
+}
+
+func ExampleModuleErrorTopic() {
+	fmt.Println(mqtt.ModuleErrorTopic("evse_1", "powermeter",
+		"powermeter/VendorError"))
+	// Output:
+	// everest/modules/evse_1/impl/powermeter/error/powermeter/VendorError
+}

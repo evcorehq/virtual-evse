@@ -8,8 +8,125 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-31
+
+`vevse tui` does everything that the commands do, and has a list of what can
+happen at a charger. A CSMS can sign the certificates of a fleet.
+
+### BREAKING CHANGES
+
+- `profile.Profile` has new fields `OrganizationName` and `CountryName`,
+  `fleet.Plan` has `Enrolment` and `fleet.Config` has `Operator`.
+- `vevseapi.StationServiceClient` and `StationServiceServer` have the new methods
+  `ListStations`, `RaiseFault`, `ClearFault`, `ListFaults`, `DegradeNetwork` and
+  `GetNetwork`, so other implementations must add them.
+- `script.Station` and `server.Station` have new methods for faults and the
+  network, and `server.Station` has `HasEnded`, so other implementations must
+  add them.
+
+### Features
+
+- `vevse fleet run --enrol http://localhost:8100` gets the stations their
+  certificates for security profile 3 without a step per station. An Octane
+  adapter registers each station, and the CSMS signs its certificate over OCPP and
+  moves it to profile 3. `--enrol-csms-url` is for a CSMS with another address for
+  profile 2.
+- `vevse ca create --organization NAME` makes a test CA for `--station-ca`, for a
+  CSMS that does not sign certificates itself.
+- The profile of a station can have the names for its certificate requests:
+  `organizationName` and `countryName`. A CSMS that asks for a new
+  certificate (use case A02) needs them. Without them a station of OCPP 1.6 names
+  an operator that is not yours, and one of 2.0.1 or 2.1 rejects the request.
+- `vevse tui` does everything that the commands do. It starts, drives and stops
+  single stations (`s`, `d`), chooses the EVSE (`e`), runs a script on one station
+  (`R`), and shows the session events (`w`), the stations and cards for the CSMS
+  (`i`), the load of the machine (`m`) and the summary of the fleet (`c`). `C`
+  makes a test CA.
+- A config file fills the form of a new fleet in `vevse tui`.
+- `A` in `vevse tui` opens a list of what can happen at a charger, next to its
+  OCPP messages: start and stop a session, leave the cable in, a stuck cable, the
+  same card again, another card, a crash, 26 faults and a bad network. Enter or a
+  click does one, and `space` picks several. `--card expired=04A1B2C3` adds a card
+  with a name.
+- `vevse fault raise`, `clear`, `list` and `kinds`, the script actions `fault`
+  and `clear-fault`, and the calls `RaiseFault`, `ClearFault` and `ListFaults`
+  break the hardware of a station: an emergency stop, a connector lock, a cut
+  cable, a hot cable and more. The new package `fault` has their names.
+- `vevse network degrade` and the script action `network-degrade` make the
+  connection slow, limited or silent, or break it again and again. `vevse network
+  status` prints how it is.
+- `vevse station list` and the call `ListStations` give every station of the
+  server, with its state. The state is `stopped` when EVerest ended by itself
+  and did not come back.
+- The script action `token` takes a token type: `token 0A1B MacAddress`.
+
+### Bug Fixes
+
+- `vevse station stop` works on a station that ended by itself and did not come
+  back. Before, the server kept it, and refused a new start of that identity.
+
+## [v0.5.0] - 2026-12-31
+
+Stations connect with TLS and a CA of your own, and come back after a Reset from
+the CSMS.
+
+### BREAKING CHANGES
+
+- `profile.Profile` and `fleet.Plan` have new fields for certificates. Security
+  profile 3 needs them.
+- Each station has its own certificates in its folder. Roots in the certificate
+  folder of the EVerest installation have no effect any more: use
+  `csms_root_ca`.
+
+### Features
+
+- `backend.Station` has `OnExit`, which tells that EVerest ended without a stop.
+- `vevse network` and the relay work with `wss://`, so with every security
+  profile. The station checks the certificate of the CSMS itself
+  ([ADR 0022](docs/adr/0022-network-cut-with-tls.md)).
+- Security profiles 2 and 3 work with a CA of your own: `csms_root_ca`,
+  `certificate` and `certificate_key` in the profile, or `--csms-root-ca`,
+  `--certificate` and `--certificate-key` of `vevse station start`
+  ([ADR 0023](docs/adr/0023-certificates-of-a-station.md)).
+- Fleets take security profiles 2 and 3. For profile 3 the fleet issues a client
+  certificate for each station from the CA of `--station-ca` and
+  `--station-ca-key`.
+
+### Bug Fixes
+
+- A station boots again after a Reset from the CSMS, as OCPP wants. Before, it
+  stayed off until `vevse station reboot`. The same happens when EVerest ends for
+  another reason.
+- After a Reset, the BootNotification of OCPP 2.0.1 and 2.1 has the reason
+  `RemoteReset` or `ScheduledReset`, not `PowerUp`.
+- An Immediate Reset during a transaction ends it before the boot, with the
+  reason `ImmediateReset` (OCPP 2.0.1 and 2.1). Before, the end came after the
+  boot, with `PowerLoss`.
+- A Reset of one EVSE is `Rejected` (OCPP 2.0.1 and 2.1), because EVerest cannot
+  do it. Before, the station accepted it and did nothing.
+- A changed profile applies at the next start, also in the folder of an earlier
+  start: a new `csmsUrl` for every OCPP version, and every OCPP setting for 1.6.
+  The station then forgets what the CSMS configured. That happens once for every
+  station with the first start of this version.
+- `--relay` can change between two starts, and the station keeps what the CSMS
+  configured. Before, `vevse network down` then cut nothing, or the station
+  stayed offline.
+- `vevse network down` also cuts the connection after the CSMS gave the station
+  another address. It cut nothing before.
+- An OCPP 1.6 station can go from security profile 1 to 2. It accepted
+  `ChangeConfiguration` and then went back to 1.
+- `vevse serve` removes its containers also when a signal ends it right after its
+  start. Before, it could end with exit code 1 and leave them.
+
 ### Documentation
 
+- A website with guides, recordings, charts of measured runs and a reference of
+  every command: <https://evcorehq.github.io/virtual-evse/>. Its source is in
+  `website/`, and the workflow `docs.yml` publishes it.
+- The website shows each operation of the TUI with its command, and has a guide
+  for AI agents and other programs.
+- `examples/car-park.yml` is a fleet of twelve stations with four cars and random
+  events.
 - `CONTRIBUTING.md` says when the module path needs the major version, such as
   `/v2`.
 
@@ -26,8 +143,12 @@ with the section names of Conventional Changelog. The project follows
 - `make api-diff`, the check for a breaking change in CI and the annotations of
   CI handle a base without a `go.mod`, a long list of commits and a file name
   with a comma.
+- `git` keeps the line ends of the EVerest template on Windows. A `vevse` built
+  from a clone there wrote its configuration with other line ends.
 - CI shows the last diagnostic of a tool also when its output has no line break
   at the end.
+- By default, `make test-fuzz` runs each target for a number of inputs, not for
+  a time. With a time, Go can fail when no input failed.
 
 ## [v0.4.0] - 2026-12-30
 

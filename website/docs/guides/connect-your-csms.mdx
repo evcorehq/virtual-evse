@@ -1,0 +1,205 @@
+---
+title: Connect your CSMS
+description: Addresses, station identities, cards, passwords and certificates for your CSMS.
+sidebar_position: 1
+---
+
+# Connect your CSMS
+
+Three things must match between virtual-evse and your CSMS: the address, the station
+and the card.
+
+## The address
+
+| Your CSMS runs | `csmsUrl` |
+| --- | --- |
+| On this machine, port 9000 | `ws://host.docker.internal:9000/` |
+| On another machine | `ws://csms.example.com:9000/` |
+| With a path | `ws://csms.example.com/ocpp/1.6/` |
+| With TLS, see [below](#security-profiles) | `wss://csms.example.com/ocpp/` |
+
+- With `--backend docker` a loopback address such as `localhost` is the container
+  itself, so `vevse serve` refuses it.
+- The station adds its identity at the end, as OCPP-J asks for.
+- A fleet can use another address for each OCPP version:
+
+  ```yaml title="fleet.yml"
+  csms-url:
+    1.6: ws://csms.example.com:9016/
+    2.0.1: ws://csms.example.com:9201/
+    2.1: ws://csms.example.com:9021/
+  ```
+
+## The stations and the cards
+
+For one station you choose both: `stationId` in the profile, and the card in the
+command. For a fleet, `vevse` makes them, and prints them for you:
+
+```console
+$ vevse fleet list --config examples/fleet.yml
+cp001 EC000001
+cp002 EC000002
+cp003 EC000003
+```
+
+`--output json` adds the OCPP version of each station, so a script can create all of
+them in your CSMS:
+
+```bash
+vevse fleet list --config examples/fleet.yml --output json |
+  jq -r '.[] | [.station_id, .card, .ocpp_version] | @tsv' |
+  while read -r station card version; do
+    echo "create $station ($version) with card $card" # call your API here
+  done
+```
+
+For the [evcore engine](https://github.com/evcorehq/ocpp) the program `tcsms-load` of
+[tcsms](https://github.com/evcorehq/tcsms) reads this list.
+
+## Security profiles
+
+`securityProfile` in the [station profile](../reference/station-profile.md) takes the
+numbers of OCPP:
+
+| Profile | The station uses | Set |
+| --- | --- | --- |
+| 0 | Nothing | The default |
+| 1 | A password over `ws://` | `basicAuthPassword`, 16 to 40 characters |
+| 2 | A password over `wss://` | `basicAuthPassword`, and the root CA of your CSMS |
+| 3 | A client certificate over `wss://` | A certificate and its key, or `--enrol`, and the root CA of your CSMS |
+
+All four work with every OCPP version, with `--relay` and in a fleet.
+
+### The root CA of your CSMS
+
+Give the PEM file with `--csms-root-ca`:
+
+```bash
+vevse station start --profile station.json --csms-root-ca ca.crt
+vevse fleet run --config fleet.yml --csms-root-ca ca.crt
+```
+
+- The station then trusts only this root. Without the option it takes `csmsRootCa` of
+  the profile, and without both it trusts the public authorities of its image.
+- As OCPP asks, the station compares the `commonName` of the certificate with the host
+  in `csmsUrl`. For a CSMS on your own computer that is `host.docker.internal`.
+- The page [Certificates from your own CA](https://github.com/evcorehq/ocpp/blob/main/docs/certificates.md)
+  of the evcore engine makes a CA and a certificate.
+
+### A client certificate
+
+One station takes a certificate and its key, without a passphrase:
+
+```bash
+vevse station start --profile station.json --csms-root-ca ca.crt \
+  --certificate cp001.crt --certificate-key cp001.key
+```
+
+In a fleet each station needs a certificate of its own (A00.FR.427). Make a CA once,
+with the organization name that your CSMS expects, and give it to the fleet, which
+issues them:
+
+```bash
+vevse ca create --organization evcore
+vevse fleet run --config fleet.yml --csms-root-ca ca.crt \
+  --station-ca station-ca.crt --station-ca-key station-ca.key
+```
+
+Your CSMS must trust `station-ca.crt`:
+
+| CSMS | Where it reads the CAs of the stations |
+| --- | --- |
+| evcore engine | The file of `OCPP_STATION_CA_FILE` of the gateway, which reads it at start |
+| Codetics OCPP 1.0.0 | The file of `OCPP_TLS_CLIENT_CA` |
+| CitrineOS v2.1.0 | `dist/assets/certificates/rootCertificate.pem`, for port 8444 |
+
+It finds in each certificate what OCPP makes it check:
+
+| Name | Value |
+| --- | --- |
+| `commonName` | The serial number of the station, which is its identity, such as `cp001` (A00.FR.405) |
+| `organizationName` | The one of the CA (A00.FR.404) |
+
+The identities of such a fleet have at most 25 characters, because a serial number has
+no more. Each start of the fleet issues new certificates.
+
+:::warning Use a CA for tests
+The keys go to the server without TLS, and it keeps them in the folders of the
+stations.
+:::
+
+### Let your CSMS sign the certificates
+
+A CSMS can sign the certificate of each station over OCPP (use case A02), and then move
+the station to profile 3 (A05). `--enrol` does that for a whole fleet:
+
+```bash
+vevse fleet run --config fleet.yml --csms-root-ca ca.crt \
+  --enrol http://localhost:8100
+```
+
+The address is that of an [Octane adapter](https://github.com/evcorehq/octane-adapters)
+for your CSMS. The adapter does the steps of the operator. For each station:
+
+1. The adapter registers the station, with a new password, the serial number and the
+   organization name.
+2. The station connects with profile 2.
+3. The CSMS asks for a certificate request, signs it, and sends the certificate. The
+   private key never leaves the station.
+4. The CSMS moves the station to profile 3.
+5. The charging sessions start.
+
+What you need:
+
+- `securityProfile` 3, an `organizationName` and a `countryName` in the
+  [profile](../reference/station-profile.md).
+- A CSMS with a CA that signs certificates of stations, and that trusts this CA for
+  profile 3.
+- The root of this CA in the file of `--csms-root-ca`, beside the root of the CSMS. A
+  station refuses a certificate from any other CA.
+- An address for both profiles. When your CSMS has two, `csmsUrl` is the one for profile
+  3, and `--enrol-csms-url` the one for profile 2. A station of OCPP 1.6 cannot change
+  its address.
+
+It runs against these CSMSs:
+
+| CSMS | OCPP | Settings of the CSMS |
+| --- | --- | --- |
+| evcore engine | 1.6, 2.0.1, 2.1 | The [certificates of the engine](https://github.com/evcorehq/ocpp/blob/main/docs/certificates.md) |
+| [Codetics OCPP](https://github.com/codetics-software/codetics-ocpp-rust) 1.0.0 | 1.6, 2.0.1, 2.1 | `OCPP_CA_CERT` and `OCPP_CA_KEY`: the CA that signs. `OCPP_TLS_CLIENT_CA`: the CA that it trusts, the same one. `OCPP_CSO_NAME`: your organization name |
+| CitrineOS v2.1.0 | 2.0.1, 2.1 | It signs only with `CITRINEOS_INTEGRATIONS_CHARGINGSTATIONCA` and `CITRINEOS_INTEGRATIONS_V2GCA` set. Profile 2 has port 8443 and profile 3 has 8444, so use `--enrol-csms-url` |
+
+With Codetics OCPP, a station of OCPP 1.6 can
+[hang at its first connection](../troubleshooting.md#a-station-of-ocpp-16-connects-and-sends-no-bootnotification).
+Start the fleet again then.
+
+CitrineOS v2.1.0 does not sign certificates with OCPP 1.6. Give the fleet a
+[station CA](#a-client-certificate) there.
+
+Each start of the fleet registers the stations again. The error of a station names the
+step that failed, such as `enrol: sign the certificate: SignCertificate: refused`.
+
+### Raise the profile while the station runs
+
+A CSMS can move a station from 1 to 2 and to 3. Start the station with profile 1 and
+give it the root CA, and the client certificate for profile 3, or let your CSMS install
+them.
+
+For a certificate that your CSMS signs (use case A02), give the station an
+`organizationName` and a `countryName` in its
+[profile](../reference/station-profile.md). Without them a station of OCPP 2.0.1 or
+2.1 rejects the TriggerMessage, and one of 1.6 asks in the name of an operator that
+your CSMS does not know. The root certificates of the station must also hold the root
+of the CA that signs, or the station refuses the certificate. Add it to the file of
+`--csms-root-ca`, which replaces `csmsRootCa` of the profile.
+
+- **OCPP 1.6:** change the key `SecurityProfile` with `ChangeConfiguration`. The station
+  goes to `wss://` at the same host and port by itself.
+- **OCPP 2.0.1 and 2.1:** send `SetNetworkProfile` with the `wss://` address, and change
+  `NetworkConfigurationPriority`.
+
+## CSMSs that it runs against
+
+CI runs a full session against CitrineOS v2.1.0 and against the evcore engine, with
+OCPP 1.6 and 2.1 each. It runs the engine with 2.0.1 too. Any CSMS that speaks OCPP-J
+over WebSocket should work.

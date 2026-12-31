@@ -1,0 +1,11 @@
+# Codetics OCPP for the fleet of fleet.sh. It adds the ports that a station in a
+# container and the script need to rig/codetics/compose.yaml of
+# evcorehq/octaneadapters, which builds the CSMS from its source.
+#
+#   9443  OCPP-J WebSocket with TLS, security profiles 2 and 3
+#   8100  control adapter (Octane control contract, version 1)
+services:
+  codetics:
+    ports: ["9443:9443"]
+  control-adapter:
+    ports: ["127.0.0.1:8100:8100"]

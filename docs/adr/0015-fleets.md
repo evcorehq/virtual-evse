@@ -3,6 +3,9 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 
+The limit to security profiles 0 and 1 is lifted by
+[ADR 0023](0023-certificates-of-a-station.md).
+
 Supersedes [ADR 0010](0010-load-testing-out-of-scope.md) and corrects the
 network cut of [ADR 0005](0005-runtime.md).
 

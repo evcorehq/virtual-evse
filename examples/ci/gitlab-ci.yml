@@ -4,7 +4,7 @@ charging-session:
   timeout: 15 minutes
   # The job runs in the image, next to EVerest and vevse.
   image:
-    name: ghcr.io/evcorehq/virtual-evse:0.4.0
+    name: ghcr.io/evcorehq/virtual-evse:0.6.0
     entrypoint: [""]
   services:
     # Your CSMS. The job reaches it by the alias, on the port that it listens
