@@ -93,6 +93,8 @@ type Model struct {
 	stations, events, answers table.Model
 	// then goes on with an action once the user typed a card.
 	then func() tea.Cmd
+	// aim is the target of the field that takes any action.
+	aim target
 	// shown are the entries in the table of the events.
 	shown []*vevseapi.FleetEntry
 
@@ -144,6 +146,9 @@ func NewModel(ctx context.Context, cfg Config) *Model {
 		isTurning: false, watched: "", traffic: nil, showsSession: false,
 		form: nil, menu: nil,
 		command: command, filter: filter, then: nil,
+		aim: target{
+			name: "", fleet: nil, singles: nil, isFleet: false, isAll: false,
+		},
 	}
 }
 
@@ -466,7 +471,7 @@ func (m *Model) stationCommands() []choice {
 	}
 
 	return append(choices,
-		choice{m.keys.command, m.command.Focus},
+		choice{m.keys.command, m.openCommand},
 		choice{m.keys.evse, m.nextEVSE},
 		choice{m.keys.script, m.openScript},
 		choice{m.keys.session, m.toggleSession},
@@ -568,6 +573,10 @@ func (m *Model) pressCommand(msg tea.KeyPressMsg) tea.Cmd {
 
 	then := m.then
 	m.then = nil
+
+	if m.refuseGone() {
+		return nil
+	}
 
 	step, err := script.ParseStep(text)
 	if err != nil {

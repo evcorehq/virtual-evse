@@ -358,8 +358,8 @@ func TestCalls(t *testing.T) {
 	}
 }
 
-// shownCard is what the server notes when a single station shows the card AABB.
-const shownCard = "token AABB ISO14443"
+// showsAABB is what the server notes when a single station shows this card.
+const showsAABB = "token AABB ISO14443"
 
 const scriptText = "plug-in\ntoken AABB MacAddress\nunplug"
 
@@ -386,8 +386,8 @@ func TestCalls_single(t *testing.T) {
 	wantShown(t, model, "No station runs.")
 
 	want := []string{
-		"start cp009", "plug-in cp009 2", shownCard,
-		shownCard, "stop cp009",
+		"start cp009", "plug-in cp009 2", showsAABB,
+		showsAABB, "stop cp009",
 	}
 	if !slices.Equal(fake.asked, want) {
 		t.Errorf("server was asked %q, want %q", fake.asked, want)
@@ -429,7 +429,7 @@ func TestCalls_typedCard(t *testing.T) {
 
 	slices.Sort(fake.asked) // the calls run at the same time
 
-	want := []string{"token", shownCard}
+	want := []string{"token", showsAABB}
 	if !slices.Equal(fake.asked, want) {
 		t.Errorf("server was asked %q, want %q", fake.asked, want)
 	}

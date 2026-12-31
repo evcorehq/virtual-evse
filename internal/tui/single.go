@@ -280,23 +280,40 @@ func (m *Model) hasToken(step script.Step, whom target) bool {
 	return len(whom.singles) == none || m.token.Token != ""
 }
 
-// askToken opens the field for the action, with the action in it. With a card
-// it does then, when the target is still the same.
-func (m *Model) askToken(then func() tea.Cmd) tea.Cmd {
-	whom := m.target()
-	m.then = func() tea.Cmd {
-		now := m.target()
-		if !now.isSame(whom) {
-			return m.refuse(whom.name + " is not there any more")
-		}
+// openCommand opens the field for an action on the stations that are the
+// target now.
+func (m *Model) openCommand() tea.Cmd {
+	m.aim = m.target()
 
-		return then()
+	return m.command.Focus()
+}
+
+// refuseGone refuses when the field was opened for other stations. The user
+// must not reach a station that took the place of one that ended.
+func (m *Model) refuseGone() bool {
+	now := m.target()
+
+	switch {
+	case m.aim.name == "":
+		_ = m.refuse("no station is selected")
+	case !now.isSame(m.aim):
+		_ = m.refuse("not there any more: " + m.aim.name)
+	default:
+		return false
 	}
+
+	return true
+}
+
+// askToken opens the field for the action, with the action in it. With a card
+// it does then.
+func (m *Model) askToken(then func() tea.Cmd) tea.Cmd {
+	m.then = then
 	m.notice = notice{text: "type the ID of the card", failed: false}
 	m.command.SetValue(string(script.Token) + space)
 	m.command.CursorEnd()
 
-	return m.command.Focus()
+	return m.openCommand()
 }
 
 // openStation opens the form for a single station.
