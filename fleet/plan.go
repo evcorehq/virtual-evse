@@ -3,6 +3,7 @@
 package fleet
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -44,8 +45,11 @@ type Plan struct {
 	// station.
 	Profile profile.Profile
 	// StationCA issues the client certificate of each station, nil for none.
-	// Security profile 3 needs it.
+	// Security profile 3 needs it, or an Enrolment.
 	StationCA *StationCA
+	// Enrolment lets the CSMS sign the certificates, nil for not. It needs an
+	// [Operator], and security profile 3 in the profile.
+	Enrolment *Enrolment
 	// Versions are the OCPP versions of the fleet (ADR 0017). The stations
 	// take them in sequence, and start again after the last one. A version
 	// that is there twice gets twice the stations. Without Versions every
@@ -147,8 +151,21 @@ func (p Plan) Validate() error {
 }
 
 // ProfileOf returns the profile of one station: the profile of the plan with
-// the identity, the version and the CSMS address of the station.
+// the identity, the version and the CSMS address of the station. With an
+// Enrolment it is the one that the station starts with.
 func (p Plan) ProfileOf(identity Identity) profile.Profile {
+	prof := p.targetOf(identity)
+
+	if p.Enrolment != nil {
+		prof.SecurityProfile = profile.SecurityProfileTLS
+		prof.CSMSURL = cmp.Or(p.Enrolment.CSMSURL, prof.CSMSURL)
+	}
+
+	return prof
+}
+
+// targetOf returns the profile of one station once it is enrolled.
+func (p Plan) targetOf(identity Identity) profile.Profile {
 	prof := p.Profile
 	prof.StationID = identity.StationID
 	prof.OCPPVersion = identity.OCPPVersion
@@ -327,11 +344,12 @@ func (p Plan) checkCertificates(last Identity) error {
 		p.ProfileOf(last).SerialNumber() != last.StationID:
 		return invalid("%q is too long for the serial number in a "+
 			"certificate", last.StationID)
-	case p.StationCA == nil &&
+	case p.StationCA == nil && p.Enrolment == nil &&
 		p.Profile.SecurityProfile == profile.SecurityProfileMTLS:
-		return invalid("security profile 3 needs a station CA")
+		return invalid("security profile 3 needs a station CA or an " +
+			"enrolment")
 	default:
-		return nil
+		return p.checkEnrolment(last)
 	}
 }
 

@@ -167,7 +167,7 @@ func TestRun_deadline(t *testing.T) {
 		var err error
 
 		group.Fleet, err = fleet.New(fleet.Config{
-			Plan: guardPlan(t, never), Launch: group.start,
+			Plan: guardPlan(t, never), Launch: group.start, Operator: nil,
 			Machine: group.look, Stop: group.halt,
 		})
 		if err != nil {

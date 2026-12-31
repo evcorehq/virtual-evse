@@ -66,6 +66,7 @@ func validPlan() fleet.Plan {
 			CountryName:       "",
 		},
 		StationCA: nil,
+		Enrolment: nil,
 		Versions:  nil, RandomVersions: false, CSMSURLs: nil,
 		Count: fleet.MaxCount, Script: nil, Sessions: none, Ramp: none,
 		Cars: nil,

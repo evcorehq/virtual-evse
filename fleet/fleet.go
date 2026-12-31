@@ -46,6 +46,8 @@ type Config struct {
 	// Launch builds a station and starts it. The caller stops
 	// it, after [Fleet.Run] has returned.
 	Launch func(ctx context.Context, prof profile.Profile) (Station, error)
+	// Operator enrols the stations. Plan.Enrolment needs it.
+	Operator Operator
 	// Machine returns the load of the machine that runs the stations, and
 	// Stop stops a station when that machine stays too busy. Without
 	// Machine the fleet has no guard.
@@ -74,6 +76,10 @@ func New(cfg Config) (*Fleet, error) {
 		return nil, err
 	}
 
+	if cfg.Plan.Enrolment != nil && cfg.Operator == nil {
+		return nil, invalid("an enrolment needs an operator")
+	}
+
 	clock, err := pace.New(cfg.Plan.Speed)
 	if err != nil {
 		return nil, fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
@@ -92,7 +98,7 @@ func New(cfg Config) (*Fleet, error) {
 
 	for index, identity := range cfg.Plan.Identities() {
 		fleet.chargers = append(fleet.chargers,
-			newCharger(index+one, identity, fleet, cfg.Launch))
+			newCharger(index+one, identity, fleet, cfg))
 	}
 
 	return fleet, nil

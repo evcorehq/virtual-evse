@@ -106,6 +106,22 @@ message StartFleetRequest {
   // station. Security profile 3 needs it. The others can have it, for a CSMS
   // that raises the profile.
   StationCA station_ca = 15;
+  // Lets the CSMS sign the client certificate of each station, in place of a
+  // station_ca. It needs security profile 3, a csms_root_ca, an
+  // organization_name and a country_name in the profile.
+  Enrolment enrolment = 16;
+}
+
+// Enrolment registers each station at the CSMS and starts it with security
+// profile 2 and a password of its own. Then the CSMS signs its certificate and
+// moves it to profile 3 (OCPP use cases A02 and A05).
+message Enrolment {
+  // The address of an adapter of the Octane control contract, as the server
+  // reaches it, such as http://localhost:8100.
+  string adapter_url = 1;
+  // The base URL of the CSMS for security profile 2. Empty takes the one of
+  // the profile. A fleet with OCPP 1.6 cannot have it.
+  string csms_url = 2;
 }
 
 // StationCA is a certificate authority for client certificates. The commonName
