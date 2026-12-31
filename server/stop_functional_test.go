@@ -440,3 +440,38 @@ func reboot(t *testing.T, srv *server.Server) codes.Code {
 
 	return codeOf(err)
 }
+
+// busyStation answers late, as one whose container stops.
+type busyStation struct {
+	*slowStation
+
+	free chan struct{}
+}
+
+func (b busyStation) HasEnded(context.Context) bool {
+	<-b.free
+
+	return true
+}
+
+func TestListStations_noAnswer(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		busy := busyStation{slowStationWith(nil), make(chan struct{})}
+		srv := serve(t, busy)
+
+		_, err := srv.StartStation(t.Context(), startRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got := states(t, srv)
+		if !slices.Equal(got, []string{"cp001 running"}) {
+			t.Errorf("got %q, want a running station", got)
+		}
+
+		close(busy.free)
+		stop(t, srv)
+	})
+}

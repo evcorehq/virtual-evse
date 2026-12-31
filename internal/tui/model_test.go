@@ -1171,3 +1171,62 @@ func TestStation_ended(t *testing.T) {
 	model.Update(fleetMsg{fleet: nil, err: status.Error(codes.NotFound, "")})
 	wantTexts(t, model, "No station runs.")
 }
+
+// The answer to a question is for the stations that it was asked for, also
+// when a station joins the fleet in the meantime.
+func TestCalls_joinsFleet(t *testing.T) {
+	t.Parallel()
+
+	alone := testFleet(1)
+	joined := testFleet(2)
+	model := newTestModel(t)
+	model.Update(fleetMsg{fleet: alone, stations: []*vevseapi.StationInfo{
+		{StationId: cp1, InFleet: true}, {StationId: cp2},
+	}})
+	press(model, keySpace, "r")
+
+	if model.menu == nil {
+		t.Fatal("no question")
+	}
+
+	model.Update(fleetMsg{fleet: joined, stations: []*vevseapi.StationInfo{
+		{StationId: cp1, InFleet: true}, {StationId: cp2, InFleet: true},
+	}})
+
+	if model.menu != nil {
+		t.Error("the question is still open")
+	}
+}
+
+// A window shows the whole of its longest line, also when the screen is narrow.
+func TestOpenText_longLine(t *testing.T) {
+	t.Parallel()
+
+	const narrow = 80
+
+	line := strings.Repeat("x", narrow) + "END"
+	model := newTestModel(t)
+	model.openText("Long", []string{line})
+	wantTexts(t, model, line)
+
+	model.Update(tea.WindowSizeMsg{Width: narrow, Height: height})
+	model.openText("Long", []string{line})
+	wantTexts(t, model, "xEND")
+}
+
+// The last station can end while the user types an action.
+func TestCommand_stationIsGone(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+		{StationId: cp1, State: "running", Evses: 1},
+	}})
+	press(model, ":", "u", "n", "p", "l", "u", "g")
+	model.Update(fleetMsg{})
+	press(model, enter)
+
+	if model.notice.text != "no station is selected" {
+		t.Errorf("got %+v", model.notice)
+	}
+}

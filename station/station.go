@@ -278,7 +278,9 @@ func (s *Station) Stop(ctx context.Context) error {
 	switch {
 	case s.bus != nil:
 	case wasRestarting:
-		return nil // the restart ended without a station
+		s.hasEnded.Store(false) // this stop ended the restart
+
+		return nil // it ended without a station
 	default:
 		return ErrNotRunning
 	}

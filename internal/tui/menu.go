@@ -56,20 +56,27 @@ func (m *Model) openMenu(title string, choices []choice) {
 	}
 }
 
-// openText opens a window with lines, as wide as they need.
+// openText opens a window with lines, as wide as they need. A line that is
+// wider than the screen goes on in the next row.
 func (m *Model) openText(title string, lines []string) {
 	const cursorWidth = 3 // its column, and the space of each cell
 
-	width := windowWidth
-	rows := make([]table.Row, len(lines))
+	const around = cursorWidth + frameWidth
 
-	for index, line := range lines {
-		rows[index] = table.Row{space, m.colors.plain.Render(clean(line))}
-		width = max(width, lipgloss.Width(line)+cursorWidth+frameWidth)
+	width := windowWidth
+	rows := make([]table.Row, none, len(lines))
+
+	for _, line := range lines {
+		whole := lipgloss.Wrap(clean(line), m.width-around, "")
+		width = max(width, lipgloss.Width(whole)+around)
+
+		for _, part := range linesOf(whole) {
+			rows = append(rows, table.Row{space, m.colors.plain.Render(part)})
+		}
 	}
 
 	width = min(width, m.width)
-	height := min(len(lines), m.height-barsHeight-frameHeight) + 1
+	height := min(len(rows), m.height-barsHeight-frameHeight) + 1
 	grid := newGrid(&m.colors, &m.keys)
 	setGrid(&grid, width-frameWidth, height, []table.Column{
 		{Title: "", Width: 1}, {Title: "", Width: none},

@@ -546,39 +546,3 @@ func TestCalls_fewerEVSEs(t *testing.T) {
 	finish(model, model.look())
 	wantShown(t, model, "1 of 1")
 }
-
-// The answer to a question is for the stations that it was asked for, also
-// when a station joins the fleet in the meantime.
-func TestCalls_joinsFleet(t *testing.T) {
-	t.Parallel()
-
-	alone := testFleet(1)
-	joined := testFleet(2)
-	model := newTestModel(t)
-	model.Update(fleetMsg{fleet: alone, stations: []*vevseapi.StationInfo{
-		{StationId: cp1, InFleet: true}, {StationId: cp2},
-	}})
-	typed(model, " r")
-
-	if model.menu == nil {
-		t.Fatal("no question")
-	}
-
-	model.Update(fleetMsg{fleet: joined, stations: []*vevseapi.StationInfo{
-		{StationId: cp1, InFleet: true}, {StationId: cp2, InFleet: true},
-	}})
-
-	if model.menu != nil {
-		t.Error("the question is still open")
-	}
-}
-
-// A window shows the whole of its longest line.
-func TestOpenText_longLine(t *testing.T) {
-	t.Parallel()
-
-	line := strings.Repeat("x", 90) + "END"
-	model := newTestModel(t)
-	model.openText("Long", []string{line})
-	wantShown(t, model, line)
-}

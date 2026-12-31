@@ -216,7 +216,7 @@ func (s *Server) ListStations(
 	var asking sync.WaitGroup
 	for info, vevse := range running {
 		asking.Go(func() {
-			if vevse.HasEnded(ctx) {
+			if hasEnded(ctx, vevse) {
 				info.State = stateStopped
 			}
 		})
@@ -225,6 +225,23 @@ func (s *Server) ListStations(
 	asking.Wait()
 
 	return &vevseapi.ListStationsResponse{Stations: list}, nil
+}
+
+// hasEnded asks the station whether it ended, until ctx ends. A container that
+// stops can hold the answer back for longer.
+func hasEnded(ctx context.Context, vevse Station) bool {
+	const one = 1 // a late answer goes there, and nobody reads it
+
+	answer := make(chan bool, one)
+
+	go func() { answer <- vevse.HasEnded(ctx) }()
+
+	select {
+	case ended := <-answer:
+		return ended
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // state says what the station does. The caller holds mu of the server.

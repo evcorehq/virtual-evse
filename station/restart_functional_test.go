@@ -164,6 +164,10 @@ func TestRestart_stopEndsIt(t *testing.T) {
 		t.Errorf("Stop during the restart: %v", err)
 	}
 
+	if vevse.HasEnded(t.Context()) {
+		t.Error("the station ended by itself, want a stop")
+	}
+
 	if !errors.Is(vevse.Stop(t.Context()), station.ErrNotRunning) {
 		t.Error("second Stop: want ErrNotRunning")
 	}

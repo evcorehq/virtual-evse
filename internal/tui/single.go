@@ -138,15 +138,13 @@ func (m *Model) isMeant(stationID string) bool {
 	return m.marked[stationID]
 }
 
-// target returns the marked stations, or the selected one.
-func (m *Model) target() target {
-	stations := m.all()
+// meant returns the marked stations, or the selected one, without a name.
+func (m *Model) meant() target {
 	made := target{
-		name: m.selected, fleet: nil, singles: nil,
-		isFleet: false, isAll: false,
+		name: "", fleet: nil, singles: nil, isFleet: false, isAll: false,
 	}
 
-	for _, one := range stations {
+	for _, one := range m.all() {
 		stationID := one.GetStationId()
 
 		switch {
@@ -158,12 +156,26 @@ func (m *Model) target() target {
 		}
 	}
 
-	if len(m.marked) == none {
+	return made
+}
+
+// target returns the marked stations, or the selected one, with a name.
+func (m *Model) target() target {
+	made := m.meant()
+
+	switch {
+	case len(made.fleet)+len(made.singles) == none:
+		// The selected station can be gone, while the user types.
 		return made
+	case len(m.marked) == none:
+		made.name = m.selected
+
+		return made
+	default:
 	}
 
 	made.name = plural(len(m.marked), "station")
-	made.isAll = len(m.marked) == len(stations)
+	made.isAll = len(m.marked) == len(m.all())
 	made.isFleet = len(made.fleet) > none &&
 		len(made.fleet) == len(m.fleet.GetStations())
 
