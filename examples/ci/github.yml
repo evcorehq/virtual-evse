@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The job runs in the image, next to EVerest and vevse.
-    container: ghcr.io/evcorehq/virtual-evse:0.4.0
+    container: ghcr.io/evcorehq/virtual-evse:0.5.0
     strategy:
       fail-fast: false
       matrix:

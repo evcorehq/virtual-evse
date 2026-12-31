@@ -282,7 +282,7 @@ it, and give each station its own `stationId`.
 
 - The station commands are the same as above.
 - `--image` names the virtual-evse image. The default is the image of the same
-  release, such as `ghcr.io/evcorehq/virtual-evse:0.4.0`. A `vevse` that is not
+  release, such as `ghcr.io/evcorehq/virtual-evse:0.5.0`. A `vevse` that is not
   a release takes `:main`, which CI builds from `main`.
 - In a container, `localhost` is the container itself. For a CSMS on this
   machine, write `ws://host.docker.internal:9000/` in the profile. `serve`

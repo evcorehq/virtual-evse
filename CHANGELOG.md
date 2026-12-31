@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-31
+
+Stations connect with TLS and a CA of your own, and come back after a Reset from
+the CSMS.
+
 ### BREAKING CHANGES
 
 - `profile.Profile` and `fleet.Plan` have new fields for certificates. Security
