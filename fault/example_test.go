@@ -14,7 +14,7 @@ import (
 func ExampleRaise() {
 	const evse = 1
 
-	cmd, err := fault.Raise(evse, fault.EmergencyStop, time.Now())
+	cmd, err := fault.Raise(evse, fault.EmergencyStop, time.Time{})
 	if err != nil {
 		fmt.Println(err)
 

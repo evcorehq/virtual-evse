@@ -221,7 +221,8 @@ reported() { # text: wait until the station has sent it
 	log "the station does not report $1"
 	return 1
 }
-for fault in "emergency-stop CX008" "lock-stuck CX001"; do
+for fault in "emergency-stop CX008" "lock-stuck CX001" \
+	"lock-forced ConnectorLockUnexpectedOpen"; do
 	read -r name code <<<"$fault"
 	vevse fault raise "$name" --station "$STATION_ID" --evse 1
 	reported "$code"

@@ -83,7 +83,7 @@ The codes come from real runs. In OCPP 1.6 the station sends the code in a first
 2.0.1 and 2.1 it sends `NotifyEvent`, and `StatusNotification` with `Faulted`.
 
 The station stops the charge until the fault ends. Only `high-temperature` and
-`cable-warm` let it go on.
+`cable-warm` let it go on: the station reports the error, and not `Faulted`.
 
 EVerest chooses these codes. For `contactor`, OCPP 1.6 has the more exact
 `PowerSwitchFailure`, but EVerest sends `OtherError`.

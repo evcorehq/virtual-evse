@@ -7,6 +7,7 @@ package remote_test
 import (
 	"context"
 	"errors"
+	"math"
 	"net"
 	"strings"
 	"testing"
@@ -378,3 +379,20 @@ func TestHasEnded(t *testing.T) {
 }
 
 var errNoAnswer = errors.New("no answer")
+
+// A rate that the message cannot carry must not become no limit.
+func TestDegradeNetwork_invalid(t *testing.T) {
+	t.Parallel()
+
+	vevse, _ := startRemote(t)
+
+	for _, rate := range []int{-one, math.MaxInt32 + one} {
+		err := vevse.DegradeNetwork(station.Network{
+			Delay: time.Second, BytesPerSecond: rate, BreakEvery: 0,
+			IsSilent: false,
+		})
+		if !errors.Is(err, station.ErrInvalidNetwork) {
+			t.Errorf("rate %d: got %v, want ErrInvalidNetwork", rate, err)
+		}
+	}
+}

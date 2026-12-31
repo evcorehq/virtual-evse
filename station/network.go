@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/internal/relay"
@@ -36,14 +37,18 @@ type Network struct {
 	IsSilent bool
 }
 
-// Validate checks that the network has a problem, and no value below 0. It
-// returns an error that wraps [ErrInvalidNetwork], or nil.
+// Validate checks that the network has a problem, no value below 0, and no
+// rate above 2147483647, the most that the API can carry. It returns an error
+// that wraps [ErrInvalidNetwork], or nil.
 func (n Network) Validate() error {
 	const none = 0
 
 	switch {
 	case n.Delay < none, n.BytesPerSecond < none, n.BreakEvery < none:
 		return fmt.Errorf("%w: a value is below 0", ErrInvalidNetwork)
+	case n.BytesPerSecond > math.MaxInt32:
+		return fmt.Errorf("%w: the rate is above %d", ErrInvalidNetwork,
+			math.MaxInt32)
 	case n.isGood():
 		return fmt.Errorf("%w: it has no problem", ErrInvalidNetwork)
 	default:

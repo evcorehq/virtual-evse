@@ -101,7 +101,7 @@ type Model struct {
 	marked   map[string]bool
 
 	stations, events, answers, actions table.Model
-	// picked are the names of the actions that run together, in their order.
+	// picked are the keys of the actions that run together, in their order.
 	picked []string
 	// now tells the faults and the network of the station for the actions.
 	now conditions

@@ -84,6 +84,7 @@ func TestParse_namesTheLine(t *testing.T) {
 		"network-degrade delay=2":  `"delay=2" is not delay=2s, rate=500`,
 		"network-degrade fast":     `"fast" is not delay=2s, rate=500`,
 		"network-degrade delay=0s": `it has no problem`,
+		"network-degrade silent=1": `"silent=1" is not delay=2s`,
 		"token A B":                `type "B"`,
 		"token A MacAddress C":     `write it as "token [ID [TYPE]]"`,
 		longToken:                  `value longer than 36`,

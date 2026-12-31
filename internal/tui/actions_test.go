@@ -138,7 +138,61 @@ func TestActionList_click(t *testing.T) {
 	before := model.notice
 	click(t, model, "Session")
 
+	// The last line under the list, which has more actions than fit.
+	click(t, model, "script: ")
+
 	if model.notice != before {
-		t.Errorf("a title does %+v", model.notice)
+		t.Errorf("a line without an action does %+v", model.notice)
 	}
+}
+
+func withSingles(t *testing.T, stationIDs ...string) *Model {
+	t.Helper()
+
+	model := newTestModel(t)
+	model.Update(fleetMsg{stations: singles(stationIDs...)})
+	press(model, "A")
+
+	return model
+}
+
+func singles(stationIDs ...string) []*vevseapi.StationInfo {
+	list := make([]*vevseapi.StationInfo, len(stationIDs))
+	for index, stationID := range stationIDs {
+		list[index] = &vevseapi.StationInfo{
+			StationId: stationID, State: "running", Evses: 1,
+		}
+	}
+
+	return list
+}
+
+// A picked card is still picked when another one takes its place.
+func TestActionList_cardChanges(t *testing.T) {
+	t.Parallel()
+
+	model := withSingles(t, cp1)
+	model.token.Token = "AAAA"
+
+	for model.chosen().key != "Show the card" {
+		press(model, "j")
+	}
+
+	press(model, keySpace)
+
+	model.token.Token = "BBBB"
+
+	press(model, enter)
+	wantTexts(t, model, "Show the card BBBB on cp001…")
+}
+
+// An action that waits for its card does not go to another station.
+func TestActionList_stationIsGone(t *testing.T) {
+	t.Parallel()
+
+	model := withSingles(t, cp1, cp2)
+	press(model, enter)
+	model.Update(fleetMsg{stations: singles(cp2)})
+	press(model, "A", "B", enter)
+	wantTexts(t, model, "not there any more: cp001")
 }

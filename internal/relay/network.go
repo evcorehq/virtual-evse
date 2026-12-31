@@ -60,6 +60,17 @@ func (l *line) set(next Conditions) <-chan struct{} {
 	return l.changed
 }
 
+// during does act, unless the conditions that changed belongs to are over. They
+// stay while act runs.
+func (l *line) during(changed <-chan struct{}, act func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.changed == changed {
+		act()
+	}
+}
+
 func (l *line) look() (Conditions, <-chan struct{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -171,7 +182,7 @@ func (r *Relay) breakAgain(every time.Duration, changed <-chan struct{}) {
 		case <-changed:
 			return
 		case <-time.After(after):
-			r.gate.cut()
+			r.line.during(changed, r.gate.cut)
 		}
 	}
 }

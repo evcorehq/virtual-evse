@@ -6,6 +6,7 @@ package station_test
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -128,5 +129,13 @@ func TestDegradeNetwork_invalid(t *testing.T) {
 		if !errors.Is(err, station.ErrInvalidNetwork) {
 			t.Errorf("delay %s: got %v, want ErrInvalidNetwork", delay, err)
 		}
+	}
+
+	err := vevse.DegradeNetwork(station.Network{
+		Delay: time.Second, BytesPerSecond: math.MaxInt32 + 1,
+		BreakEvery: zero, IsSilent: false,
+	})
+	if !errors.Is(err, station.ErrInvalidNetwork) {
+		t.Errorf("rate: got %v, want ErrInvalidNetwork", err)
 	}
 }

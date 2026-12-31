@@ -24,7 +24,7 @@ This package does no I/O: the station package sends the [Command] values.
 ```go
 const evse = 1
 
-cmd, err := fault.Raise(evse, fault.EmergencyStop, time.Now())
+cmd, err := fault.Raise(evse, fault.EmergencyStop, time.Time{})
 if err != nil {
     fmt.Println(err)
 

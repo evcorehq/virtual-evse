@@ -32,6 +32,8 @@ const aboutHeight = 4
 // charger, or the title of a group.
 type deed struct {
 	name string
+	// key tells it from the others, also when its name changes.
+	key string
 	// about says what happens.
 	about string
 	// lines are the script that does it. A title has none.
@@ -53,11 +55,15 @@ func (d *deed) steps() script.Script {
 
 // title returns the line that starts a group.
 func title(name string) deed {
-	return deed{name: name, about: "", lines: nil, mark: "", run: nil}
+	return deed{
+		name: name, key: name, about: "", lines: nil, mark: "", run: nil,
+	}
 }
 
 func does(name, about string, lines ...string) deed {
-	return deed{name: name, about: about, lines: lines, mark: "", run: nil}
+	return deed{
+		name: name, key: name, about: about, lines: lines, mark: "", run: nil,
+	}
 }
 
 // conditions are the faults and the network of a station.
@@ -145,18 +151,19 @@ func carDeeds() []deed {
 func (m *Model) cardDeeds() []deed {
 	const same = "the driver shows this card, again or for the first time"
 
-	name := "Show the card"
+	show := does("Show the card", same, string(script.Token))
 	if m.token.Token != "" && m.isSingle(m.selected) {
-		name += space + clean(m.token.Token)
+		show.name += space + clean(m.token.Token)
 	}
 
 	const ownLines = 3
 
 	deeds := append(make([]deed, none, len(m.cfg.Named)+ownLines),
 		title("Card"),
-		does(name, same, string(script.Token)),
+		show,
 		deed{
-			name: "Show another card…", about: "type the ID of the card",
+			name: "Show another card…", key: "another card",
+			about: "type the ID of the card",
 			lines: nil, mark: "", run: func() tea.Cmd {
 				return m.askToken(func() tea.Cmd { return m.act(m.token) })
 			},
@@ -178,7 +185,8 @@ func (m *Model) powerDeeds() []deed {
 			"the station loses its power at once, and starts again",
 			string(script.Reboot)),
 		{
-			name: "Stop the station", about: "the station goes away",
+			name: "Stop the station", key: "stop the station",
+			about: "the station goes away",
 			lines: nil, mark: "", run: m.askOff,
 		},
 	}
@@ -321,7 +329,7 @@ func (m *Model) fillActions(width, height int) {
 		}
 
 		rows[index] = table.Row{space, fit(
-			m.colors.key.Render(m.turnOf(one.name)), 1) + space +
+			m.colors.key.Render(m.turnOf(one.key)), 1) + space +
 			fit(ink.Render(one.mark), 1) + space +
 			m.colors.plain.Render(one.name)}
 	}
@@ -333,8 +341,8 @@ func (m *Model) fillActions(width, height int) {
 }
 
 // turnOf returns the place of an action among the picked ones.
-func (m *Model) turnOf(name string) string {
-	place := slices.Index(m.picked, name)
+func (m *Model) turnOf(id string) string {
+	place := slices.Index(m.picked, id)
 	if place < none {
 		return ""
 	}
@@ -401,7 +409,7 @@ func (m *Model) pick() {
 
 	one := m.chosen()
 
-	place := slices.Index(m.picked, one.name)
+	place := slices.Index(m.picked, one.key)
 
 	switch {
 	case place >= none:
@@ -411,7 +419,7 @@ func (m *Model) pick() {
 	case len(m.picked) == most:
 		_ = m.refuse("nine actions at most")
 	default:
-		m.picked = append(m.picked, one.name)
+		m.picked = append(m.picked, one.key)
 	}
 }
 
@@ -423,18 +431,21 @@ func (m *Model) doPicked() tea.Cmd {
 	}
 
 	deeds := m.deeds()
-	names := m.picked
+	picked := m.picked
 	m.picked = nil
 
-	var lines []string
+	var names, lines []string
 
-	for _, name := range names {
+	for _, id := range picked {
 		place := slices.IndexFunc(deeds, func(one deed) bool {
-			return one.name == name
+			return one.key == id
 		})
-		if place >= none { // a card can have another name now
-			lines = append(lines, deeds[place].lines...)
+		if place < none {
+			return m.refuse(id + " is not possible any more")
 		}
+
+		names = append(names, deeds[place].name)
+		lines = append(lines, deeds[place].lines...)
 	}
 
 	return m.doDeed(does(strings.Join(names, ", "), "", lines...))
@@ -556,7 +567,9 @@ func (m *Model) clickAction(line int) tea.Cmd {
 	deeds := m.deeds()
 	before := m.actions.Cursor()
 
-	if !clickGrid(&m.actions, &m.colors, line+1) {
+	// What the action does stands under the list.
+	isUnder := line+1 >= len(gridLines(&m.actions))
+	if isUnder || !clickGrid(&m.actions, &m.colors, line+1) {
 		return nil
 	}
 

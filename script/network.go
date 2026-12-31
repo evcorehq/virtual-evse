@@ -68,7 +68,7 @@ func readNetwork(step *Step, args []string) error {
 
 //nolint:wrapcheck // the caller does not show it
 func readProblem(network *station.Network, arg string) error {
-	name, value, _ := strings.Cut(arg, equals)
+	name, value, hasValue := strings.Cut(arg, equals)
 
 	var err error
 
@@ -81,6 +81,10 @@ func readProblem(network *station.Network, arg string) error {
 		network.BreakEvery, err = time.ParseDuration(value)
 	case silent:
 		network.IsSilent = true
+
+		if hasValue {
+			return errProblem
+		}
 	default:
 		return errProblem
 	}

@@ -61,6 +61,11 @@ func (s *Station) Faults() ([]station.FaultAt, error) {
 
 // DegradeNetwork makes the connection to the CSMS bad.
 func (s *Station) DegradeNetwork(network station.Network) error {
+	err := network.Validate() // before a rate changes to fit the message
+	if err != nil {
+		return err //nolint:wrapcheck // as the station itself
+	}
+
 	return s.do(func(
 		ctx context.Context, client vevseapi.StationServiceClient,
 	) error {
