@@ -57,6 +57,8 @@ func station(version profile.Version, evses int) profile.Profile {
 		CSMSRootCA:        "",
 		Certificate:       "",
 		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}
 }
 
@@ -452,6 +454,60 @@ func TestRender_certificates(t *testing.T) {
 				`"/var/lib/vevse/cp001/certs/station"`)
 		}
 	}
+}
+
+// Without the names a certificate request fails (docs/upstream.md).
+func TestRender_certificateNames(t *testing.T) {
+	t.Parallel()
+
+	const organization, country = "evcore", "ES"
+
+	for _, test := range []struct {
+		version profile.Version
+		name    string // the section and the key
+		want    string
+	}{
+		{profile.OCPP16, "Security.CpoName", organization},
+		{profile.OCPP16, "Internal.SeccLeafSubjectCountry", country},
+		{profile.OCPP21, "SecurityCtrlr.OrganizationName", organization},
+		{profile.OCPP21, "ISO15118Ctrlr.CountryName", country},
+	} {
+		prof := station(test.version, oneEVSE)
+
+		got := settingOf(t, prof, test.name)
+		if got != nil {
+			t.Errorf("%s: %s is %v by default", test.version, test.name, got)
+		}
+
+		prof.OrganizationName, prof.CountryName = organization, country
+
+		got = settingOf(t, prof, test.name)
+		if got != test.want {
+			t.Errorf("%s: %s is %v", test.version, test.name, got)
+		}
+	}
+
+	// The variables are in the components of EVerest.
+	prof := station(profile.OCPP21, oneEVSE)
+	prof.OrganizationName, prof.CountryName = organization, country
+
+	_, err := render.ComponentConfig(
+		mustRender(t, prof)[render.DeviceModelFile], everestBase())
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// settingOf returns a setting by its section and key, or nil without it.
+func settingOf(t *testing.T, prof profile.Profile, name string) any {
+	t.Helper()
+
+	section, key, _ := strings.Cut(name, ".")
+	if prof.OCPPVersion == profile.OCPP16 {
+		return decode(t, mustRender(t, prof)[render.OCPP16File])[section][key]
+	}
+
+	return mustModel(t, prof).Variables[section][key]
 }
 
 func wantText(t *testing.T, file []byte, want string) {

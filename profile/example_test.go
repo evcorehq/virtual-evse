@@ -36,6 +36,8 @@ func ExampleProfile_Validate() {
 		CSMSRootCA:        "",
 		Certificate:       "",
 		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}
 
 	fmt.Println(station.Validate())
