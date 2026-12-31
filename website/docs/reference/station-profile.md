@@ -60,5 +60,6 @@ Version 0.4.0 and earlier take the OCPP settings, such as `csmsUrl` and
 `basicAuthPassword`, at the first start only. A station of OCPP 1.6 that one of
 them started again with a changed profile still has the old settings. After the
 upgrade, the first start applies the current ones, so keep the folder. For every
-station, also with the same profile, that first start forgets what the CSMS
-configured. Let the CSMS set it again.
+station, also with the same profile, that first start forgets the configuration
+that the CSMS set. Let the CSMS set it again. The transactions, the charging
+profiles and the local authorization list stay.
