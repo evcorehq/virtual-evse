@@ -41,6 +41,8 @@ station := profile.Profile{
     CSMSRootCA:        "",
     Certificate:       "",
     CertificateKey:    "",
+    OrganizationName:  "",
+    CountryName:       "",
 }
 
 fmt.Println(station.Validate())

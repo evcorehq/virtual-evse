@@ -258,6 +258,10 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 		security["AuthorizationKey"] = prof.BasicAuthPassword
 	}
 
+	if prof.OrganizationName != "" {
+		security["CpoName"] = prof.OrganizationName
+	}
+
 	core := map[string]any{
 		"NumberOfConnectors": prof.EVSEs,
 		"SupportedFeatureProfiles": "Core,FirmwareManagement," +
@@ -268,20 +272,25 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 		core["MeterValueSampleInterval"] = int(prof.MeterInterval.Seconds())
 	}
 
-	config := map[string]any{
-		"Internal": map[string]any{
-			"UseSslDefaultVerifyPaths": trustsSystem(prof),
+	internal := map[string]any{
+		"UseSslDefaultVerifyPaths": trustsSystem(prof),
 
-			"ChargePointId":         prof.StationID,
-			"CentralSystemURI":      uriOCPP16(prof),
-			"ChargeBoxSerialNumber": prof.SerialNumber(),
-			"ChargePointModel":      prof.Model,
-			"ChargePointVendor":     prof.Vendor,
-			"FirmwareVersion":       prof.FirmwareVersion,
-			// The base config.json logs no message; "log" writes them as
-			// text to [OCPPLogDir].
-			"LogMessagesFormat": []string{"log"},
-		},
+		"ChargePointId":         prof.StationID,
+		"CentralSystemURI":      uriOCPP16(prof),
+		"ChargeBoxSerialNumber": prof.SerialNumber(),
+		"ChargePointModel":      prof.Model,
+		"ChargePointVendor":     prof.Vendor,
+		"FirmwareVersion":       prof.FirmwareVersion,
+		// The base config.json logs no message; "log" writes them as
+		// text to [OCPPLogDir].
+		"LogMessagesFormat": []string{"log"},
+	}
+	if prof.CountryName != "" {
+		internal["SeccLeafSubjectCountry"] = prof.CountryName
+	}
+
+	config := map[string]any{
+		"Internal": internal,
 		"Core":     core,
 		"Security": security,
 	}
@@ -348,7 +357,7 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 		security["BasicAuthPassword"] = prof.BasicAuthPassword
 	}
 
-	return marshal(deviceModel{
+	model := deviceModel{
 		EVSEs: prof.EVSEs,
 		Variables: map[string]map[string]any{
 			"Connector": {"ConnectorType": prof.ConnectorType},
@@ -377,7 +386,18 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 			},
 			"SecurityCtrlr": security,
 		},
-	})
+	}
+
+	if prof.OrganizationName != "" {
+		security["OrganizationName"] = prof.OrganizationName
+		// libocpp takes the country from here, also for the certificate of
+		// the connection to the CSMS.
+		model.Variables["ISO15118Ctrlr"] = map[string]any{
+			"CountryName": prof.CountryName,
+		}
+	}
+
+	return marshal(model)
 }
 
 func marshal(v any) ([]byte, error) {

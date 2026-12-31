@@ -628,6 +628,8 @@ func checkIdentity(one fleet.Identity) error {
 		CSMSRootCA:        "",
 		Certificate:       "",
 		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}.Validate()
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)

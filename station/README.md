@@ -65,6 +65,8 @@ vevse, err := station.New(station.Config{
         CSMSRootCA:        "",
         Certificate:       "",
         CertificateKey:    "",
+        OrganizationName:  "",
+        CountryName:       "",
     },
     Dir:        "/var/lib/vevse/cp-example",
     EVerestDir: "",

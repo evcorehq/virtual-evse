@@ -7,10 +7,19 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"strings"
 )
 
 // pemCertificate is the type of a certificate in a PEM text.
 const pemCertificate = "CERTIFICATE"
+
+const (
+	// maxOrganizationLength is ub-organization-name of RFC 5280, appendix A.1.
+	maxOrganizationLength = 64
+	// countryLength is ub-country-name-alpha-length of RFC 5280.
+	countryLength = 2
+	capitals      = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+)
 
 // checkRootCA checks that every root certificate is one of an authority. The
 // station would refuse the CSMS without a reason that a user can see.
@@ -69,4 +78,43 @@ func (p Profile) checkCertificate() error {
 	}
 
 	return nil
+}
+
+// checkCertificateNames checks the names for a certificate request.
+func (p Profile) checkCertificateNames() error {
+	if p.OrganizationName == "" && p.CountryName == "" {
+		return nil
+	}
+
+	err := p.checkOrganization()
+	if err != nil {
+		return err
+	}
+
+	if len(p.CountryName) != countryLength ||
+		strings.Trim(p.CountryName, capitals) != "" {
+		return invalid(fieldCountry, "%q is not two capital letters",
+			p.CountryName)
+	}
+
+	return nil
+}
+
+func (p Profile) checkOrganization() error {
+	name := p.OrganizationName
+
+	switch {
+	case strings.TrimSpace(name) == "":
+		return invalid(fieldOrganization, reasonEmpty)
+	case strings.ContainsFunc(name, isNotASCII):
+		// OCPP 2.x allows them, but EVerest writes them wrong or leaves the
+		// name out (docs/upstream.md).
+		return invalid(fieldOrganization,
+			"%q has a character that is not printable ASCII", name)
+	case len(name) > maxOrganizationLength:
+		return invalid(fieldOrganization, "longer than %d characters",
+			maxOrganizationLength)
+	default:
+		return nil
+	}
 }

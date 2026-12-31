@@ -62,6 +62,8 @@ func validPlan() fleet.Plan {
 			CSMSRootCA:        "",
 			Certificate:       "",
 			CertificateKey:    "",
+			OrganizationName:  "",
+			CountryName:       "",
 		},
 		StationCA: nil,
 		Versions:  nil, RandomVersions: false, CSMSURLs: nil,

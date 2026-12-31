@@ -191,6 +191,8 @@ func config(t *testing.T, docker *fakeDocker) container.Config {
 			CSMSRootCA:        "",
 			Certificate:       "",
 			CertificateKey:    "",
+			OrganizationName:  "",
+			CountryName:       "",
 		},
 		Demand: carsim.Demand{
 			CurrentA: carA, Phases: carsim.ThreePhases,

@@ -10,6 +10,7 @@ with the section names of Conventional Changelog. The project follows
 
 ### BREAKING CHANGES
 
+- `profile.Profile` has new fields `OrganizationName` and `CountryName`.
 - `vevseapi.StationServiceClient` and `StationServiceServer` have the new methods
   `ListStations`, `RaiseFault`, `ClearFault`, `ListFaults`, `DegradeNetwork` and
   `GetNetwork`, so other implementations must add them.
@@ -19,6 +20,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The profile of a station can have the names for its certificate requests:
+  `organizationName` and `countryName`. A CSMS that asks for a new
+  certificate (use case A02) needs them. Without them a station of OCPP 1.6 names
+  an operator that is not yours, and one of 2.0.1 or 2.1 rejects the request.
 - `vevse tui` does everything that the commands do. It starts, drives and stops
   single stations (`s`, `d`), chooses the EVSE (`e`), runs a script on one station
   (`R`), and shows the session events (`w`), the stations and cards for the CSMS

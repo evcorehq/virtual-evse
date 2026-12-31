@@ -341,5 +341,7 @@ func profileOf(prof profile.Profile) *vevseapi.Profile {
 		CsmsRootCa:        prof.CSMSRootCA,
 		Certificate:       prof.Certificate,
 		CertificateKey:    prof.CertificateKey,
+		OrganizationName:  prof.OrganizationName,
+		CountryName:       prof.CountryName,
 	}
 }
