@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `vevseapi.StationServiceClient` and `StationServiceServer` have the new method
+  `ListStations`, so other implementations must add it.
+
 ### Features
 
 - `vevse tui` does everything that the commands do. It starts, drives and stops
