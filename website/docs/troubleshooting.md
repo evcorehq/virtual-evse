@@ -49,8 +49,8 @@ stations again. If you set `--image`, name an image of the new version.
 ## `network down` cuts nothing, or a station stays offline
 
 This happens with version 0.4.0 and earlier, when a station starts once with
-`--relay` and once without it. [Update the server](#update-the-server), or delete
-the folder of the station. Then start the station with `--relay`.
+`--relay` and once without it. [Update the server](#update-the-server), or stop
+the station and delete its folder. Then start the station with `--relay`.
 
 ## `serve` refuses `localhost`
 

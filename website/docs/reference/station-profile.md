@@ -63,3 +63,6 @@ upgrade, the first start applies the current ones, so keep the folder. For every
 station, also with the same profile, that first start forgets the configuration
 that the CSMS set. Let the CSMS set it again. The transactions, the charging
 profiles and the local authorization list stay.
+
+All of this is about a single station, which keeps its folder. Each start of a
+fleet makes new stations in a new folder, `fleet-<time>`.
