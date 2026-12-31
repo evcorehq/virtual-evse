@@ -96,6 +96,8 @@ func checkCA(certificate *x509.Certificate) error {
 		return wrongCA("%q has no organizationName", subject)
 	case time.Now().After(certificate.NotAfter):
 		return wrongCA("%q has expired", subject)
+	case time.Now().Before(certificate.NotBefore):
+		return wrongCA("%q is not valid yet", subject)
 	default:
 		return nil
 	}

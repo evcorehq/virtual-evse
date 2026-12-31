@@ -51,7 +51,9 @@ func (c *certificateFlags) read(prof *vevseapi.Profile) error {
 		readPEM(c.key, &prof.CertificateKey))
 }
 
-// readPEM reads a file into text. An empty path leaves text as it is.
+// readPEM reads a file into text. An empty path leaves text as it is. A file
+// without content is an error: it would mean no certificate, and so the public
+// authorities in place of the root.
 func readPEM(path string, text *string) error {
 	if path == "" {
 		return nil
@@ -60,6 +62,10 @@ func readPEM(path string, text *string) error {
 	data, err := os.ReadFile(path) //nolint:gosec // the user's own file
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
+	}
+
+	if string(data) == "" {
+		return fmt.Errorf("%w: %s is empty", errUsage, path)
 	}
 
 	*text = string(data)

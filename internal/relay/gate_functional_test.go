@@ -6,7 +6,6 @@ package relay
 
 import (
 	"net"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,11 +19,9 @@ func TestGate_shutWhileTheStationReadsNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		station, stationSide := net.Pipe()
 		csms, csmsSide := net.Pipe()
-		passing := &gate{
-			mu: sync.Mutex{}, isDown: false, open: map[net.Conn]net.Conn{},
-		}
+		passing := newGate()
 
-		if !passing.keep(csmsSide, stationSide) {
+		if !passing.keep(csmsSide, stationSide, passing.count()) {
 			t.Fatal("the network is down")
 		}
 
@@ -54,4 +51,25 @@ func TestGate_shutWhileTheStationReadsNothing(t *testing.T) {
 
 		<-done
 	})
+}
+
+// A cut also refuses a station that was still connecting, when the network is
+// back before its connection is there.
+func TestGate_cutWhileConnecting(t *testing.T) {
+	t.Parallel()
+
+	station, csms := net.Pipe()
+	passing := newGate()
+
+	before := passing.count()
+	passing.shut()
+	passing.reopen()
+
+	if passing.keep(csms, station, before) {
+		t.Error("the connection from before the cut is open")
+	}
+
+	if !passing.keep(csms, station, passing.count()) {
+		t.Error("the connection from after the cut is refused")
+	}
 }

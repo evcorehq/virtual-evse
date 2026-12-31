@@ -224,11 +224,6 @@ func checkShares(
 	}
 }
 
-func useMTLS(prof *profile.Profile) {
-	prof.SecurityProfile = profile.SecurityProfileMTLS
-	prof.CSMSURL = "wss://csms/"
-}
-
 func TestAnswers_averageOfNone(t *testing.T) {
 	t.Parallel()
 

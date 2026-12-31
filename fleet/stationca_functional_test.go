@@ -1,4 +1,4 @@
-//go:build !functional && !integration
+//go:build !unit && !integration
 
 // SPDX-License-Identifier: MIT
 
@@ -36,8 +36,9 @@ func rsaKey(t *testing.T) *rsa.PrivateKey {
 func securePlan(t *testing.T, authority *testcert.CA) fleet.Plan {
 	t.Helper()
 
-	plan := validPlan()
-	useMTLS(&plan.Profile)
+	plan := testPlan(t, charge, once)
+	plan.Profile.SecurityProfile = profile.SecurityProfileMTLS
+	plan.Profile.CSMSURL = "wss://csms/"
 
 	var err error
 
@@ -72,8 +73,8 @@ func TestPlan_WithCertificate(t *testing.T) {
 		}
 
 		identities := plan.Identities()
-		if keyOf(t, plan, identities[none], test.root) ==
-			keyOf(t, plan, identities[one], test.root) {
+		if keyOf(t, plan, identities[never], test.root) ==
+			keyOf(t, plan, identities[once], test.root) {
 			t.Errorf("%s: two stations share a key", name)
 		}
 	}
@@ -140,6 +141,9 @@ func TestParseStationCA_invalid(t *testing.T) {
 		"expired": func(c *x509.Certificate) {
 			c.NotAfter = time.Now().Add(-time.Minute)
 		},
+		"not valid yet": func(c *x509.Certificate) {
+			c.NotBefore = time.Now().Add(time.Hour)
+		},
 	} {
 		bad := testcert.New(t, change)
 
@@ -173,9 +177,12 @@ func TestPlan_wrongCertificates(t *testing.T) {
 			p.Profile.StationID = strings.Repeat("a", tooLong)
 		},
 	} {
-		wantInvalid(t, name, func(p *fleet.Plan) {
-			*p = secure
-			change(p)
-		})
+		plan := secure
+		change(&plan)
+
+		err := plan.Validate()
+		if !errors.Is(err, fleet.ErrInvalidPlan) {
+			t.Errorf("%s: got %v, want ErrInvalidPlan", name, err)
+		}
 	}
 }

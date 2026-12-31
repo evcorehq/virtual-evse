@@ -18,6 +18,13 @@ import (
 // Owner is the organizationName of every certificate.
 const Owner = "EVCore"
 
+// When every certificate starts and ends to be valid, in Unix milliseconds:
+// 2020 and 2100. They are fixed, so that a unit test needs no clock.
+const (
+	first = 1_577_836_800_000
+	last  = 4_102_444_800_000
+)
+
 // CA is a certificate authority with its key.
 type CA struct {
 	// Certificate and Key are PEM.
@@ -54,8 +61,8 @@ func WithKey(
 		Subject: pkix.Name{
 			Organization: []string{Owner}, CommonName: t.Name(),
 		},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(time.Hour),
+		NotBefore:             time.UnixMilli(first),
+		NotAfter:              time.UnixMilli(last),
 		KeyUsage:              x509.KeyUsageCertSign,
 		BasicConstraintsValid: true,
 		IsCA:                  true,

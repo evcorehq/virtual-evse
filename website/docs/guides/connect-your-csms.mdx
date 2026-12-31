@@ -79,8 +79,8 @@ vevse station start --profile station.json --csms-root-ca ca.crt
 vevse fleet run --config fleet.yml --csms-root-ca ca.crt
 ```
 
-- The station then trusts only this root. Without the option it trusts the public
-  authorities of its image.
+- The station then trusts only this root. Without the option it takes `csmsRootCa` of
+  the profile, and without both it trusts the public authorities of its image.
 - As OCPP asks, the station compares the `commonName` of the certificate with the host
   in `csmsUrl`. For a CSMS on your own computer that is `host.docker.internal`.
 - The page [Certificates from your own CA](https://github.com/evcorehq/ocpp/blob/main/docs/certificates.md)

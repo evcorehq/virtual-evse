@@ -14,8 +14,10 @@ import (
 
 const (
 	// profileCertificates has the certificates of the profile of the last
-	// start, as the profile had them.
+	// start, as the profile had them: the root, separator and the client
+	// certificate.
 	profileCertificates = render.CertificatesDir + "/profile.pem"
+	separator           = "client certificate:\n"
 	// The names of the client certificate of the profile and its key.
 	certificateFile = render.CertificateDir + "/profile.pem"
 	keyFile         = render.CertificateDir + "/profile.key"
@@ -31,7 +33,7 @@ func (s *Station) writeCertificates() error {
 		return fmt.Errorf(wrapStation, err)
 	}
 
-	want := s.cfg.Profile.CSMSRootCA + s.cfg.Profile.Certificate
+	want := s.cfg.Profile.CSMSRootCA + separator + s.cfg.Profile.Certificate
 	if err == nil && string(old) == want {
 		return nil
 	}
