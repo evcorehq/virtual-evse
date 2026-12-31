@@ -719,6 +719,8 @@ func profileOf(prof *vevseapi.Profile) profile.Profile {
 		CSMSRootCA:        prof.GetCsmsRootCa(),
 		Certificate:       prof.GetCertificate(),
 		CertificateKey:    prof.GetCertificateKey(),
+		OrganizationName:  prof.GetOrganizationName(),
+		CountryName:       prof.GetCountryName(),
 	}
 }
 

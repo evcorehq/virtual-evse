@@ -8,6 +8,17 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `profile.Profile` has new fields `OrganizationName` and `CountryName`.
+
+### Features
+
+- The profile of a station can have the names for its certificate requests:
+  `organizationName` and `countryName`. A CSMS that asks for a new
+  certificate (use case A02) needs them. Without them a station of OCPP 1.6 names
+  an operator that is not yours, and one of 2.0.1 or 2.1 rejects the request.
+
 ## [v0.5.0] - 2026-12-31
 
 Stations connect with TLS and a CA of your own, and come back after a Reset from

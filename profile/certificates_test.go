@@ -18,6 +18,8 @@ import (
 const (
 	wrongCertificate = "Certificate"
 	wrongRoot        = "CSMSRootCA"
+	wrongOwner       = "OrganizationName"
+	wrongCountry     = "CountryName"
 )
 
 func TestValidate_certificates(t *testing.T) { //nolint:funlen // a table
@@ -90,6 +92,48 @@ func TestValidate_certificates(t *testing.T) { //nolint:funlen // a table
 		if test.security >= profile.SecurityProfileTLS {
 			prof.CSMSURL = wssURL
 		}
+
+		wantField(t, name, prof.Validate(), test.field)
+	}
+}
+
+func TestValidate_certificateNames(t *testing.T) {
+	t.Parallel()
+
+	const (
+		owner, spain = "evcore", "ES"
+		longest      = 64
+	)
+
+	for name, test := range map[string]struct {
+		version        profile.Version
+		owner, country string
+		field          string // of the error, or empty
+	}{
+		"nothing":           {profile.OCPP16, "", "", ""},
+		"both":              {profile.OCPP16, owner, spain, ""},
+		"no country":        {profile.OCPP21, owner, "", wrongCountry},
+		"no organization":   {profile.OCPP21, "", spain, wrongOwner},
+		"blank":             {profile.OCPP21, " ", spain, wrongOwner},
+		"three letters":     {profile.OCPP21, owner, "ESP", wrongCountry},
+		"small letters":     {profile.OCPP21, owner, "es", wrongCountry},
+		"digits":            {profile.OCPP21, owner, "E5", wrongCountry},
+		"accent":            {profile.OCPP21, "Energía", spain, ""},
+		"accent in 1.6":     {profile.OCPP16, "Energía", spain, wrongOwner},
+		"control character": {profile.OCPP21, "ev\ncore", spain, wrongOwner},
+		"broken UTF-8":      {profile.OCPP21, "ev\xffcore", spain, wrongOwner},
+		"longest": {
+			profile.OCPP21, strings.Repeat("í", longest), spain, "",
+		},
+		"too long": {
+			profile.OCPP21, strings.Repeat(letter, longest+1), spain,
+			wrongOwner,
+		},
+	} {
+		prof := valid()
+		prof.OCPPVersion = test.version
+		prof.OrganizationName = test.owner
+		prof.CountryName = test.country
 
 		wantField(t, name, prof.Validate(), test.field)
 	}

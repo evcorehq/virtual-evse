@@ -36,14 +36,17 @@ JSON, and a [fleet file](./fleet-file.mdx) holds it as YAML.
 | `meterInterval` | | The time between two meter values, such as `"10s"`, in whole seconds. Without it a single station sends none, and a station of a fleet sends one every 60 s |
 | `csmsRootCa` | | The root certificates that the station trusts for the CSMS, as PEM text. `--csms-root-ca` takes a file |
 | `certificate`, `certificateKey` | With profile 3 | The client certificate, with its intermediates, and its key, as PEM text. `--certificate` and `--certificate-key` take files. A fleet takes a CA in their place |
+| `organizationName`, `countryName` | For certificates that the CSMS signs | The operator that owns the station, 1 to 64 characters, and its country as two capital letters, such as `ES`. Set both, or neither |
 
-With OCPP 1.6 the vendor, the model and the firmware version have printable
-ASCII characters only.
+With OCPP 1.6 the vendor, the model, the firmware version and the organization name
+have printable ASCII characters only.
 
 ## Where this is not OCPP
 
 - The upper limit of 100 EVSEs is one of virtual-evse. OCPP has none.
 - In OCPP the firmware version is optional. EVerest needs one.
+- In OCPP a certificate request needs the organization name only. EVerest needs the
+  country too.
 - OCPP 2.0.1 and 2.1 allow a vendor name of 50 characters. EVerest takes 20.
 
 ## When you change the profile

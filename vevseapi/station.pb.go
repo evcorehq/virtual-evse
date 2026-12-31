@@ -151,8 +151,13 @@ type Profile struct {
 	// needs both.
 	Certificate    string `protobuf:"bytes,14,opt,name=certificate,proto3" json:"certificate,omitempty"`
 	CertificateKey string `protobuf:"bytes,15,opt,name=certificate_key,json=certificateKey,proto3" json:"certificate_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The operator that owns the station, 1 to 64 characters, and its country
+	// as two capital letters. The certificate requests of the station have them
+	// (OCPP use case A02). Set both, or neither. The CSMS can change them.
+	OrganizationName string `protobuf:"bytes,16,opt,name=organization_name,json=organizationName,proto3" json:"organization_name,omitempty"`
+	CountryName      string `protobuf:"bytes,17,opt,name=country_name,json=countryName,proto3" json:"country_name,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Profile) Reset() {
@@ -286,6 +291,20 @@ func (x *Profile) GetCertificate() string {
 func (x *Profile) GetCertificateKey() string {
 	if x != nil {
 		return x.CertificateKey
+	}
+	return ""
+}
+
+func (x *Profile) GetOrganizationName() string {
+	if x != nil {
+		return x.OrganizationName
+	}
+	return ""
+}
+
+func (x *Profile) GetCountryName() string {
+	if x != nil {
+		return x.CountryName
 	}
 	return ""
 }
@@ -1714,7 +1733,7 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\x11GetVersionRequest\"5\n" +
 	"\x12GetVersionResponse\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
-	"apiVersion\"\xaa\x04\n" +
+	"apiVersion\"\xfa\x04\n" +
 	"\aProfile\x12!\n" +
 	"\focpp_version\x18\x01 \x01(\tR\vocppVersion\x12\x1d\n" +
 	"\n" +
@@ -1733,7 +1752,9 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\fcsms_root_ca\x18\r \x01(\tR\n" +
 	"csmsRootCa\x12 \n" +
 	"\vcertificate\x18\x0e \x01(\tR\vcertificate\x12'\n" +
-	"\x0fcertificate_key\x18\x0f \x01(\tR\x0ecertificateKey\"=\n" +
+	"\x0fcertificate_key\x18\x0f \x01(\tR\x0ecertificateKey\x12+\n" +
+	"\x11organization_name\x18\x10 \x01(\tR\x10organizationName\x12!\n" +
+	"\fcountry_name\x18\x11 \x01(\tR\vcountryName\"=\n" +
 	"\x06Demand\x12\x1b\n" +
 	"\tcurrent_a\x18\x01 \x01(\x01R\bcurrentA\x12\x16\n" +
 	"\x06phases\x18\x02 \x01(\x05R\x06phases\"\x82\x01\n" +

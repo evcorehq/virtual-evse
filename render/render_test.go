@@ -57,6 +57,8 @@ func station(version profile.Version, evses int) profile.Profile {
 		CSMSRootCA:        "",
 		Certificate:       "",
 		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}
 }
 
@@ -451,6 +453,49 @@ func TestRender_certificates(t *testing.T) {
 			wantText(t, files[render.ManagerFile], `csms_leaf_key_directory: `+
 				`"/var/lib/vevse/cp001/certs/station"`)
 		}
+	}
+}
+
+// Without the names a certificate request fails (docs/upstream.md).
+func TestRender_certificateNames(t *testing.T) {
+	t.Parallel()
+
+	const organization, country = "evcore", "ES"
+
+	settings := func(version profile.Version) (string, string) {
+		prof := station(version, oneEVSE)
+		without := string(mustRender(t, prof)[settingsFiles()[version]])
+
+		prof.OrganizationName, prof.CountryName = organization, country
+
+		return without, string(mustRender(t, prof)[settingsFiles()[version]])
+	}
+
+	for version, names := range map[profile.Version][]string{
+		profile.OCPP16: {
+			`"CpoName": "evcore"`, `"SeccLeafSubjectCountry": "ES"`,
+		},
+		profile.OCPP21: {`"OrganizationName": "evcore"`, `"CountryName": "ES"`},
+	} {
+		without, with := settings(version)
+		assertContains(t, with, names...)
+
+		for _, name := range names {
+			key, _, _ := strings.Cut(name, ":")
+			if strings.Contains(without, key) {
+				t.Errorf("%s: %s without a name", version, key)
+			}
+		}
+	}
+
+	// The variables are in the components of EVerest.
+	prof := station(profile.OCPP21, oneEVSE)
+	prof.OrganizationName, prof.CountryName = organization, country
+
+	_, err := render.ComponentConfig(
+		mustRender(t, prof)[render.DeviceModelFile], everestBase())
+	if err != nil {
+		t.Error(err)
 	}
 }
 
