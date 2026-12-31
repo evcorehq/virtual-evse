@@ -177,6 +177,26 @@
   line-height: 1.7;
 }
 
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+.table table {
+  display: table;
+  width: 100%;
+  font-size: 0.92rem;
+}
+
+.table kbd,
+.table code {
+  white-space: nowrap;
+}
+
 .note {
   margin-top: 1rem;
 }

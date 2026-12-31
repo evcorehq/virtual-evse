@@ -9,6 +9,18 @@ sidebar_position: 9
 Yes, if it speaks OCPP-J 1.6, 2.0.1 or 2.1 over WebSocket. The CI of the project
 runs it against CitrineOS and the evcore engine.
 
+## Can an AI agent use it?
+
+Yes, any agent that can run shell commands. There is no MCP server: the `vevse`
+command does everything, with JSON output and exit codes. See
+[AI agents and other programs](./guides/ai-agents.md).
+
+## Can I do everything in the TUI and in the CLI?
+
+Everything that the TUI does, the CLI does too. The CLI also does what the TUI
+cannot: it starts single stations, runs a script on one of them, and prints
+their session events. The TUI shows fleets only.
+
 ## Can my CSMS control the station?
 
 Yes. EVerest answers the commands of your CSMS, such as a remote start or a
