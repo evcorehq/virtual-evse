@@ -48,7 +48,8 @@ function Hero(): ReactNode {
         <p className={styles.subtitle}>
           virtual-evse runs EVerest, the open-source software of real chargers, with a
           simulated car, cable and card reader. You plug in a car. Your CSMS gets the OCPP
-          messages that a real station sends.
+          messages that a real station sends. Drive it on the screen, or with commands that
+          your scripts and your AI agent can run too.
         </p>
         <div className={styles.ctas}>
           <Link className={styles.primary} to="/docs/getting-started">
@@ -157,6 +158,92 @@ function Fleet(): ReactNode {
   );
 }
 
+const COMMANDS = `vevse fleet start --config examples/car-park.yml --output json
+vevse fleet do unplug --station cp002 --output json
+vevse fleet status --output json`;
+
+const OUTPUT = `{"action":"fleet started","result":"ok"}
+{"action":"did unplug","result":"ok"}
+{"started":"2026-12-31T07:40:53Z","finished":false,"speed":10, …`;
+
+const OPERATIONS = [
+  {does: 'Start a fleet', key: 'n', command: 'vevse fleet start'},
+  {does: 'Read the state, and the answers of your CSMS', key: '1, 2, 3', command: 'vevse fleet status'},
+  {does: 'Read the OCPP messages of a station', key: '0', command: 'vevse messages'},
+  {does: 'Plug in, unplug', key: 'p, u', command: 'vevse fleet do plug-in, unplug'},
+  {does: 'Show a card', key: 't', command: 'vevse fleet do token'},
+  {does: 'Change the power, pause, resume', key: ':', command: 'vevse fleet do demand, pause, resume'},
+  {does: 'Leak current to earth', key: 'f', command: 'vevse fleet do car-fault'},
+  {does: 'Cut the network, bring it back', key: 'n, N', command: 'vevse fleet do network-down, network-up'},
+  {does: 'Cut the power', key: 'r', command: 'vevse fleet do reboot'},
+  {does: 'One action on many stations', key: 'space, a', command: 'vevse fleet do … --station, --all'},
+  {does: 'Go faster or slower', key: '+, -', command: 'vevse fleet speed'},
+  {does: 'Stop the fleet', key: 'S', command: 'vevse fleet stop'},
+];
+
+function Drive(): ReactNode {
+  return (
+    <Section
+      alt
+      kicker="TUI and CLI"
+      title="On the screen for you. In commands for your software and your AI."
+      lede="Every operation of the terminal interface is a command too. Both drive the same server, so you can watch the screen while a script or an AI agent does the work."
+    >
+      <div className={styles.columns}>
+        <div>
+          <h3>The TUI, for people</h3>
+          <Screen
+            name="command"
+            title="vevse tui"
+            alt="The terminal interface with four marked stations. The line at the bottom has the action demand 10 1."
+          />
+          <p className={styles.note}>
+            See the whole fleet, and press a key to step in.{' '}
+            <Link to="/docs/guides/terminal-interface">The terminal interface</Link>
+          </p>
+        </div>
+        <div>
+          <h3>The CLI, for programs and AI agents</h3>
+          <div className={styles.stack}>
+            <Terminal title="Commands">{COMMANDS}</Terminal>
+            <Terminal title="The output">{OUTPUT}</Terminal>
+          </div>
+          <p className={styles.note}>
+            There is no MCP server, and you do not need one. An AI agent that can run shell
+            commands can test your CSMS: each command has <code>--help</code>, JSON output and
+            an exit code. <Link to="/docs/guides/ai-agents">Set up your AI agent</Link>
+          </p>
+        </div>
+      </div>
+      <div className={styles.table}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Operation</th>
+              <th scope="col">Key in the TUI</th>
+              <th scope="col">Command</th>
+            </tr>
+          </thead>
+          <tbody>
+            {OPERATIONS.map(({does, key, command}) => (
+              <tr key={does}>
+                <td>{does}</td>
+                <td><kbd>{key}</kbd></td>
+                <td><code>{command}</code></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        For a station outside a fleet there are commands of its own, such as{' '}
+        <code>vevse station start</code> and <code>vevse evse plug-in</code>.{' '}
+        <Link to="/docs/reference/cli">All commands</Link>
+      </p>
+    </Section>
+  );
+}
+
 const JOB = `charging:
   runs-on: ubuntu-latest
   container: ghcr.io/evcorehq/virtual-evse:${release}
@@ -179,7 +266,6 @@ ok: the CSMS answers the end of the transaction`;
 function Ci(): ReactNode {
   return (
     <Section
-      alt
       kicker="CI"
       title="A charging session on every pull request"
       lede="The job runs in the virtual-evse image, next to your CSMS. It takes less than a minute, and fails when the CSMS does not answer."
@@ -213,6 +299,7 @@ const IS_NOT = [
 function IsAndIsNot(): ReactNode {
   return (
     <Section
+      alt
       kicker="What to expect"
       title="What it is, and what it is not"
       lede={
@@ -250,7 +337,6 @@ vevse messages --station cp001`;
 function Start(): ReactNode {
   return (
     <Section
-      alt
       kicker="Start"
       title="Your first charge in a few minutes"
       lede="You need Docker, Go and the address of a CSMS. Your CSMS must know the station cp001 and the card AABBCCDD."
@@ -314,6 +400,7 @@ export default function Home(): ReactNode {
           </p>
         </Section>
         <Fleet />
+        <Drive />
         <Ci />
         <IsAndIsNot />
         <Start />

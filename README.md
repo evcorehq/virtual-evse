@@ -103,8 +103,10 @@ One binary, `vevse`, with several surfaces
 ([ADR 0013](docs/adr/0013-user-surfaces.md)):
 
 - **CLI** (the main one): `vevse evse plug-in --station cp001 --evse 1`,
-  scripts with `vevse run`.
-- **TUI** for interactive work in a terminal, built with the
+  scripts with `vevse run`. With `--output json` and exit codes, other programs
+  and [AI agents](website/docs/guides/ai-agents.md) can use it too.
+- **TUI** for interactive work in a terminal: each operation is a command of the
+  CLI too. Built with the
   [Charm](https://github.com/charmbracelet) libraries.
 - **Native or Docker**: the binary on the host, or the
   `ghcr.io/evcorehq/virtual-evse` image with EVerest inside.

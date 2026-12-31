@@ -19,6 +19,7 @@ const sidebars: SidebarsConfig = {
         'guides/fleets',
         'guides/cars-and-events',
         'guides/terminal-interface',
+        'guides/ai-agents',
         'guides/ci',
         'guides/docker-image',
       ],
