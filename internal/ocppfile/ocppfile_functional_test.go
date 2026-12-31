@@ -25,6 +25,14 @@ const (
 	secondLog = "2.log"
 )
 
+// pause lets the follower look several times, and waits until it is done with
+// the last look. Without the wait, that look can see a file that write has
+// made but not filled yet.
+func pause() {
+	time.Sleep(settle)
+	synctest.Wait()
+}
+
 func write(t *testing.T, name, text string) {
 	t.Helper()
 
@@ -68,8 +76,7 @@ func TestFollow(t *testing.T) {
 
 		expect := func(want ...string) {
 			t.Helper()
-			time.Sleep(settle)
-			synctest.Wait()
+			pause()
 
 			if !slices.Equal(got, want) {
 				t.Errorf("got %q, want %q", got, want)
@@ -113,10 +120,8 @@ func TestFollow_closesOldLogs(t *testing.T) {
 		for _, boot := range []string{"1", "2", "3"} {
 			write(t, filepath.Join(dir, boot+".log"),
 				header+boot+"\n\n")
-			time.Sleep(settle)
+			pause()
 		}
-
-		synctest.Wait()
 
 		want := []string{filepath.Join(dir, "3.log")}
 		if left := openIn(opened, dir); *got != "123" ||
@@ -141,17 +146,15 @@ func TestFollow_lateOldLog(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		time.Sleep(settle)
+		pause()
 
 		newest := filepath.Join(dir, secondLog)
 		for _, step := range []struct{ log, text string }{
 			{newest, "2"}, {late, "1"}, {newest, "3"},
 		} {
 			write(t, step.log, header+step.text+"\n\n")
-			time.Sleep(settle)
+			pause()
 		}
-
-		synctest.Wait()
 
 		if *got != "213" {
 			t.Errorf("messages %q, want 213", *got)
