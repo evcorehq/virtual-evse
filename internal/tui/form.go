@@ -130,17 +130,31 @@ func newForm(title, note string, fields []Field, colors *theme) *form {
 		WithShowHelp(false).WithShowErrors(false).
 		WithWidth(windowWidth - frameWidth).WithHeight(len(fields)).
 		WithTheme(huh.ThemeFunc(func(bool) *huh.Styles {
-			return formStyles(colors)
+			return formStyles(colors, labelWidth(fields))
 		}))
 
 	return made
 }
 
+// labelWidth returns a width that has room for the longest label and a space.
+func labelWidth(fields []Field) int {
+	const (
+		gap   = 1
+		least = 11
+	)
+
+	width := least
+
+	for _, field := range fields {
+		width = max(width, lipgloss.Width(field.Label))
+	}
+
+	return width + gap
+}
+
 // formStyles puts the fields below each other, with a mark before the one
 // that has the focus.
-func formStyles(colors *theme) *huh.Styles {
-	const labelWidth = 12
-
+func formStyles(colors *theme, width int) *huh.Styles {
 	styles := huh.ThemeBase(true)
 	styles.FieldSeparator = lipgloss.NewStyle().SetString("\n")
 
@@ -154,12 +168,12 @@ func formStyles(colors *theme) *huh.Styles {
 		side.Left = mark
 		fields.Base = base.
 			Border(side, false, false, false, true)
-		fields.Title = colors.plain.Width(labelWidth)
+		fields.Title = colors.plain.Width(width)
 		fields.TextInput.Text = colors.plain
 		fields.TextInput.Cursor = colors.plain
 	}
 
-	styles.Focused.Title = colors.strong.Width(labelWidth)
+	styles.Focused.Title = colors.strong.Width(width)
 
 	return styles
 }

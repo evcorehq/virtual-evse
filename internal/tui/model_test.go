@@ -875,6 +875,20 @@ func TestQuit(t *testing.T) {
 	}
 }
 
+// Two labels that differ only in their end stay apart.
+func TestForm_longLabel(t *testing.T) {
+	t.Parallel()
+
+	const label = "station-certificate-key"
+
+	model := newTestModel(t)
+	model.cfg.Fleet.Fields = append(model.cfg.Fleet.Fields,
+		Field{Label: label, Hint: "", Value: "ca.key"})
+	model.Update(fleetMsg{fleet: nil, err: status.Error(codes.NotFound, "")})
+	press(model, "n")
+	wantTexts(t, model, label+" ca.key")
+}
+
 func TestForm(t *testing.T) {
 	t.Parallel()
 
