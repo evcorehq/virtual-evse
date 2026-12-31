@@ -20,6 +20,8 @@ with the section names of Conventional Changelog. The project follows
   adapter registers each station, and the CSMS signs its certificate over OCPP and
   moves it to profile 3. `--enrol-csms-url` is for a CSMS with another address for
   profile 2.
+- `vevse ca create --organization NAME` makes a test CA for `--station-ca`, for a
+  CSMS that does not sign certificates itself.
 - The profile of a station can have the names for its certificate requests:
   `organizationName` and `countryName`. A CSMS that asks for a new
   certificate (use case A02) needs them. Without them a station of OCPP 1.6 names
