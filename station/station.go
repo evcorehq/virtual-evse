@@ -111,9 +111,10 @@ type Config struct {
 	// Demand is the power a newly plugged-in car draws.
 	Demand carsim.Demand
 	// Relay puts a relay between the station and the CSMS, so that
-	// [Station.NetworkDown] can cut the connection. The station then
-	// connects to an address on the loopback, which its OCPP settings
-	// show. It needs EVerest on this host, and security profile 0 or 1.
+	// [Station.NetworkDown] can cut the connection. It works with every
+	// security profile, and the OCPP settings of the station do not change:
+	// EVerest finds the relay in its environment. It needs EVerest on this
+	// host.
 	Relay bool
 }
 
@@ -126,11 +127,6 @@ func (c Config) validate() error {
 	err = c.Demand.Validate()
 	if err != nil {
 		return fmt.Errorf(wrapTwo, ErrInvalidConfig, err)
-	}
-
-	if c.Relay && c.Profile.SecurityProfile > profile.SecurityProfileBasic {
-		return fmt.Errorf("%w: the relay needs security profile 0 or 1",
-			ErrInvalidConfig)
 	}
 
 	return c.validateHost()
@@ -522,7 +518,7 @@ func (s *Station) bootOnce(ctx context.Context) error {
 	err := s.cfg.Runtime.Start(ctx, backend.Station{
 		Name:      s.name(),
 		ConfigDir: s.cfg.Dir,
-		Env:       nil,
+		Env:       s.environment(),
 		OnExit: func() {
 			close(exited)
 			cancel()
@@ -716,7 +712,7 @@ func (s *Station) name() string {
 }
 
 func (s *Station) writeFiles() error {
-	files, err := render.Render(s.profileInside(), s.cfg.everestDir())
+	files, err := render.Render(s.cfg.Profile, s.cfg.everestDir())
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}

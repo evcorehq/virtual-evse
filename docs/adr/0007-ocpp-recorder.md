@@ -1,6 +1,7 @@
 # ADR 0007: OCPP recorder outside EVerest
 
-- **Status:** Accepted, updated 2026-12-26 (network cut)
+- **Status:** Accepted, updated 2026-12-26 (network cut). The network cut is
+  superseded by [ADR 0022](0022-network-cut-with-tls.md)
 - **Date:** 2026-12-02
 
 ## Context

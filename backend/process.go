@@ -94,7 +94,12 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 		return fmt.Errorf(wrapStart, station.Name, ErrStationExists)
 	}
 
-	err := p.writeComponentConfig(station.ConfigDir)
+	err := checkProxy(ctx, station.Env)
+	if err != nil {
+		return fmt.Errorf(wrapStart, station.Name, err)
+	}
+
+	err = p.writeComponentConfig(station.ConfigDir)
 	if err != nil {
 		return fmt.Errorf(wrapStart, station.Name, err)
 	}

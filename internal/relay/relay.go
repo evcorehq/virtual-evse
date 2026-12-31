@@ -1,121 +1,124 @@
 // SPDX-License-Identifier: MIT
 
 // Package relay stands between a station and its CSMS, so that vevse can
-// cut the connection between them (ADR 0007).
+// cut the connection between them (ADR 0022).
 //
-// A [Relay] is an HTTP reverse proxy on the loopback of this host. It
-// passes the WebSocket handshake on, as the station would send it to the
-// CSMS itself, and then copies the bytes both ways, unchanged. While the
-// network is down it drops every connection without a WebSocket close, as a
-// lost network does. The station sees an end and not a silence, so it starts
-// to reconnect at once.
+// A [Relay] is an HTTP proxy on the loopback of this host. EVerest opens its
+// connection with the method CONNECT, because its environment names the relay
+// ([Relay.Env]). The relay then copies the bytes both ways, unchanged. So it
+// works with ws and with wss, the station itself checks the certificate of
+// the CSMS, and the OCPP settings of the station have the real address.
 //
-// A new connection ends only after its handshake request arrived. An earlier
-// close gives the station a TCP reset, and an EVerest station that gets one
-// at that moment can stop for ever (docs/upstream.md).
+// While the network is down the relay ends every connection without a
+// WebSocket close, as a lost network does, and refuses new ones. The station
+// sees an end and not a silence, so it starts to reconnect at once.
+//
+// The station never gets a TCP reset. An EVerest station that gets one right
+// after its WebSocket handshake can stop for ever (docs/upstream.md).
 package relay
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"net"
 	"net/http"
-	"net/http/httputil"
-	"net/netip"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strings"
+	"strconv"
 	"sync"
 	"time"
 )
 
-// ErrTLS means that the URL of the CSMS needs TLS. The station checks the
-// certificate of the CSMS, and the relay has none.
-var ErrTLS = errors.New("relay: needs a ws:// URL")
-
-// ErrAddress means that the file of the relay holds no loopback address. A
-// station that never booted can start again without the file.
-var ErrAddress = errors.New("relay: the file holds no loopback address")
+var errDown = errors.New("the network is down")
 
 const (
-	network       = "tcp"
-	anyPort       = "127.0.0.1:0"
-	noPort        = 0
-	schemeWS      = "ws"
-	schemeHTTP    = "http"
-	headerOrigin  = "Origin"
-	headerTimeout = 30 * time.Second
-	fileMode      = 0o600
-	dirMode       = 0o700
-	wrap          = "relay: %w"
+	network = "tcp"
+	anyPort = "127.0.0.1:0"
+	// loopback6 is the other address of the name in Env.
+	loopback6 = "::1"
+	// dialLimit bounds the connection to the CSMS and the request of the
+	// station.
+	dialLimit = 30 * time.Second
+	// drainLimit is how long the relay reads what the station still sends
+	// after the end of its connection to the CSMS.
+	drainLimit = 5 * time.Second
+	wrap       = "relay: %w"
+	// refusal answers a station whose network goes down as it connects.
+	refusal = "HTTP/1.1 503 Service Unavailable\r\n" +
+		"Content-Length: 0\r\nConnection: close\r\n\r\n"
 )
+
+// EnvProxy is the environment variable from which libwebsockets, the
+// WebSocket client of EVerest, takes its HTTP proxy.
+const EnvProxy = "http_proxy"
 
 // Relay passes the connections of one station on to its CSMS. Make one with
 // [Start].
 type Relay struct {
-	server   *http.Server
-	listener net.Listener
-	gate     *gate
-	url      string
+	server *http.Server
+	gate   *gate
+	port   int
 }
 
-// Start starts a relay to csmsURL. A station with a new address forgets what
-// its CSMS configured. So the relay keeps its address in the file path, and
-// uses it again when the file is there.
-func Start(ctx context.Context, csmsURL, path string) (*Relay, error) {
-	target, err := url.Parse(csmsURL)
+// Start starts a relay on a free port.
+func Start(ctx context.Context) (*Relay, error) {
+	var config net.ListenConfig
+
+	listener, err := config.Listen(ctx, network, anyPort)
 	if err != nil {
 		return nil, fmt.Errorf(wrap, err)
 	}
 
-	if target.Scheme != schemeWS {
-		return nil, fmt.Errorf("%w: %s", ErrTLS, csmsURL)
+	address, isTCP := listener.Addr().(*net.TCPAddr)
+	if !isTCP { // it is one by its network
+		return nil, fmt.Errorf(wrap, net.UnknownNetworkError(network))
 	}
-
-	listener, err := listen(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-
-	own := *target
-	own.Host = listener.Addr().String()
-	target.Scheme = schemeHTTP
 
 	pass := &gate{
-		Handler: proxy(own.Host, target), mu: sync.Mutex{}, isDown: false,
-		open: map[net.Conn]struct{}{},
+		mu: sync.Mutex{}, isDown: false, open: map[net.Conn]net.Conn{},
 	}
-
 	started := &Relay{
-		gate:     pass,
-		listener: listener,
+		gate: pass, port: address.Port,
 		//nolint:exhaustruct_v5 // the defaults of net/http
 		server: &http.Server{
 			Handler:           pass,
-			ReadHeaderTimeout: headerTimeout,
+			ReadHeaderTimeout: dialLimit,
 			ErrorLog:          log.New(io.Discard, "", log.LstdFlags),
-			ConnContext:       withConn,
 		},
-		url: own.String(),
 	}
 
-	// So no connection stays after an answer that opens no WebSocket: the
-	// gate knows a connection only during its request.
-	started.server.SetKeepAlivesEnabled(false)
+	listeners := []net.Listener{listener}
 
-	go func() { _ = started.server.Serve(listener) }() // until Close
+	// The name in Env can have this address too. A host without IPv6 has no
+	// use for it.
+	other, err := config.Listen(ctx, network,
+		net.JoinHostPort(loopback6, strconv.Itoa(address.Port)))
+	if err == nil {
+		listeners = append(listeners, other)
+	}
+
+	for _, one := range listeners {
+		go func() {
+			_ = started.server.Serve(one) // until Close
+			_ = one.Close()               // Serve can come after Close
+		}()
+	}
 
 	return started, nil
 }
 
-// URL returns the URL of the CSMS as the station must see it.
-func (r *Relay) URL() string { return r.url }
+// Env returns the environment that makes EVerest use the relay.
+//
+// libwebsockets 5.0.0 reads HOST:PORT there and then looks up the whole text
+// as the name of the host (docs/upstream.md). So the text is a name below
+// .localhost, which is this host (RFC 6761, section 6.3). A libwebsockets
+// that reads it right gets localhost and the same port.
+func (r *Relay) Env() map[string]string {
+	return map[string]string{
+		EnvProxy: fmt.Sprintf("localhost:%d.localhost", r.port),
+	}
+}
 
 // Down cuts the network: it ends every connection and refuses new ones.
 func (r *Relay) Down() { r.gate.shut() }
@@ -125,240 +128,134 @@ func (r *Relay) Up() { r.gate.reopen() }
 
 // Close ends every connection and the relay.
 func (r *Relay) Close() {
-	_ = r.server.Close()
-	// The server does not know the listener yet right after Start.
-	_ = r.listener.Close() // closed already, in any other case
-	// The server does not know the WebSocket connections any more.
+	_ = r.server.Close() // it has only connections without a CSMS
+	// The server does not know the connections to the CSMS.
 	r.gate.shut()
 }
 
-// listen opens the address in the file, or a free port that it writes there.
-func listen(ctx context.Context, path string) (net.Listener, error) {
-	var config net.ListenConfig
+// gate connects a station to its CSMS while the network is up. It knows the
+// connections and can end them.
+type gate struct {
+	mu     sync.Mutex
+	isDown bool
+	// open has the connection of the station by that to the CSMS.
+	open map[net.Conn]net.Conn
+}
 
-	address, err := savedAddress(path)
+// ServeHTTP answers the CONNECT request of a station, and returns when its
+// connection ends.
+func (g *gate) ServeHTTP(
+	writer http.ResponseWriter, request *http.Request,
+) {
+	writer.Header().Set("Connection", "close") // of an answer without a CSMS
+
+	if request.Method != http.MethodConnect {
+		writer.WriteHeader(http.StatusMethodNotAllowed)
+
+		return
+	}
+
+	csms, err := g.dial(request)
+	if errors.Is(err, errDown) {
+		writer.WriteHeader(http.StatusServiceUnavailable)
+
+		return
+	}
+
 	if err != nil {
-		return nil, err
+		writer.WriteHeader(http.StatusBadGateway)
+
+		return
 	}
 
-	if address != "" {
-		listener, err := config.Listen(ctx, network, address)
-		if err != nil {
-			return nil, fmt.Errorf(wrap, err)
-		}
+	defer func() { _ = csms.Close() }() // closed already, in most cases
 
-		return listener, nil
+	conn, both, err := http.NewResponseController(writer).Hijack()
+	if err != nil {
+		return // net/http always can
+	}
+	defer func() { _ = conn.Close() }() // the bytes are through
+
+	if !g.keep(csms, conn) {
+		_, _ = io.WriteString(conn, refusal) // the station tries again anyway
+
+		return
+	}
+	defer g.forget(csms)
+
+	_, err = io.WriteString(conn, "HTTP/1.1 200 OK\r\n\r\n")
+	if err != nil {
+		return // the station is gone
 	}
 
-	listener, err := config.Listen(ctx, network, anyPort)
+	pass(conn, both, csms)
+}
+
+// dial connects to the CSMS that the request names, unless the network is
+// down.
+func (g *gate) dial(request *http.Request) (net.Conn, error) {
+	if g.isShut() {
+		return nil, fmt.Errorf(wrap, errDown)
+	}
+
+	dialer := net.Dialer{Timeout: dialLimit} //nolint:exhaustruct_v5 // defaults
+
+	conn, err := dialer.DialContext(request.Context(), network, request.Host)
 	if err != nil {
 		return nil, fmt.Errorf(wrap, err)
 	}
 
-	err = save(path, listener.Addr().String())
-	if err != nil {
-		_ = listener.Close() // the write error is reported
+	return conn, nil
+}
 
-		return nil, err
+// pass copies the bytes both ways until both sides have ended. from has what
+// the station sends.
+func pass(station net.Conn, from io.Reader, csms net.Conn) {
+	var sending sync.WaitGroup
+
+	sending.Go(func() {
+		_, _ = io.Copy(csms, from) // either side can end it
+		// The station is gone, or the CSMS is. A CSMS does not react to a
+		// half that is gone, so end both.
+		_ = csms.Close()
+		// Bytes that nobody has read would make a TCP reset of the end.
+		_, _ = io.Copy(io.Discard, from)
+	})
+
+	_, _ = io.Copy(station, csms) // see above
+
+	if half, isHalf := station.(interface{ CloseWrite() error }); isHalf {
+		_ = half.CloseWrite() // the station is gone already, or sees the end
 	}
 
-	return listener, nil
+	_ = station.SetReadDeadline(time.Now().Add(drainLimit)) // Copy sees it
+
+	sending.Wait()
 }
 
-// savedAddress returns the address in the file, or "" when there is no
-// file. Any other text than a loopback address with its port is an error:
-// net.Listen would open an empty one on every interface.
-func savedAddress(path string) (string, error) {
-	saved, err := os.ReadFile(path) //nolint:gosec // the station's folder
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-
-	if err != nil {
-		return "", fmt.Errorf(wrap, err)
-	}
-
-	address, err := netip.ParseAddrPort(strings.TrimSpace(string(saved)))
-	if err != nil || !address.Addr().IsLoopback() || address.Port() == noPort {
-		return "", fmt.Errorf("%w: %s", ErrAddress, path)
-	}
-
-	return address.String(), nil
-}
-
-// save writes the address. A crash leaves the whole file or none.
-func save(path, address string) error {
-	part := path + ".part"
-
-	err := errors.Join(os.MkdirAll(filepath.Dir(path), dirMode),
-		writeSynced(part, address+"\n"))
-	if err == nil {
-		err = os.Rename(part, path)
-	}
-
-	if err != nil {
-		return fmt.Errorf(wrap, err)
-	}
-
-	return nil
-}
-
-// writeSynced writes a file and waits until the disk has it, so that a
-// rename after it never shows an empty file.
-func writeSynced(path, text string) error {
-	//nolint:gosec // the station's folder
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC,
-		fileMode)
-	if err != nil {
-		return err //nolint:wrapcheck // the caller wraps it
-	}
-
-	_, err = file.WriteString(text)
-
-	return errors.Join(err, file.Sync(), file.Close())
-}
-
-// proxy passes a request on. A CSMS that does not answer gives the station
-// an HTTP 502.
-func proxy(own string, target *url.URL) *httputil.ReverseProxy {
-	names := renamer(own, target)
-
-	//nolint:exhaustruct_v5 // the defaults of net/http
-	return &httputil.ReverseProxy{
-		Rewrite: func(request *httputil.ProxyRequest) {
-			request.Out.URL.Scheme = target.Scheme
-			request.Out.URL.Host = target.Host
-			request.Out.Host = names.Replace(request.In.Host)
-
-			// A CSMS can refuse an Origin that is not its Host.
-			if origin := request.In.Header.Get(headerOrigin); origin != "" {
-				request.Out.Header.Set(headerOrigin, names.Replace(origin))
-			}
-		},
-		// No HTTP proxy: a station has none either.
-		Transport: &http.Transport{
-			Proxy: nil, ResponseHeaderTimeout: headerTimeout,
-			DisableCompression: true,
-			// Each station connection has its own one to the CSMS, so no
-			// other request can use it again.
-			DisableKeepAlives: true,
-		},
-		ErrorLog: log.New(io.Discard, "", log.LstdFlags),
-	}
-}
-
-// renamer puts the CSMS in the place of the relay in Host and Origin. EVerest
-// writes both without the port.
-func renamer(own string, target *url.URL) *strings.Replacer {
-	ownName, _, _ := strings.Cut(own, ":")
-
-	return strings.NewReplacer(own, target.Host, ownName,
-		strings.TrimSuffix(target.Host, ":"+target.Port()))
-}
-
-// connKey is the key of the connection in the context of its requests.
-type connKey struct{}
-
-func withConn(ctx context.Context, conn net.Conn) context.Context {
-	return context.WithValue(ctx, connKey{}, conn)
-}
-
-// gate passes requests on while the network is up. It knows their
-// connections and can drop them.
-type gate struct {
-	http.Handler
-
-	mu     sync.Mutex
-	isDown bool
-	open   map[net.Conn]struct{}
-}
-
-// ServeHTTP passes the request on, and returns when its connection ends. Then
-// the connection to the CSMS ends too, whether the CSMS reacts or not.
-func (g *gate) ServeHTTP(
-	writer http.ResponseWriter, request *http.Request,
-) {
-	conn, isKnown := request.Context().Value(connKey{}).(net.Conn)
-	if !isKnown || !g.keep(conn) {
-		panic(http.ErrAbortHandler) // net/http drops the connection
-	}
-	defer g.forget(conn)
-
-	ctx, cancel := context.WithCancel(request.Context())
-	defer cancel()
-
-	g.Handler.ServeHTTP(&stationWriter{
-		ResponseWriter: writer, end: cancel,
-	}, request.WithContext(ctx))
-}
-
-// stationWriter gives the proxy a connection that tells its end.
-type stationWriter struct {
-	http.ResponseWriter
-
-	end context.CancelFunc
-}
-
-// Unwrap gives [http.ResponseController] the methods that stationWriter lacks,
-// such as Flush.
-func (w *stationWriter) Unwrap() http.ResponseWriter {
-	return w.ResponseWriter
-}
-
-// Hijack takes the connection over for a WebSocket.
-func (w *stationWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	conn, both, err := http.NewResponseController(w.ResponseWriter).Hijack()
-
-	//nolint:wrapcheck // the proxy reports it
-	return &stationConn{Conn: conn, end: w.end}, both, err
-}
-
-// stationConn is the connection of a station. The proxy would only close the
-// sending side to the CSMS when the station goes away, and then wait for the
-// CSMS. When a network is gone, a CSMS does not react.
-type stationConn struct {
-	net.Conn
-
-	end context.CancelFunc
-}
-
-// Read reads from the station.
-func (c *stationConn) Read(data []byte) (int, error) {
-	count, err := c.Conn.Read(data)
-	if err != nil {
-		c.end()
-	}
-
-	return count, err //nolint:wrapcheck // the proxy looks for io.EOF
-}
-
-// CloseWrite ends only what the CSMS sends: the proxy calls it when the CSMS
-// has closed its side.
-func (c *stationConn) CloseWrite() error {
-	half, isHalf := c.Conn.(interface{ CloseWrite() error })
-	if !isHalf {
-		return c.Close() //nolint:wrapcheck // the proxy reports it
-	}
-
-	return half.CloseWrite() //nolint:wrapcheck // the proxy reports it
-}
-
-func (g *gate) keep(conn net.Conn) bool {
+func (g *gate) keep(csms, station net.Conn) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	if !g.isDown {
-		g.open[conn] = struct{}{}
+		g.open[csms] = station
 	}
 
 	return !g.isDown
 }
 
-func (g *gate) forget(conn net.Conn) {
+func (g *gate) forget(csms net.Conn) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	delete(g.open, conn)
+	delete(g.open, csms)
+}
+
+func (g *gate) isShut() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	return g.isDown
 }
 
 func (g *gate) reopen() {
@@ -368,14 +265,17 @@ func (g *gate) reopen() {
 	g.isDown = false
 }
 
+// shut ends the connections to the CSMS. That of the station ends with it,
+// also when the station does not read what waits for it.
 func (g *gate) shut() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	g.isDown = true
 
-	for conn := range g.open {
-		_ = conn.Close() // it is gone in any case
+	for csms, station := range g.open {
+		_ = csms.Close() // it is gone in any case
+		_ = station.SetWriteDeadline(time.Now())
 	}
 
 	clear(g.open)

@@ -5,108 +5,53 @@
 package relay
 
 import (
-	"bufio"
-	"io"
 	"net"
-	"net/http"
-	"net/http/httptest"
-	"path/filepath"
-	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
-// counted tells when a request has ended.
-type counted struct {
-	http.Handler
-
-	ended chan struct{}
-}
-
-func (c *counted) ServeHTTP(
-	writer http.ResponseWriter, request *http.Request,
-) {
-	c.Handler.ServeHTTP(writer, request)
-	close(c.ended)
-}
-
-// serveDeaf serves a CSMS that opens WebSockets and then does nothing, not
-// even when the station goes away.
-func serveDeaf(t *testing.T) string {
-	t.Helper()
-
-	over := make(chan struct{})
-	csms := httptest.NewServer(http.HandlerFunc(
-		func(writer http.ResponseWriter, _ *http.Request) {
-			writer.Header().Set("Connection", "Upgrade")
-			writer.Header().Set("Upgrade", "websocket")
-			writer.WriteHeader(http.StatusSwitchingProtocols)
-
-			conn, _, err := http.NewResponseController(writer).Hijack()
-			if err != nil {
-				t.Error(err)
-
-				return
-			}
-
-			<-over
-
-			_ = conn.Close() // the test is over
-		}))
-
-	t.Cleanup(func() {
-		close(over)
-		csms.Close()
-	})
-
-	return "ws" + strings.TrimPrefix(csms.URL, "http") + "/"
-}
-
-// The relay lets go of the CSMS when the station goes away. A station that
-// connects again and again would use up its files.
-func TestGate_endsWithTheStation(t *testing.T) {
+// A cut also ends the connection of a station that reads nothing, while the
+// relay has bytes of the CSMS for it.
+func TestGate_shutWhileTheStationReadsNothing(t *testing.T) {
 	t.Parallel()
 
-	const limit = 5 * time.Second
+	synctest.Test(t, func(t *testing.T) {
+		station, stationSide := net.Pipe()
+		csms, csmsSide := net.Pipe()
+		passing := &gate{
+			mu: sync.Mutex{}, isDown: false, open: map[net.Conn]net.Conn{},
+		}
 
-	started, err := Start(t.Context(), serveDeaf(t),
-		filepath.Join(t.TempDir(), "address"))
-	if err != nil {
-		t.Fatal(err)
-	}
+		if !passing.keep(csmsSide, stationSide) {
+			t.Fatal("the network is down")
+		}
 
-	defer started.Close()
+		done := make(chan struct{})
 
-	ended := make(chan struct{})
+		go func() {
+			defer close(done)
 
-	started.gate.mu.Lock() // the gate locks it before it uses the handler
-	started.gate.Handler = &counted{
-		Handler: started.gate.Handler, ended: ended,
-	}
-	started.gate.mu.Unlock()
+			pass(stationSide, stationSide, csmsSide)
+		}()
 
-	var dialer net.Dialer
+		_, err := csms.Write([]byte("a call"))
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	conn, err := dialer.DialContext(t.Context(), network,
-		started.listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
+		synctest.Wait() // the relay waits for the station now
+		passing.shut()
 
-	_, _ = io.WriteString(conn, "GET / HTTP/1.1\r\nHost: localhost\r\n"+
-		"Upgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+		select {
+		case <-done:
+		case <-time.After(drainLimit + time.Second):
+			t.Error("the connection of the station is still open")
+		}
 
-	answer, err := http.ReadResponse(bufio.NewReader(conn), nil)
-	if err != nil || answer.StatusCode != http.StatusSwitchingProtocols {
-		t.Fatalf("got %+v, %v, want 101", answer, err)
-	}
+		_ = station.Close() // ends pass in any case
 
-	_ = answer.Body.Close() // it has none
-	_ = conn.Close()        // the station goes away
-
-	select {
-	case <-ended:
-	case <-time.After(limit):
-		t.Error("the connection to the CSMS stays open")
-	}
+		<-done
+	})
 }

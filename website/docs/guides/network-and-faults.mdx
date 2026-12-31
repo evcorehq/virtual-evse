@@ -23,10 +23,10 @@ vevse network up --station cp001
 ```
 
 - The stations of a fleet always have the relay.
-- The relay passes `ws://` on, not `wss://`, so it needs security profile 0 or 1.
-- You can add `--relay` at any start, or leave it out. The station then forgets what the
-  CSMS configured, because its address changes. Version 0.4.0 and earlier need a new
-  folder for that.
+- It works with `ws://` and `wss://`. The relay has no certificate: the station checks
+  the one of your CSMS itself. Version 0.4.0 and earlier need security profile 0 or 1.
+- You can add `--relay` at any start, or leave it out. Version 0.4.0 and earlier need a
+  new folder for that.
 
 <Recording
   name="network-loss"

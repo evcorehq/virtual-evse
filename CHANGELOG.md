@@ -11,6 +11,9 @@ with the section names of Conventional Changelog. The project follows
 ### Features
 
 - `backend.Station` has `OnExit`, which tells that EVerest ended without a stop.
+- `vevse network` and the relay work with `wss://`, so with every security
+  profile. The station checks the certificate of the CSMS itself
+  ([ADR 0022](docs/adr/0022-network-cut-with-tls.md)).
 
 ### Bug Fixes
 
@@ -27,9 +30,14 @@ with the section names of Conventional Changelog. The project follows
 - A changed profile applies at the next start, also in the folder of an earlier
   start: a new `csmsUrl` for every OCPP version, and every OCPP setting for 1.6.
   The station then forgets what the CSMS configured. That happens once for every
-  station of OCPP 2.0.1 or 2.1 with the first start of this version.
-- `--relay` can change between two starts. Before, `vevse network down` then cut
-  nothing, or the station stayed offline.
+  station with the first start of this version.
+- `--relay` can change between two starts, and the station keeps what the CSMS
+  configured. Before, `vevse network down` then cut nothing, or the station
+  stayed offline.
+- `vevse network down` also cuts the connection after the CSMS gave the station
+  another address. It cut nothing before.
+- An OCPP 1.6 station can go from security profile 1 to 2. It accepted
+  `ChangeConfiguration` and then went back to 1.
 - `vevse serve` removes its containers also when a signal ends it right after its
   start. Before, it could end with exit code 1 and leave them.
 

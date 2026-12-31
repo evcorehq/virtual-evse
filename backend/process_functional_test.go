@@ -30,6 +30,7 @@ const (
 	fakeBroker  = "broker"
 	fakeManager = "manager"
 	argsFile    = "manager-args"
+	noBroker    = "no-broker"
 	// termFile is what the fake manager writes after SIGTERM.
 	termFile = "manager-ended"
 	// envStubborn makes the fake manager ignore SIGTERM.
@@ -315,6 +316,21 @@ func TestProcess_silentBroker(t *testing.T) {
 	}
 }
 
+// EVerest would only log that it does not find its proxy.
+func TestProcess_unknownProxy(t *testing.T) {
+	t.Parallel()
+
+	process := &backend.Process{Prefix: t.TempDir(), Broker: noBroker}
+
+	err := process.Start(t.Context(), backend.Station{
+		Name: stationName, ConfigDir: t.TempDir(),
+		Env: map[string]string{"http_proxy": "no name"}, OnExit: nil,
+	})
+	if !errors.Is(err, backend.ErrProxyName) {
+		t.Errorf("got %v, want ErrProxyName", err)
+	}
+}
+
 // A station of OCPP 2.x needs its device model from the installation, before
 // a program starts.
 func TestProcess_deviceModel(t *testing.T) {
@@ -340,7 +356,7 @@ func TestProcess_deviceModel(t *testing.T) {
 		`{"evses":1,"variables":{"Connector":{"ConnectorType":"cType2"}}}`)
 
 	process := &backend.Process{
-		Prefix: prefix, Broker: filepath.Join(prefix, "no-broker"),
+		Prefix: prefix, Broker: filepath.Join(prefix, noBroker),
 	}
 	station := backend.Station{
 		Name: stationName, ConfigDir: dir, Env: nil, OnExit: nil,
@@ -419,7 +435,7 @@ func TestProcess_errors(t *testing.T) {
 
 	missing := &backend.Process{
 		Prefix: t.TempDir(),
-		Broker: filepath.Join(t.TempDir(), "no-broker"),
+		Broker: filepath.Join(t.TempDir(), noBroker),
 	}
 
 	err = missing.Start(ctx, backend.Station{
