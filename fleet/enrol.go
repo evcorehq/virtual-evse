@@ -3,6 +3,7 @@
 package fleet
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -216,7 +217,8 @@ func (c *charger) enrol(ctx context.Context) error {
 
 		err := c.pass(ctx, next)
 		if err != nil {
-			return fmt.Errorf(wrapEnrol, next.step, err)
+			return fmt.Errorf(wrapEnrol, next.step,
+				cmp.Or(context.Cause(ctx), err))
 		}
 	}
 
@@ -224,7 +226,8 @@ func (c *charger) enrol(ctx context.Context) error {
 
 	err := c.awaitRaised(ctx)
 	if err != nil {
-		return fmt.Errorf(wrapEnrol, stepConnect, err)
+		return fmt.Errorf(wrapEnrol, stepConnect,
+			cmp.Or(context.Cause(ctx), err))
 	}
 
 	c.note("enrolled: security profile 3")
@@ -301,11 +304,11 @@ func (c *charger) awaitRaised(ctx context.Context) error {
 
 	question, payload := questionOf(c.profile.OCPPVersion)
 
+	c.ledger.forget(question)
+
 	var last error
 
 	for pause(ctx, askEvery) {
-		c.ledger.forget(question)
-
 		last = c.operator.Command(ctx, c.profile, question, payload)
 		if last != nil {
 			continue
@@ -326,15 +329,21 @@ func (c *charger) awaitRaised(ctx context.Context) error {
 	return errNotRaised
 }
 
-// awaitProfile waits a moment for an answer. The connection can end between
-// the question and the answer.
+// awaitProfile waits a moment for an answer, because the connection can end
+// between the question and the answer. A later answer counts for the next
+// question.
 func (c *charger) awaitProfile(
 	ctx context.Context, question string,
 ) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, askEvery)
 	defer cancel()
 
-	return c.ledger.awaitAnswer(ctx, question)
+	content, err := c.ledger.awaitAnswer(ctx, question)
+	if err == nil {
+		c.ledger.forget(question)
+	}
+
+	return content, err
 }
 
 func questionOf(version profile.Version) (string, object) {

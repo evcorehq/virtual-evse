@@ -54,7 +54,14 @@ func New(address string) (*Client, error) {
 	return &Client{
 		address: parsed,
 		//nolint:exhaustruct_v5 // the defaults
-		http: &http.Client{Timeout: answerLimit},
+		http: &http.Client{
+			Timeout: answerLimit,
+			// The contract has no redirects. One could send the password of
+			// a station to another host, or without TLS.
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}, nil
 }
 

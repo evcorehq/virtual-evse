@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,6 +109,32 @@ func TestRegister_wrongAnswer(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: no error", answer)
 		}
+	}
+}
+
+// A redirect would send the password to an address that nobody named.
+func TestRegister_redirect(t *testing.T) {
+	t.Parallel()
+
+	var asked []string
+
+	server := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			asked = append(asked, r.URL.Path)
+
+			http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+		}))
+	t.Cleanup(server.Close)
+
+	client, err := control.New(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = client.Register(t.Context(), station(profile.OCPP201))
+	if !errors.Is(err, control.ErrRefused) ||
+		slices.Contains(asked, "/other") {
+		t.Errorf("got %v after requests to %v, want ErrRefused", err, asked)
 	}
 }
 

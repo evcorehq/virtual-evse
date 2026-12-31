@@ -359,6 +359,13 @@ func (p Plan) checkStation(identity Identity) error {
 		err = prof.Validate()
 	}
 
+	// The enrolment brings the certificate, so only the address of profile 3
+	// is left to check. Profile 2 has the same rule for it.
+	if err == nil && p.Enrolment != nil {
+		prof.CSMSURL = p.targetOf(identity).CSMSURL
+		err = prof.Validate()
+	}
+
 	if err != nil {
 		return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
 	}

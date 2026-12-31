@@ -22,15 +22,19 @@ import (
 )
 
 const (
-	consent   = `{"status":"Accepted"}`
-	refusal   = `{"status":"Rejected"}`
-	enrolTime = 5 * time.Minute
-	trigger   = "TriggerMessage"
-	question  = "Get" // GetConfiguration or GetVariables
-	signing   = "SignCertificate"
-	signed    = "CertificateSigned"
-	mtlsURL   = "wss://csms:8444/"
-	tlsURL    = "wss://csms:8443/"
+	consent      = `{"status":"Accepted"}`
+	refusal      = `{"status":"Rejected"}`
+	enrolTime    = 5 * time.Minute
+	trigger      = "TriggerMessage"
+	getVariables = "GetVariables"
+	question     = "Get" // GetConfiguration or GetVariables
+	signing      = "SignCertificate"
+	setVariables = "SetVariables"
+	signed       = "CertificateSigned"
+	mtlsURL      = "wss://csms:8444/"
+	tlsURL       = "wss://csms:8443/"
+	// slowAnswer is longer than the wait for an answer.
+	slowAnswer = 3 * time.Second
 )
 
 var errAway = errors.New("station offline")
@@ -42,6 +46,8 @@ type desk struct {
 	noDesk   error             // the error of Register
 	answers  map[string]string // by action, in place of the friendly ones
 	away     map[string]int    // how many requests find no station, by name
+	slow     time.Duration     // how long an answer to a question takes
+	breaks   string            // the action that stops the station
 
 	mu       sync.Mutex
 	commands []string
@@ -53,7 +59,8 @@ func newDesk(group *bench) *desk {
 		bench: group, password: "", noDesk: nil,
 		answers: map[string]string{},
 		away:    map[string]int{trigger: once, question: once},
-		mu:      sync.Mutex{}, commands: nil, payloads: map[string]string{},
+		slow:    never, breaks: "",
+		mu: sync.Mutex{}, commands: nil, payloads: map[string]string{},
 	}
 }
 
@@ -89,13 +96,30 @@ func (d *desk) Command(
 	}
 
 	fake := d.bench.fake(prof.StationID)
-	fake.receive(action, string(text), d.answerTo(action))
-
-	if strings.HasSuffix(action, trigger) {
-		d.sign(fake, d.answerTo(action))
+	if action == d.breaks {
+		fake.stop()
 	}
 
+	d.deliver(fake, action, string(text))
+
 	return nil
+}
+
+// deliver hands the request to the station.
+func (d *desk) deliver(fake *fakeStation, action, request string) {
+	answer := d.answerTo(action)
+
+	if strings.HasPrefix(action, question) {
+		time.AfterFunc(d.slow, func() { fake.receive(action, request, answer) })
+
+		return
+	}
+
+	fake.receive(action, request, answer)
+
+	if strings.HasSuffix(action, trigger) {
+		d.sign(fake, answer)
+	}
 }
 
 // isAway counts a request that finds no station.
@@ -132,9 +156,9 @@ func (d *desk) answerTo(action string) string {
 	}
 
 	switch action {
-	case "SetVariables":
+	case setVariables:
 		return `{"setVariableResult":[{"attributeStatus":"Accepted"}]}`
-	case "GetVariables":
+	case getVariables:
 		return `{"getVariableResult":[{"attributeValue":"3"}]}`
 	case "GetConfiguration":
 		return `{"configurationKey":[{"key":"SecurityProfile","value":"3"}]}`
@@ -226,6 +250,24 @@ func checkStart(t *testing.T, group *bench) {
 	}
 }
 
+// Each answer comes after the wait for it, and before the next question.
+func TestFleet_enrolsWithSlowAnswers(t *testing.T) {
+	t.Parallel()
+
+	group := newBench(friendly(), nil)
+	operator := newDesk(group)
+	operator.slow = slowAnswer
+	group.operator = operator
+
+	runBench(t, enrolPlan(t, profile.OCPP21), group,
+		func(t *testing.T, group *bench) {
+			t.Helper()
+			time.Sleep(time.Hour)
+			synctest.Wait()
+			group.want(t, firstID, oneDone)
+		})
+}
+
 // CitrineOS has a port for each security profile.
 func TestFleet_enrolsAtAnotherAddress(t *testing.T) {
 	t.Parallel()
@@ -253,9 +295,19 @@ func TestFleet_enrolsAtAnotherAddress(t *testing.T) {
 	}
 
 	raised := operator.payloads["SetNetworkProfile"]
-	if !strings.Contains(raised, mtlsURL) ||
-		!strings.Contains(raised, `"ocppVersion":"OCPP20"`) {
-		t.Errorf("SetNetworkProfile is %s", raised)
+	for _, want := range []string{
+		mtlsURL, `"ocppVersion":"OCPP20"`, `"securityProfile":3`,
+		`"configurationSlot":2`,
+	} {
+		if !strings.Contains(raised, want) {
+			t.Errorf("SetNetworkProfile is %s, without %s", raised, want)
+		}
+	}
+
+	first := operator.payloads[setVariables]
+	if !strings.Contains(first, `"attributeValue":"2,1"`) ||
+		!strings.Contains(first, "NetworkConfigurationPriority") {
+		t.Errorf("SetVariables is %s", first)
 	}
 }
 
@@ -297,7 +349,7 @@ func TestFleet_enrolFails(t *testing.T) { //nolint:funlen // a table
 		},
 		"priority": {
 			profile.OCPP21, func(d *desk) {
-				d.answers["SetVariables"] = `{"setVariableResult":` +
+				d.answers[setVariables] = `{"setVariableResult":` +
 					`[{"attributeStatus":"Rejected"}]}`
 			},
 			"raise the security profile: SetVariables: refused: ",
@@ -338,6 +390,33 @@ func TestFleet_enrolFails(t *testing.T) { //nolint:funlen // a table
 	}
 }
 
+// The error is the stop of the station, and not an answer that is missing.
+func TestFleet_enrolStopped(t *testing.T) {
+	t.Parallel()
+
+	for action, step := range map[string]string{
+		trigger:      "sign the certificate",
+		getVariables: "connect with security profile 3",
+	} {
+		group := newBench(friendly(), nil)
+		operator := newDesk(group)
+		operator.breaks = action
+		group.operator = operator
+
+		runBench(t, enrolPlan(t, profile.OCPP21), group,
+			func(t *testing.T, group *bench) {
+				t.Helper()
+				time.Sleep(enrolTime)
+				synctest.Wait()
+
+				want := "enrol: " + step + ": the station stopped"
+				if got := group.station(t, firstID).Error; got != want {
+					t.Errorf("got %q, want %q", got, want)
+				}
+			})
+	}
+}
+
 func TestPlan_wrongEnrolment(t *testing.T) {
 	t.Parallel()
 
@@ -370,8 +449,16 @@ func TestPlan_wrongEnrolment(t *testing.T) {
 		}
 	}
 
+	moved := enrolPlan(t, profile.OCPP21)
+	moved.Enrolment.CSMSURL, moved.Profile.CSMSURL = tlsURL, plainURL
+
+	err := moved.Validate()
+	if !errors.Is(err, fleet.ErrInvalidPlan) {
+		t.Errorf("ws for profile 3: got %v, want ErrInvalidPlan", err)
+	}
+
 	//nolint:exhaustruct_v5 // the operator is missing
-	_, err := fleet.New(fleet.Config{Plan: enrolPlan(t, profile.OCPP16)})
+	_, err = fleet.New(fleet.Config{Plan: enrolPlan(t, profile.OCPP16)})
 	if !errors.Is(err, fleet.ErrInvalidPlan) {
 		t.Errorf("no operator: got %v, want ErrInvalidPlan", err)
 	}
