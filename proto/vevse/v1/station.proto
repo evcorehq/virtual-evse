@@ -157,6 +157,11 @@ message Profile {
   // needs both.
   string certificate = 14;
   string certificate_key = 15;
+  // The operator that owns the station, 1 to 64 printable ASCII characters,
+  // and its country as two capital letters. The certificate requests of the
+  // station have them (OCPP use case A02). Set both, or neither. The CSMS can change them.
+  string organization_name = 16;
+  string country_name = 17;
 }
 
 // Demand is the power a car draws.

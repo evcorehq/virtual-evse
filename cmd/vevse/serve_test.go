@@ -92,6 +92,8 @@ func newWithLocalCSMS(t *testing.T, backendName string) error {
 			CSMSRootCA:        "",
 			Certificate:       "",
 			CertificateKey:    "",
+			OrganizationName:  "",
+			CountryName:       "",
 		}, Demand: carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases},
 		Folder: "",
 	})

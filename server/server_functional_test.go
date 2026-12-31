@@ -74,6 +74,8 @@ func testProfile() *vevseapi.Profile {
 		CsmsRootCa:        "",
 		Certificate:       "",
 		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}
 }
 

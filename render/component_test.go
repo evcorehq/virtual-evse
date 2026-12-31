@@ -19,6 +19,7 @@ import (
 
 const (
 	fileMode      = 0o600
+	fileISO15118  = "standardized/ISO15118Ctrlr.json"
 	fileInternal  = "standardized/InternalCtrlr.json"
 	fileSampled   = "standardized/SampledDataCtrlr.json"
 	fileSecurity  = "standardized/SecurityCtrlr.json"
@@ -40,7 +41,10 @@ func everestBase() fstest.MapFS {
 			"UseSslDefaultVerifyPaths"),
 		fileSampled: components("SampledDataCtrlr", "TxUpdatedInterval"),
 		fileSecurity: components("SecurityCtrlr",
-			"Identity", "SecurityProfile", "BasicAuthPassword"),
+			"Identity", "SecurityProfile", "BasicAuthPassword",
+			"OrganizationName"),
+		fileISO15118: components("ISO15118Ctrlr",
+			"CountryName"),
 		fileEVSE:             components("EVSE", "AllowReset"),
 		"custom/EVSE_2.json": components("EVSE", "AllowReset"),
 		fileConnector:        components("Connector", "ConnectorType"),
@@ -121,7 +125,7 @@ func TestComponentConfig(t *testing.T) {
 
 	want := []string{
 		fileConnector, "custom/Connector_2_1.json", fileEVSE,
-		"custom/EVSE_2.json", fileInternal, fileSampled,
+		"custom/EVSE_2.json", fileISO15118, fileInternal, fileSampled,
 		fileSecurity,
 	}
 	if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, want) {

@@ -290,6 +290,8 @@ func testProfile() profile.Profile {
 		CSMSRootCA:        "",
 		Certificate:       "",
 		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}
 }
 
