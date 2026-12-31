@@ -68,6 +68,8 @@ func testProfile() *vevseapi.Profile {
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,
 		Phases:            none,
+		DcPowerW:          none,
+		DcVoltageV:        none,
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",

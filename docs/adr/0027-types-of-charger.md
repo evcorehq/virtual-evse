@@ -27,8 +27,7 @@ three phases, but many chargers at home have one.
 - The forms of `vevse tui` offer the types as a selection
   ([ADR 0024](0024-same-operations-in-tui-and-cli.md)).
 
-The list has AC types only. DC types need the DC modules of EVerest in the image,
-and a network with IPv6 for ISO 15118. They are the next step.
+The first list has AC types only. [ADR 0028](0028-dc-charging.md) adds DC.
 
 ## Alternatives
 

@@ -275,7 +275,7 @@ func (c *charger) session(ctx context.Context, number int) error {
 // bringCar gives the next car its demand, so that it does not have the one
 // of the car before.
 func (c *charger) bringCar() error {
-	if len(c.plan.Cars) == none {
+	if len(c.plan.Cars) == none || c.plan.Profile.IsDC() {
 		return nil
 	}
 

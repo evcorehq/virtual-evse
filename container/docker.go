@@ -153,6 +153,11 @@ func runArgs(cfg Config) []string {
 		"--mount", mountSpec(cfg.dir(), stationsDir+stationID),
 	}
 
+	if cfg.Profile.IsDC() {
+		// The link between car and charger (backend.Station).
+		args = append(args, "--cap-add", "NET_ADMIN")
+	}
+
 	if cfg.User != "" {
 		args = append(args, "--user", cfg.User)
 	}

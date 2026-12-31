@@ -33,6 +33,8 @@ func TestAll(t *testing.T) {
 			ConnectorType:     kind.ConnectorType,
 			MaxCurrentA:       kind.MaxCurrentA,
 			Phases:            kind.Phases,
+			DCPowerW:          kind.DCPowerW,
+			DCVoltageV:        kind.DCVoltageV,
 			Vendor:            "evcore",
 			Model:             kind.Name,
 			FirmwareVersion:   "0.1",

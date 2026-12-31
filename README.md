@@ -250,7 +250,21 @@ vevse station start --profile examples/station.json --charger home-7kw --current
 
 The power is that of each EVSE. The car decides how much of it to take: 16 A,
 or `--current`. `vevse fleet run` takes `--charger` too, and gives each station one
-EVSE. DC chargers are not there yet.
+EVSE.
+
+The DC types have CCS2 cables, and the car talks to the charger over DIN SPEC
+70121 or ISO 15118-2 ([ADR 0028](docs/adr/0028-dc-charging.md)):
+
+| Type | EVSEs | Power | What |
+| --- | --- | --- | --- |
+| `fast-50kw` | 1 | 50 kW | Fast charger |
+| `fast-150kw` | 2 | 150 kW | Fast charger at a road |
+| `ultra-350kw` | 2 | 350 kW | Ultra-fast charger at a motorway |
+| `depot-dc-100kw` | 2 | 100 kW | Depot of vans or buses |
+
+There the car always takes all the power, so `--current` does not change it. DC
+needs a Linux kernel with IPv6. A container that you start yourself needs
+`docker run --cap-add NET_ADMIN`.
 
 ### Scripts
 

@@ -46,6 +46,7 @@ const (
     maxCurrentA = 32
     carCurrentA = 16
     oneEVSE     = 1
+    notDC       = 0
 )
 
 vevse, err := station.New(station.Config{
@@ -59,6 +60,8 @@ vevse, err := station.New(station.Config{
         ConnectorType:     "cType2",
         MaxCurrentA:       maxCurrentA,
         Phases:            profile.ThreePhases,
+        DCPowerW:          notDC,
+        DCVoltageV:        notDC,
         Vendor:            "example vendor",
         Model:             "virtual-evse",
         FirmwareVersion:   "0.1",
@@ -158,6 +161,7 @@ cp-example
 | [`ErrRunning`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrRunning) | ErrRunning means Start was called on a running station. |
 | [`ErrNotReady`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrNotReady) | ErrNotReady means EVerest did not report ready before the context of Start ended. |
 | [`ErrNoRelay`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrNoRelay) | ErrNoRelay means the network of a station without Config Relay cannot be cut. |
+| [`ErrDCDemand`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrDCDemand) | ErrDCDemand means the station is a DC charger, where the car always asks for all the power. |
 | [`ErrInvalidNetwork`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrInvalidNetwork) | ErrInvalidNetwork is the error that Network.Validate wraps. |
 | [`ErrInvalidToken`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/station#ErrInvalidToken) | ErrInvalidToken means a Token is empty, too long or of an unknown type. |
 

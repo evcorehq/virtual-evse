@@ -21,6 +21,7 @@ func ExampleNew() {
 		maxCurrentA = 32
 		carCurrentA = 16
 		oneEVSE     = 1
+		notDC       = 0
 	)
 
 	vevse, err := station.New(station.Config{
@@ -34,6 +35,8 @@ func ExampleNew() {
 			ConnectorType:     "cType2",
 			MaxCurrentA:       maxCurrentA,
 			Phases:            profile.ThreePhases,
+			DCPowerW:          notDC,
+			DCVoltageV:        notDC,
 			Vendor:            "example vendor",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",

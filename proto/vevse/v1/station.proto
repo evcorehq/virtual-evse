@@ -186,6 +186,11 @@ message Profile {
   string country_name = 17;
   // The number of phases of each EVSE: 1 or 3. Unset or zero stands for 3.
   int32 phases = 18;
+  // These two make a DC charger: the maximum power of each EVSE in watt, and
+  // its maximum voltage, 400 to 1000 V. Both are unset for an AC charger. The
+  // car of a DC charger asks for all the power, so SetDemand gives an error.
+  double dc_power_w = 19;
+  double dc_voltage_v = 20;
 }
 
 // Demand is the power a car draws.

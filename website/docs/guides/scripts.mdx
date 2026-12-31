@@ -38,6 +38,12 @@ Use `wait-for` after `token`: it takes as long as your CSMS needs. Every event i
 | 5 | 1 minute | 60 seconds |
 | 10 | 30 seconds | 60 seconds |
 
+`wait` is a pause that the script makes up, such as a driver who has a coffee, so it can
+be shorter. `wait-for` waits for something real: EVerest or your CSMS has to do it, and
+the speed cannot make them faster. The script goes on as soon as the event comes. The
+60 seconds are only the limit. If the speed cut them to 6 seconds, a CSMS that needs 8
+would fail the script.
+
 EVerest and your CSMS keep real time. So at 10x a charge delivers about a tenth of the
 energy, and sends about a tenth of the meter values.
 

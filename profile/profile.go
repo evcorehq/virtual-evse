@@ -90,6 +90,15 @@ const (
 	unsaid      = 0
 )
 
+// The voltage of a DC charger, in volt. The simulated car has a battery of
+// 400 V, or of 800 V where the charger goes that far, and the highest voltage
+// of a connector for cars is 1000 V (IEC 62196-3).
+const (
+	minDCVoltageV = 400
+	maxDCVoltageV = 1000
+	noPower       = 0
+)
+
 // NominalVoltage is the voltage between a phase and the neutral of the
 // simulated grid, in volt (EVerest's YetiSimulator).
 const NominalVoltage = 230
@@ -152,12 +161,18 @@ type Profile struct {
 	// ConnectorType is the EVerest connector type of every connector, for
 	// example "cType2". It has no quote, backslash or control character.
 	ConnectorType string
-	// MaxCurrentA is the maximum current per phase of each EVSE, in ampere.
-	// It is at least 0.1.
+	// MaxCurrentA is the maximum current of each EVSE, in ampere: per phase
+	// with AC, of the cable with DC. It is at least 0.1.
 	MaxCurrentA float64
 	// Phases is the number of phases of each EVSE: 1 or 3. Zero stands for
-	// 3.
+	// 3. A DC charger has three, on the side of the grid.
 	Phases int
+	// DCPowerW and DCVoltageV make a DC charger: the maximum power of each
+	// EVSE in watt, and its maximum voltage, 400 to 1000 V. Both are zero for
+	// an AC charger. The simulated car of a DC charger asks for all the power
+	// (ISO 15118-2).
+	DCPowerW   float64
+	DCVoltageV float64
 	// Vendor, Model and FirmwareVersion are reported in BootNotification.
 	// Vendor and Model have 1 to 20 bytes, FirmwareVersion 1 to 50. With
 	// OCPP 1.6 they have only printable ASCII characters. Any other one takes
@@ -215,6 +230,9 @@ func (p Profile) PhaseCount() int {
 	return p.Phases
 }
 
+// IsDC reports whether the station charges with direct current.
+func (p Profile) IsDC() bool { return p.DCPowerW > noPower }
+
 // Validate checks the profile. It returns an error that wraps
 // [ErrInvalidProfile] and names the first wrong field, or nil.
 func (p Profile) Validate() error {
@@ -229,6 +247,7 @@ func (p Profile) Validate() error {
 		p.checkCertificateNames,
 		p.checkEVSEs,
 		p.checkPhases,
+		p.checkDC,
 		p.checkBootFields,
 		p.checkMeterInterval,
 	}
@@ -380,6 +399,23 @@ func (p Profile) checkPhases() error {
 		return nil
 	default:
 		return invalid("Phases", "%d is not 1 or 3", p.Phases)
+	}
+}
+
+func (p Profile) checkDC() error {
+	switch {
+	case p.DCPowerW == noPower && p.DCVoltageV == noPower:
+		return nil
+	case !(p.DCPowerW > noPower && p.DCPowerW <= math.MaxInt32):
+		return invalid("DCPowerW", "%g is not a power above 0, up to %d W",
+			p.DCPowerW, math.MaxInt32)
+	case !(p.DCVoltageV >= minDCVoltageV && p.DCVoltageV <= maxDCVoltageV):
+		return invalid("DCVoltageV", "%g is not %d to %d", p.DCVoltageV,
+			minDCVoltageV, maxDCVoltageV)
+	case p.PhaseCount() != ThreePhases:
+		return invalid("Phases", "a DC charger needs %d", ThreePhases)
+	default:
+		return nil
 	}
 }
 

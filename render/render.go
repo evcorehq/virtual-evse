@@ -151,6 +151,7 @@ type managerData struct {
 	Dir                   string
 	CSMSRootFile          string
 	CertificateDir        string
+	DC                    *dcData
 }
 
 // Ampere values carry one decimal, as in the upstream configs.
@@ -170,10 +171,19 @@ const noInterval = 0
 // firstEVSE is the number of the first EVSE.
 const firstEVSE = 1
 
+// fuse is the current per phase that an EVSE can take from the grid.
+func fuse(prof profile.Profile) float64 {
+	if prof.IsDC() {
+		return dcGridA(prof)
+	}
+
+	return prof.MaxCurrentA
+}
+
 // gridLimit is the fuse limit of the grid connection point: every EVSE at
 // its maximum current.
 func gridLimit(prof profile.Profile) string {
-	return formatAmpere(prof.MaxCurrentA * float64(prof.EVSEs))
+	return formatAmpere(fuse(prof) * float64(prof.EVSEs))
 }
 
 // maxPilotA is the most current that the control pilot can offer to a car in
@@ -183,6 +193,10 @@ const maxPilotA = 80
 // boardLimit is the current that the simulated power board allows. Its own
 // default is 32 A.
 func boardLimit(prof profile.Profile) float64 {
+	if prof.IsDC() {
+		return dcGridA(prof)
+	}
+
 	return math.Min(prof.MaxCurrentA, maxPilotA)
 }
 
@@ -205,7 +219,7 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		EVSEs:                 prof.EVSEs,
 		EVSEList:              make([]int, prof.EVSEs),
 		ConnectorType:         prof.ConnectorType,
-		MaxCurrentA:           formatAmpere(prof.MaxCurrentA),
+		MaxCurrentA:           formatAmpere(fuse(prof)),
 		GridLimitA:            gridLimit(prof),
 		Phases:                prof.PhaseCount(),
 		BoardLimitA:           formatAmpere(boardLimit(prof)),
@@ -218,6 +232,7 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		Dir:                   dir,
 		CSMSRootFile:          CSMSRootFile,
 		CertificateDir:        CertificateDir,
+		DC:                    dcOf(prof),
 	}
 
 	// EVerest numbers EVSEs from 1.
@@ -233,7 +248,8 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		data.DeviceModelConfigPath = path.Join(dir, ComponentConfigDir)
 	}
 
-	tmpl, err := template.New(ManagerFile).Parse(managerTemplate)
+	tmpl, err := template.New(ManagerFile).
+		Funcs(template.FuncMap{"link": link}).Parse(managerTemplate)
 	if err != nil {
 		return nil, fmt.Errorf("render manager: %w", err)
 	}
@@ -287,12 +303,21 @@ const (
 )
 
 // limitAmps returns the current of an EVSE in whole ampere, rounded up. The
-// fuse of the EVSE has the exact limit.
+// fuse of the EVSE has the exact limit. A limit of the CSMS counts for what a
+// DC charger gives, not for what it takes from the grid.
 func limitAmps(prof profile.Profile) int {
+	if prof.IsDC() {
+		return int(math.Ceil(dcGridA(prof) * efficiency))
+	}
+
 	return int(math.Ceil(boardLimit(prof)))
 }
 
 func limitWatts(prof profile.Profile) int {
+	if prof.IsDC() {
+		return int(math.Ceil(prof.DCPowerW))
+	}
+
 	return int(math.Ceil(boardLimit(prof) * profile.NominalVoltage *
 		float64(prof.PhaseCount())))
 }
@@ -343,6 +368,9 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 	}
 
 	config := map[string]any{
+		"SmartCharging": map[string]any{
+			"ChargingScheduleAllowedChargingRateUnit": rateUnits(prof),
+		},
 		"Internal": internal,
 		"Core":     core,
 		"Security": security,

@@ -86,6 +86,8 @@ func newWithLocalCSMS(t *testing.T, backendName string) error {
 			ConnectorType:     "cType2",
 			MaxCurrentA:       maxA,
 			Phases:            profile.ThreePhases,
+			DCPowerW:          none,
+			DCVoltageV:        none,
 			Vendor:            "evcore",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",

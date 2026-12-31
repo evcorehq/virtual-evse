@@ -24,7 +24,7 @@ ARG GO_IMAGE=golang:1.26@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02
 # the rendered manager YAML uses are built (render/templates).
 FROM ghcr.io/everest/everest-ci/build-kit-base:${EVEREST_CI_VERSION} AS everest
 ARG EVEREST_VERSION
-ARG EVEREST_MODULES="OCPPmulti;EvseManager;Auth;YetiSimulator;EvManager;SlacSimulator;EnergyNode;EnergyManager;EvseSecurity;PersistentStore;System;EvAPI;ocpp_consumer_API;auth_token_provider_API;evse_manager_consumer_API;generic_error_raiser_API"
+ARG EVEREST_MODULES="OCPPmulti;EvseManager;Auth;YetiSimulator;EvManager;SlacSimulator;EnergyNode;EnergyManager;EvseSecurity;PersistentStore;System;EvAPI;ocpp_consumer_API;auth_token_provider_API;evse_manager_consumer_API;generic_error_raiser_API;Evse15118D20;Ev15118;DCSupplySimulator;IMDSimulator;OVMSimulator"
 # The same two fixes as everest-core's own .ci/build-kit/docker/Dockerfile:
 # the base image ships an edm older than everest-core needs, and sdbus-c++
 # needs libsystemd-dev.
@@ -71,7 +71,8 @@ LABEL org.opencontainers.image.source="https://github.com/evcorehq/virtual-evse"
 # needs (backend.ErrProxyName). It comes before dns, so no name server gets
 # such a name.
 RUN apt-get update \
- && apt-get -y install --no-install-recommends libnss-myhostname mosquitto \
+ && apt-get -y install --no-install-recommends iproute2 libcap2-bin \
+      libnss-myhostname mosquitto \
  && rm -rf /var/lib/apt/lists/* \
  && sed -i 's/^hosts:.*/hosts: files myhostname dns/' /etc/nsswitch.conf
 COPY --from=everest /opt/everest /opt/everest
@@ -86,6 +87,11 @@ ENV PATH=/opt/everest/bin:${PATH} \
     EVEREST_PREFIX=/opt/everest \
     EVEREST_VERSION=${EVEREST_VERSION}
 COPY --from=vevse /out/vevse /usr/local/bin/vevse
+# For the link between a DC charger and its car, vevse can change the network
+# of its container, also as another user than root. It works only where docker
+# run has --cap-add NET_ADMIN. Without the e of "+ep" vevse starts elsewhere
+# too.
+RUN setcap cap_net_admin+p /usr/local/bin/vevse
 # One folder per station (vevse serve --data-dir). The API listens on every
 # interface of the container, so publish it on the loopback only, for
 # example `docker run -p 127.0.0.1:50051:50051`: it has no TLS and no auth.

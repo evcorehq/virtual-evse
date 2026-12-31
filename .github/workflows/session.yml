@@ -170,6 +170,17 @@ jobs:
           done
           exit "$failed"
 
+      # DC needs a kernel with IPv6, and the container has a network link
+      # between the car and the charger (ADR 0028).
+      - name: Run a fleet of ultra-fast DC chargers
+        if: matrix.target == 'engine' && matrix.version == '1.6'
+        env:
+          VEVSE_IMAGE: virtual-evse:session
+          CHARGER: ultra-350kw
+          PREFIX: dc
+          SESSIONS: "1"
+        run: rig/fleet.sh out/engine/fleet-dc
+
       # The CSMS signs a certificate for each station and moves it to security
       # profile 3 (ADR 0026). CitrineOS v2.1.0 signs none with OCPP 1.6.
       - name: Run a fleet with certificates of the CSMS

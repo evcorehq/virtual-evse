@@ -18,6 +18,7 @@ func ExampleProfile_Validate() {
 	const (
 		maxCurrentA = 32
 		oneEVSE     = 1
+		notDC       = 0
 	)
 
 	station := profile.Profile{
@@ -30,6 +31,8 @@ func ExampleProfile_Validate() {
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,
 		Phases:            profile.ThreePhases,
+		DCPowerW:          notDC,
+		DCVoltageV:        notDC,
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",

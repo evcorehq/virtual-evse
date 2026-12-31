@@ -26,6 +26,7 @@ each station in a container of its own.
 | [`DefaultBroker`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/backend#DefaultBroker) | DefaultBroker is the broker program of the virtual-evse image. |
 | [`ErrBrokerInUse`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/backend#ErrBrokerInUse) | ErrBrokerInUse is the error Process.Start wraps when another program already serves BrokerAddress, or when the started broker exits. |
 | [`ErrInvalidStation`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/backend#ErrInvalidStation) | ErrInvalidStation is the error that Process.Start wraps when the station misses a required field. |
+| [`ErrNoLink`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/backend#ErrNoLink) | ErrNoLink is the error Process.Start wraps when it cannot make the network link between a DC charger and its car. |
 | [`ErrNoStation`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/backend#ErrNoStation) | ErrNoStation is the error Process.Stop wraps for an unknown name. |
 | [`ErrProxyName`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/backend#ErrProxyName) | ErrProxyName is the error Process.Start wraps when this host cannot look up the proxy in Station Env, the relay of a station. |
 | [`ErrStationExists`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/backend#ErrStationExists) | ErrStationExists is the error Process.Start wraps when a station runs already: the process backend runs one station at a time. |

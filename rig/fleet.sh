@@ -22,6 +22,7 @@
 #                 (default none)
 #   SEED          seed of the cars and the random events (default: a new one)
 #   RAMP          time over which the stations start (default 5s)
+#   CHARGER       type of charger, such as ultra-350kw (ADR 0027, default none)
 #   CSMS_URL      OCPP-J endpoint as a container sees it (default
 #                 ws://host.docker.internal:9000/, the rig's engine)
 #   CONTROL_URL   the target's control adapter (Octane control contract;
@@ -138,6 +139,8 @@ YAML
 	[ -z "${ENROL_CSMS_URL:-}" ] ||
 		echo "enrol-csms-url: \"$ENROL_CSMS_URL\"" >>"$OUT/fleet.yml"
 fi
+
+[ -z "${CHARGER:-}" ] || echo "charger: $CHARGER" >>"$OUT/fleet.yml"
 
 DRAWS=(--seed "${SEED:-0}")
 if [ -n "${CARS:-}" ]; then

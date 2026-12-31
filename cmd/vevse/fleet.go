@@ -632,6 +632,8 @@ func checkIdentity(one fleet.Identity) error {
 		ConnectorType:     anything,
 		MaxCurrentA:       defaultCurrentA,
 		Phases:            profile.ThreePhases,
+		DCPowerW:          noEnd,
+		DCVoltageV:        noEnd,
 		Vendor:            anything,
 		Model:             anything,
 		FirmwareVersion:   anything,

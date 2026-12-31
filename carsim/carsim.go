@@ -46,7 +46,15 @@ const (
 	cmdPause              = "pause"
 	cmdUnplug             = "unplug"
 	cmdFault              = "rcd_current 30"
-	separator             = ";"
+
+	cmdDCStart  = "iso_start_v2g_session dc"
+	cmdDCMatch  = "sleep 1;iso_wait_slac_matched"
+	cmdDCCharge = "iso_wait_pwr_ready;iso_dc_power_on;" +
+		"iso_wait_for_stop 36000"
+	cmdDCStop   = "iso_stop_charging;iso_wait_v2g_session_stopped"
+	cmdDCPause  = "iso_pause_charging;iso_wait_for_resume"
+	cmdDCWakeUp = "iso_start_bcb_toggle 3;iso_wait_pwm_is_running"
+	separator   = ";"
 )
 
 // Command is one message to the simulated car.
@@ -124,10 +132,7 @@ func SetDemand(connectorID int, demand Demand) (Command, error) {
 // Pause stops the car drawing power while it stays plugged in (control
 // pilot back to state B).
 func Pause(connectorID int) Command {
-	return Command{
-		Topic:   mqtt.CarTopic(connectorID, mqtt.CarModifyChargingSession),
-		Payload: list(cmdPause, park),
-	}
+	return modify(connectorID, cmdPause, park)
 }
 
 // Fault makes the car leak 30 mA to earth while it stays plugged in. The
@@ -136,16 +141,42 @@ func Pause(connectorID int) Command {
 // no use here: the simulated station then stays in that state for good
 // (docs/upstream.md).
 func Fault(connectorID int) Command {
-	return Command{
-		Topic:   mqtt.CarTopic(connectorID, mqtt.CarModifyChargingSession),
-		Payload: list(cmdFault, park),
-	}
+	return modify(connectorID, cmdFault, park)
 }
 
 // Unplug disconnects the car.
 func Unplug(connectorID int) Command {
+	return modify(connectorID, cmdUnplug)
+}
+
+// PlugInDC connects the car to a connector of a DC charger. The car talks to
+// the charger (ISO 15118-2), and charges once the session is authorized. It
+// asks for the power that EvManager has in its configuration.
+func PlugInDC(connectorID int) Command {
+	return Command{
+		Topic:   mqtt.CarTopic(connectorID, mqtt.CarExecuteChargingSession),
+		Payload: list(cmdDCMatch, cmdDCStart, cmdDCCharge, park),
+	}
+}
+
+// PauseDC is [Pause] for a car at a DC charger.
+func PauseDC(connectorID int) Command {
+	return modify(connectorID, cmdDCPause)
+}
+
+// ResumeDC makes a car that [PauseDC] paused charge again.
+func ResumeDC(connectorID int) Command {
+	return modify(connectorID, cmdDCWakeUp, cmdDCStart, cmdDCCharge, park)
+}
+
+// UnplugDC ends the charge of a car at a DC charger, and disconnects it.
+func UnplugDC(connectorID int) Command {
+	return modify(connectorID, cmdDCStop, cmdUnplug)
+}
+
+func modify(connectorID int, commands ...string) Command {
 	return Command{
 		Topic:   mqtt.CarTopic(connectorID, mqtt.CarModifyChargingSession),
-		Payload: cmdUnplug,
+		Payload: list(commands...),
 	}
 }

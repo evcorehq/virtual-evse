@@ -7,6 +7,7 @@ package profile_test
 import (
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +39,8 @@ func valid() profile.Profile {
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,
 		Phases:            profile.ThreePhases,
+		DCPowerW:          zero,
+		DCVoltageV:        zero,
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
@@ -167,6 +170,27 @@ func TestValidate_phases(t *testing.T) {
 	}
 }
 
+func TestIsDC(t *testing.T) {
+	t.Parallel()
+
+	const watt, volt = 50_000, 500
+
+	prof := valid()
+	if prof.IsDC() {
+		t.Error("a charger without a DC power is a DC charger")
+	}
+
+	prof.DCPowerW, prof.DCVoltageV = watt, volt
+
+	err := prof.Validate()
+	if err != nil || !prof.IsDC() {
+		t.Errorf("got %v and %t, want a DC charger", err, prof.IsDC())
+	}
+}
+
+// fieldPhases is the name of a field.
+const fieldPhases = "Phases"
+
 type invalidCase struct {
 	field  string
 	change func(*profile.Profile)
@@ -223,8 +247,39 @@ func invalidCases() []invalidCase {
 		{"EVSEs", func(p *profile.Profile) { p.EVSEs = zero }},
 		{"EVSEs", func(p *profile.Profile) { p.EVSEs = tooManyEVSEs }},
 		{"ConnectorType", func(p *profile.Profile) { p.ConnectorType = "" }},
-		{"Phases", func(p *profile.Profile) { p.Phases = twoPhases }},
-		{"Phases", func(p *profile.Profile) { p.Phases = negative }},
+		{fieldPhases, func(p *profile.Profile) { p.Phases = twoPhases }},
+		{fieldPhases, func(p *profile.Profile) { p.Phases = negative }},
+	}
+}
+
+func invalidDC() []invalidCase {
+	const (
+		power, voltage   = "DCPowerW", "DCVoltageV"
+		watt             = 50_000
+		volt             = 500
+		lowVolt, highVol = 399, 1001
+	)
+
+	charger := func(watts, volts float64) func(*profile.Profile) {
+		return func(p *profile.Profile) {
+			p.DCPowerW, p.DCVoltageV = watts, volts
+		}
+	}
+
+	return []invalidCase{
+		{power, charger(negative, volt)},
+		{power, charger(zero, volt)},
+		{power, charger(math.NaN(), volt)},
+		{power, charger(math.Inf(volt), volt)},
+		{power, charger(math.MaxInt32+volt, volt)},
+		{voltage, charger(watt, zero)},
+		{voltage, charger(watt, lowVolt)},
+		{voltage, charger(watt, highVol)},
+		{voltage, charger(watt, math.NaN())},
+		{fieldPhases, func(p *profile.Profile) {
+			charger(watt, volt)(p)
+			p.Phases = profile.SinglePhase
+		}},
 	}
 }
 
@@ -334,7 +389,9 @@ func TestValidate_hidesPassword(t *testing.T) {
 func TestValidate_invalid(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range append(invalidCases(), invalidBootFields()...) {
+	for _, test := range slices.Concat(
+		invalidCases(), invalidDC(), invalidBootFields(),
+	) {
 		prof := valid()
 		test.change(&prof)
 

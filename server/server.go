@@ -806,6 +806,7 @@ func statusOf(err error) error {
 		code = codes.NotFound
 	case errors.Is(err, station.ErrNotRunning),
 		errors.Is(err, station.ErrNoRelay),
+		errors.Is(err, station.ErrDCDemand),
 		errors.Is(err, fleet.ErrNotUp):
 		code = codes.FailedPrecondition
 	case errors.Is(err, context.Canceled):
@@ -830,6 +831,8 @@ func profileOf(prof *vevseapi.Profile) profile.Profile {
 		ConnectorType:     prof.GetConnectorType(),
 		MaxCurrentA:       prof.GetMaxCurrentA(),
 		Phases:            int(prof.GetPhases()),
+		DCPowerW:          prof.GetDcPowerW(),
+		DCVoltageV:        prof.GetDcVoltageV(),
 		Vendor:            prof.GetVendor(),
 		Model:             prof.GetModel(),
 		FirmwareVersion:   prof.GetFirmwareVersion(),

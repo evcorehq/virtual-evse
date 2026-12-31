@@ -23,6 +23,7 @@ const noMeterValues = 0
 const (
     maxCurrentA = 32
     oneEVSE     = 1
+    notDC       = 0
 )
 
 station := profile.Profile{
@@ -35,6 +36,8 @@ station := profile.Profile{
     ConnectorType:     "cType2",
     MaxCurrentA:       maxCurrentA,
     Phases:            profile.ThreePhases,
+    DCPowerW:          notDC,
+    DCVoltageV:        notDC,
     Vendor:            "evcore",
     Model:             "virtual-evse",
     FirmwareVersion:   "0.1",

@@ -38,9 +38,9 @@ of `vevse` pass on Windows too, but nobody has tried the stations there yet.
 
 ## Does it simulate DC charging or ISO 15118?
 
-No, only AC charging without ISO 15118. The largest ready-made type has 43 kW,
-and a profile of your own can have up to 80 A per phase. See the
-[types of charger](./guides/charger-types.mdx). The
+Yes, DC charging up to 350 kW, with a car that talks to the charger over DIN SPEC
+70121 or ISO 15118-2. See the [types of charger](./guides/charger-types.mdx). A card
+starts the charge. Plug & Charge and ISO 15118-20 are not there yet. The
 [roadmap](https://github.com/evcorehq/virtual-evse/blob/main/docs/roadmap.md)
 shows what comes next.
 

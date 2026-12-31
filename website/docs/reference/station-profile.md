@@ -30,8 +30,10 @@ JSON, and a [fleet file](./fleet-file.mdx) holds it as YAML.
 | `basicAuthPassword` | With profiles 1 and 2 | 16 to 40 characters |
 | `evses` | Yes | 1 to 100, with one connector each. A fleet needs 1 |
 | `connectorType` | Yes | An EVerest connector type, such as `cType2` |
-| `maxCurrentA` | Yes | The most current per phase of each EVSE, at least 0.1 A |
-| `phases` | | The phases of each EVSE: 1 or 3, the default |
+| `maxCurrentA` | Yes | The most current of each EVSE, at least 0.1 A: per phase, or of the cable of a DC charger |
+| `phases` | | The phases of each EVSE: 1 or 3, the default. A DC charger needs 3 |
+| `dcPowerW` | | The most power of each EVSE, in watt. It makes a DC charger |
+| `dcVoltageV` | With `dcPowerW` | The highest voltage of a DC charger, 400 to 1000 V |
 | `vendor`, `model` | Yes | For BootNotification, 1 to 20 bytes each |
 | `firmwareVersion` | Yes | For BootNotification, 1 to 50 bytes |
 | `meterInterval` | | The time between two meter values, such as `"10s"`, in whole seconds. Without it a single station sends none, and a station of a fleet sends one every 60 s |
@@ -43,15 +45,19 @@ With OCPP 1.6 the vendor, the model and the firmware version have printable ASCI
 characters only.
 
 [`--charger`](../guides/charger-types.mdx) sets `evses`, `connectorType`,
-`maxCurrentA`, `phases` and `model` for you, and wins over the file.
+`maxCurrentA`, `phases`, `dcPowerW`, `dcVoltageV` and `model` for you, and wins
+over the file.
 
 ## Where this is not OCPP
 
 - With one phase, a station of OCPP 2.0.1 or 2.1 reports `SupplyPhases` 1 for the
   charging station, but EVerest reports 3 for its EVSEs, and three times their
   power.
-- A `maxCurrentA` above 80 A gives a car 80 A, the most that an AC charger can
-  offer.
+- A DC charger reports `SupplyPhases` 3 with OCPP 2.0.1 and 2.1. The
+  specification says 0 for DC. `EVSE.Power` has a `maxLimit` 11% above the power
+  of the charger.
+- With AC, a `maxCurrentA` above 80 A gives a car 80 A, the most that an AC
+  charger can offer.
 - The upper limit of 100 EVSEs is one of virtual-evse. OCPP has none.
 - In OCPP the firmware version is optional. EVerest needs one.
 - In OCPP a certificate request needs the organization name only. EVerest needs the
