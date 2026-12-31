@@ -259,12 +259,10 @@ func (s *Station) Start(ctx context.Context) error {
 // the logs and the OCPP databases, so the next Start boots the same
 // station again. It also ends a restart after a Reset.
 func (s *Station) Stop(ctx context.Context) error {
-	wasRestarting, err := s.endRestart(ctx, (*restart).cut)
+	wasRestarting, err := s.lockIdle(ctx, (*restart).cut)
 	if err != nil {
 		return err
 	}
-
-	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	switch {
@@ -289,12 +287,11 @@ func (s *Station) Stop(ctx context.Context) error {
 // those of [Station.Messages] go on. When Reboot fails, the station is
 // stopped, except for [ErrNotRunning], which changes nothing.
 func (s *Station) Reboot(ctx context.Context) error {
-	_, err := s.endRestart(ctx, func(*restart) {})
+	_, err := s.lockIdle(ctx, func(*restart) {})
 	if err != nil {
 		return err
 	}
 
-	s.mu.Lock()
 	if s.bus == nil {
 		s.mu.Unlock()
 
@@ -725,13 +722,13 @@ func (s *Station) writeFiles() error {
 	}
 
 	err = errors.Join(os.MkdirAll(s.cfg.Dir, dirMode),
-		s.forgetSettings(files), s.removeSettings())
+		s.forgetSettings(files), s.removeSettings(files))
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
 
 	for name, data := range files {
-		err = os.WriteFile(filepath.Join(s.cfg.Dir, name), data, fileMode)
+		err = s.replace(name, data)
 		if err != nil {
 			return fmt.Errorf(wrapStation, err)
 		}

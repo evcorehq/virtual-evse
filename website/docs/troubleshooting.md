@@ -23,7 +23,7 @@ The station has not reached your CSMS. Look for `websocket` in `everest.log`.
 | The CSMS runs on this machine, and listens on `127.0.0.1` only (Linux) | Let it listen on `0.0.0.0`, or on the Docker bridge |
 | The path is missing | Many CSMSs want one, such as `/ocpp/`. The station adds its identity after it |
 | The CSMS does not know the station | Create it there. `vevse fleet list` prints the identities of a fleet |
-| The password is wrong | Set `basicAuthPassword` and `securityProfile`, and restart the station |
+| The password is wrong | Set `basicAuthPassword` and `securityProfile`, and restart the station. With version 0.4.0 and earlier, delete its folder too |
 | The address in the profile changed | See the next section |
 
 ## I changed the address, and nothing happens {#i-changed-the-address-and-nothing-happens}

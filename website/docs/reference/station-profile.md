@@ -47,8 +47,10 @@ ASCII characters only.
 ## When you change the profile
 
 A changed profile applies at the next start of the station. The station keeps its
-state in its folder, `<data-dir>/<station>`. With a changed profile it forgets what
-the CSMS configured, such as variables and passwords. It keeps its transactions.
+state in its folder, `<data-dir>/<station>`. When you change an OCPP setting,
+such as the address or the password, it forgets what the CSMS configured. It
+keeps its transactions. Other changes, such as a new `maxCurrentA`, keep all of it.
 To start with nothing, delete the folder.
 
-Version 0.4.0 and earlier take `csmsUrl` at the first start only.
+Version 0.4.0 and earlier take the OCPP settings, such as `csmsUrl` and
+`basicAuthPassword`, at the first start only.

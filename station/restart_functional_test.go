@@ -24,12 +24,13 @@ const (
 )
 
 // exit ends the last EVerest that the runtime started, as a Reset does.
-func (r *fakeRuntime) exit() {
-	r.mu.Lock()
-	last := r.started[len(r.started)-one]
-	r.mu.Unlock()
+func (r *fakeRuntime) exit() { r.last().OnExit() }
 
-	last.OnExit()
+func (r *fakeRuntime) last() backend.Station {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.started[len(r.started)-one]
 }
 
 func (r *fakeRuntime) starts() int {
@@ -165,6 +166,40 @@ func TestRestart_stopEndsIt(t *testing.T) {
 	}
 }
 
+// EVerest can end while Stop runs. The station is stopped then too, and no
+// restart goes on.
+func TestStop_whileEVerestEnds(t *testing.T) {
+	t.Parallel()
+
+	const rounds = 300
+
+	vevse, runtime, _ := rebootable(t)
+
+	for range rounds {
+		go runtime.last().OnExit()
+
+		err := vevse.Stop(t.Context())
+		if err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+
+		if starts, stops := runtime.starts(), len(runtime.stops()); starts !=
+			stops {
+			t.Fatalf("%d starts and %d stops", starts, stops)
+		}
+
+		err = vevse.Start(t.Context())
+		if err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+	}
+
+	err := vevse.Stop(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A CSMS can send a Reset as soon as it accepts the station, which is before
 // every EVSE is up.
 func TestStart_everestEndsBeforeItIsReady(t *testing.T) {
@@ -249,6 +284,46 @@ func TestStart_changedSettings(t *testing.T) {
 			t.Errorf("%s: database kept: %t, want %t",
 				step.name, keeps, step.keeps)
 		}
+	}
+}
+
+// A start that fails while it writes its files is no changed profile. The next
+// start keeps what the CSMS configured.
+func TestStart_failedWriteKeepsDatabase(t *testing.T) {
+	t.Parallel()
+
+	cfg := testConfig(t, newRuntime(nil), nil)
+	cfg.Dial = func(context.Context) (station.Bus, error) {
+		return testutil.NewBus(twoEVSEs), nil
+	}
+
+	_ = managerOf(t, cfg)
+	config := filepath.Join(cfg.Dir, "config.yaml")
+
+	// A folder in the place of a file makes the write fail.
+	err := errors.Join(os.Remove(config),
+		os.MkdirAll(filepath.Join(config, "x"), folderMode))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	vevse, err := station.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(t.Context())
+	if err == nil {
+		t.Fatal("Start with a folder at config.yaml: want an error")
+	}
+
+	err = os.RemoveAll(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !keepsDatabase(t, cfg) {
+		t.Error("the database is gone after a failed start")
 	}
 }
 

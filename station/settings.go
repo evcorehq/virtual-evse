@@ -12,6 +12,9 @@ import (
 	"github.com/evcorehq/virtual-evse/render"
 )
 
+// partSuffix marks a file that is not complete yet.
+const partSuffix = ".part"
+
 // forgetSettings removes the device model of the station when its settings are
 // not those of the last start, because EVerest would go on with the old ones
 // ([render.DeviceModelDB]). What the CSMS configured is gone then. The
@@ -57,10 +60,14 @@ func settingsFiles() []string {
 	return []string{render.OCPP16File, render.DeviceModelFile}
 }
 
-// removeSettings removes the settings of an earlier start. EVerest would also
-// read those of another OCPP version.
-func (s *Station) removeSettings() error {
+// removeSettings removes the settings of an earlier start that files does not
+// replace: EVerest would also read those of another OCPP version.
+func (s *Station) removeSettings(files render.Files) error {
 	for _, name := range settingsFiles() {
+		if _, isReplaced := files[name]; isReplaced {
+			continue
+		}
+
 		err := s.remove(name)
 		if err != nil {
 			return err
@@ -68,6 +75,19 @@ func (s *Station) removeSettings() error {
 	}
 
 	return nil
+}
+
+// replace writes a file of the station folder in one step. After a failed start
+// the settings are still those of the last one, and hasSettings can trust them.
+func (s *Station) replace(name string, data []byte) error {
+	path := filepath.Join(s.cfg.Dir, name)
+
+	err := os.WriteFile(path+partSuffix, data, fileMode)
+	if err != nil {
+		return err //nolint:wrapcheck // the caller wraps it
+	}
+
+	return os.Rename(path+partSuffix, path) //nolint:wrapcheck // see above
 }
 
 // remove removes a file of the station folder, if it is there.

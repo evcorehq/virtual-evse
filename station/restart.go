@@ -68,25 +68,32 @@ func (s *Station) awaitExit(running context.Context, exited <-chan struct{}) {
 	}
 }
 
-// endRestart waits until a restart that runs has ended, after it did act to
-// it. It reports whether there was one.
-func (s *Station) endRestart(
+// lockIdle locks mu while no restart runs. It does act to each restart that
+// runs, and waits for its end. It reports whether there was one. With an error
+// mu is not locked.
+func (s *Station) lockIdle(
 	ctx context.Context, act func(*restart),
 ) (bool, error) {
-	s.mu.Lock()
-	current := s.restart
-	s.mu.Unlock()
+	wasRestarting := false
 
-	if current == nil {
-		return false, nil
-	}
+	for {
+		s.mu.Lock()
 
-	act(current)
+		current := s.restart
+		if current == nil {
+			return wasRestarting, nil
+		}
 
-	select {
-	case <-current.done:
-		return true, nil
-	case <-ctx.Done():
-		return true, fmt.Errorf(wrapStation, ctx.Err())
+		s.mu.Unlock()
+
+		wasRestarting = true
+
+		act(current)
+
+		select {
+		case <-current.done:
+		case <-ctx.Done():
+			return true, fmt.Errorf(wrapStation, ctx.Err())
+		}
 	}
 }
