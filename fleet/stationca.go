@@ -152,8 +152,15 @@ func (c *StationCA) issue(prof profile.Profile) (profile.Profile, error) {
 
 // WithCertificate returns the profile of a station with a certificate that
 // StationCA issues for it, a new one with each call. Without StationCA it
-// returns prof. [Fleet.Run] does so before it starts a station.
+// returns prof, and with an Enrolment prof with a new password. [Fleet.Run]
+// does so before it starts a station.
 func (p Plan) WithCertificate(prof profile.Profile) (profile.Profile, error) {
+	if p.Enrolment != nil {
+		prof.BasicAuthPassword = newPassword()
+
+		return prof, nil
+	}
+
 	if p.StationCA == nil {
 		return prof, nil
 	}
