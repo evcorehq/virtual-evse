@@ -459,6 +459,34 @@ func TestCalls_typedCard(t *testing.T) {
 	}
 }
 
+// "Stop" shows the last card again, also one from the list of actions.
+func TestCalls_lastCard(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+
+	last := script.Step{Action: script.Token}
+	other := script.Step{Action: script.Token, Token: "BBBB"}
+
+	finish(model, model.act(script.Step{Action: script.Token, Token: "AABB"}))
+	finish(model, model.actAll("another card", script.Script{other}))
+	finish(model, model.actAll("stop", script.Script{last}))
+
+	model.token = noStep()
+	finish(model, model.actAll("both", script.Script{other, last}))
+
+	const showsBBBB = "token BBBB ISO14443"
+
+	want := []string{showsAABB, showsBBBB, showsBBBB, showsBBBB, showsBBBB}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+}
+
 // The steps after a wait do not go to a fleet that replaced the one of the
 // user.
 func TestCalls_otherFleet(t *testing.T) {

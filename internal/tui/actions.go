@@ -491,12 +491,15 @@ func (m *Model) actAll(name string, steps script.Script) tea.Cmd {
 	}
 }
 
-// hasCards tells whether every step for a card has one.
+// hasCards tells whether every step for a card has one. A step without its own
+// takes the last card, also that of a step before it.
 func (m *Model) hasCards(steps script.Script, whom target) bool {
+	first := slices.IndexFunc(steps, func(one script.Step) bool {
+		return one.Action == script.Token
+	})
+
 	return len(whom.singles) == none || m.token.Token != "" ||
-		!slices.ContainsFunc(steps, func(one script.Step) bool {
-			return one.Action == script.Token && one.Token == ""
-		})
+		first < none || steps[first].Token != ""
 }
 
 func (m *Model) doAll(
@@ -504,6 +507,10 @@ func (m *Model) doAll(
 ) tea.Cmd {
 	calls := make([]func(context.Context) error, len(steps))
 	for index, step := range steps {
+		if step.Token != "" {
+			m.token = step // the next step without a card shows it again
+		}
+
 		calls[index] = m.calling(step, whom)
 		if step.Action == script.Wait {
 			calls[index] = m.waitWith(whom, step.Duration)
