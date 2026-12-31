@@ -362,7 +362,7 @@ func cancelDuring(t *testing.T, step string) {
 	}
 }
 
-// A step that does not wait can end the run too.
+// A run that ends while Before tells about a step does not do that step.
 func TestRun_cancelledBetweenSteps(t *testing.T) {
 	t.Parallel()
 
@@ -379,7 +379,11 @@ func TestRun_cancelledBetweenSteps(t *testing.T) {
 
 	err = parseScript(t, "plug-in\npause").Run(ctx, script.Config{
 		Station: fake, EVSE: evse1, Card: ownCard, Clock: clock,
-		Before: func(script.Step) { cancel() },
+		Before: func(step script.Step) {
+			if step.Action == script.Pause {
+				cancel()
+			}
+		},
 	})
 	if !errors.Is(err, context.Canceled) ||
 		!strings.HasPrefix(err.Error(), "line 2: pause") {
