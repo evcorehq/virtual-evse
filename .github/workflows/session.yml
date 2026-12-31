@@ -7,6 +7,7 @@
 # it in the station's OCPP message log. Against the engine, a fleet of 3
 # stations then runs, one of each OCPP version, each in a container of its own.
 # The weekly run and a run by hand use 100 stations. See rig/README.md.
+# The CSMSs, and Codetics OCPP too, also sign the certificates of a fleet.
 name: Session
 
 on:
@@ -47,7 +48,7 @@ on:
       # the gateway and core commits that rig/engine/compose.yaml names.
       rig-ref:
         description: ocpp-conformance branch, tag or commit
-        default: 83e646e526a472d417f127050c01dd90433e9257
+        default: f48d5502402c05979cfee0b5b0bd7f93cbd1fff4
 
       # "1.6 2.0.1 2.1" measures what a station of each version needs.
       fleets:
@@ -91,7 +92,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: evcorehq/ocpp-conformance
-          ref: ${{ inputs.rig-ref || '83e646e526a472d417f127050c01dd90433e9257' }}
+          ref: ${{ inputs.rig-ref || 'f48d5502402c05979cfee0b5b0bd7f93cbd1fff4' }}
           path: rig-checkout
           persist-credentials: false
 
@@ -120,8 +121,8 @@ jobs:
           VEVSE_IMAGE: virtual-evse:session
           TARGET: ${{ matrix.target }}
           OCPP_VERSION: ${{ matrix.version }}
-          # The next step uses the same engine.
-          KEEP_UP: ${{ matrix.target == 'engine' && '1' || '0' }}
+          # The next steps use the same CSMS.
+          KEEP_UP: "1"
         run: rig/session.sh "$TARGET" rig-checkout "out/$TARGET"
 
       # The script of docs/ci.md, in the image as a CI job runs it, with the
@@ -169,6 +170,29 @@ jobs:
           done
           exit "$failed"
 
+      # The CSMS signs a certificate for each station and moves it to security
+      # profile 3 (ADR 0026). CitrineOS v2.1.0 signs none with OCPP 1.6.
+      - name: Run a fleet with certificates of the CSMS
+        if: matrix.version == '2.1'
+        env:
+          VEVSE_IMAGE: virtual-evse:session
+          TARGET: ${{ matrix.target }}
+          ENROL_ROOT_CA: rig-checkout/.cache/rig/tls/ca.pem
+          PREFIX: enrol
+          SESSIONS: "1"
+        run: |
+          case "$TARGET" in
+          engine)
+            export CSMS_URL=wss://host.docker.internal:9443/
+            ;;
+          *)
+            export OCPP=2.0.1,2.1 STATIONS=2
+            export CSMS_URL=wss://host.docker.internal:8444/
+            export ENROL_CSMS_URL=wss://host.docker.internal:8443/
+            ;;
+          esac
+          rig/fleet.sh "out/$TARGET/fleet-enrol"
+
       - name: Write the job summary
         if: always()
         env:
@@ -200,3 +224,66 @@ jobs:
             !out/${{ matrix.target }}/fleet-*/data
             !out/${{ matrix.target }}/fleet-*/vevse
           retention-days: 14
+
+  # Codetics OCPP asks for a second BootNotification at the first connection,
+  # which makes EVerest boot again (docs/upstream.md).
+  codetics:
+    name: Certificates from codetics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the rig of Codetics OCPP
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: evcorehq/octaneadapters
+          ref: 63e607003764bdfcf5de39721431f3f2dd52a019
+          path: adapters-checkout
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: image/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: virtual-evse:session
+          cache-from: type=gha,scope=image-ubuntu-24.04
+
+      - name: Start Codetics OCPP
+        run: |
+          OCTANE_COMMIT="$(cat adapters-checkout/rig/octane.commit)"
+          export OCTANE_COMMIT
+          rig=(docker compose --file adapters-checkout/rig/codetics/compose.yaml
+            --file rig/codetics.yaml)
+          "${rig[@]}" up --detach --wait --build codetics control-adapter
+          "${rig[@]}" cp codetics:/tls/ca.pem ca.pem
+
+      - name: Run a fleet with certificates of the CSMS
+        env:
+          VEVSE_IMAGE: virtual-evse:session
+          CSMS_URL: wss://host.docker.internal:9443/
+          ENROL_ROOT_CA: ca.pem
+          ORGANIZATION: octaneadapters rig
+          PREFIX: enrol
+          SESSIONS: "1"
+        run: rig/fleet.sh out/codetics
+
+      - name: Show the logs of the CSMS
+        if: failure()
+        run: docker logs --tail 300 rig-codetics-codetics-1

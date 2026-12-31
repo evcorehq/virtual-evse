@@ -26,6 +26,13 @@
 #                 ws://host.docker.internal:9000/, the rig's engine)
 #   CONTROL_URL   the target's control adapter (Octane control contract;
 #                 default http://127.0.0.1:8100)
+#   ENROL_ROOT_CA file with the root certificates of the target. With it the
+#                 CSMS signs a certificate for each station, and the sessions
+#                 run with security profile 3 (ADR 0026)
+#   ENROL_CSMS_URL  the endpoint for security profile 2, when it is not
+#                 CSMS_URL
+#   ORGANIZATION  the operator that the target expects in a certificate
+#                 (default evcore conformance rig)
 
 set -euo pipefail
 
@@ -42,6 +49,7 @@ CSMS_URL="${CSMS_URL:-ws://host.docker.internal:9000/}"
 CONTROL_URL="${CONTROL_URL:-http://127.0.0.1:8100}"
 SERVER=127.0.0.1:50061
 DATA="$OUT/data"
+ENROL_ROOT_CA="${ENROL_ROOT_CA:+$(realpath "$ENROL_ROOT_CA")}"
 
 log() { echo "fleet: $*"; }
 
@@ -117,6 +125,19 @@ ramp: $RAMP
 speed: 10
 force: true
 YAML
+if [ -n "$ENROL_ROOT_CA" ]; then
+	sed -i.plain '/^profile:$/r /dev/stdin' "$OUT/fleet.yml" <<YAML
+  securityProfile: 3
+  organizationName: "${ORGANIZATION:-evcore conformance rig}"
+  countryName: ES
+YAML
+	cat >>"$OUT/fleet.yml" <<YAML
+csms-root-ca: "$ENROL_ROOT_CA"
+enrol: "$CONTROL_URL"
+YAML
+	[ -z "${ENROL_CSMS_URL:-}" ] ||
+		echo "enrol-csms-url: \"$ENROL_CSMS_URL\"" >>"$OUT/fleet.yml"
+fi
 
 DRAWS=(--seed "${SEED:-0}")
 if [ -n "${CARS:-}" ]; then
@@ -131,12 +152,19 @@ vevse --output json fleet list --config "$OUT/fleet.yml" |
 	jq --raw-output '.[] | [.station_id, .card, .ocpp_version] | @tsv' \
 		>"$OUT/list.txt"
 while read -r station card version; do
-	put "/v1/stations/$station" "{\"ocppVersion\":\"$version\"}"
+	# The enrolment registers its stations.
+	[ -n "$ENROL_ROOT_CA" ] ||
+		put "/v1/stations/$station" "{\"ocppVersion\":\"$version\"}"
 	# An id token has a type in OCPP 2.x.
 	case "$version" in
-	1.6) put "/v1/id-tokens/$card" '{"status":"Accepted"}' ;;
-	*) put "/v1/id-tokens/$card" '{"status":"Accepted","type":"ISO14443"}' ;;
+	1.6) type="" ;;
+	*) type=',"type":"ISO14443"' ;;
 	esac
+	# The adapters since octaneadapters 0.6 need the OCPP version of a card,
+	# and the older ones refuse it.
+	put "/v1/id-tokens/$card" \
+		"{\"status\":\"Accepted\",\"ocppVersion\":\"$version\"$type}" ||
+		put "/v1/id-tokens/$card" "{\"status\":\"Accepted\"$type}"
 done <"$OUT/list.txt"
 
 mkdir -p "$DATA"
