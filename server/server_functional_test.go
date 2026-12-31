@@ -11,6 +11,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -273,6 +274,12 @@ func TestListStations_states(t *testing.T) {
 
 	got = append(got, states(t, srv)...)
 
+	slow.hasEnded.Store(true)
+
+	got = append(got, states(t, srv)...)
+
+	slow.hasEnded.Store(false)
+
 	go func() {
 		_, err := srv.RebootStation(t.Context(),
 			&vevseapi.RebootStationRequest{StationId: stationID})
@@ -295,8 +302,8 @@ func TestListStations_states(t *testing.T) {
 	got = append(got, states(t, srv)...)
 
 	want := []string{
-		"cp001 starting", "cp001 running", "cp001 rebooting",
-		"cp001 stuck",
+		"cp001 starting", "cp001 running", "cp001 stopped",
+		"cp001 rebooting", "cp001 stuck",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
@@ -743,6 +750,12 @@ type slowStation struct {
 
 	rebooting chan struct{}
 	reboot    chan struct{}
+
+	hasEnded atomic.Bool
+}
+
+func (s *slowStation) HasEnded(context.Context) bool {
+	return s.hasEnded.Load()
 }
 
 func (s *slowStation) Start(context.Context) error {
@@ -798,6 +811,7 @@ func slowServer(t *testing.T, stops ...error) (*server.Server, *slowStation) {
 		Station: nil, starting: make(chan struct{}),
 		start: make(chan struct{}), stops: make(chan error, len(stops)),
 		rebooting: make(chan struct{}), reboot: make(chan struct{}),
+		hasEnded: atomic.Bool{},
 	}
 	for _, err := range stops {
 		slow.stops <- err

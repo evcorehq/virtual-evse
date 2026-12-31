@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/backend"
@@ -175,6 +176,8 @@ type Station struct {
 	// restart is the last boot after EVerest ended by itself. It is nil
 	// without one that runs.
 	restart *restart
+	// hasEnded tells that the last such boot failed.
+	hasEnded atomic.Bool
 
 	// run has the message logs since Start. A reboot does not end it.
 	run *ocppfile.Run
@@ -196,6 +199,7 @@ func New(cfg Config) (*Station, error) {
 		cfg:      cfg,
 		mu:       sync.Mutex{},
 		starting: false,
+		hasEnded: atomic.Bool{},
 		bus:      nil,
 		demand:   map[int]carsim.Demand{},
 		cars:     map[int]bool{},
@@ -240,6 +244,7 @@ func (s *Station) Start(ctx context.Context) error {
 	}
 
 	s.starting = true
+	s.hasEnded.Store(false)
 	s.run = ocppfile.NewRun(s.logDir())
 	s.mu.Unlock()
 
@@ -254,6 +259,11 @@ func (s *Station) Start(ctx context.Context) error {
 
 	return s.finishStart(s.boot(ctx))
 }
+
+// HasEnded reports whether EVerest ended by itself and did not come back, so
+// the station does not run although nobody stopped it. The next Start clears
+// it.
+func (s *Station) HasEnded(context.Context) bool { return s.hasEnded.Load() }
 
 // Stop powers the station off. It keeps the station folder, which holds
 // the logs and the OCPP databases, so the next Start boots the same

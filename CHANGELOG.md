@@ -11,7 +11,8 @@ with the section names of Conventional Changelog. The project follows
 ### BREAKING CHANGES
 
 - `vevseapi.StationServiceClient` and `StationServiceServer` have the new method
-  `ListStations`, so other implementations must add it.
+  `ListStations`, so other implementations must add it. `server.Station` has the
+  new method `HasEnded`.
 
 ### Features
 
@@ -21,7 +22,8 @@ with the section names of Conventional Changelog. The project follows
   (`i`), the load of the machine (`m`) and the summary of the fleet (`c`).
 - A config file fills the form of a new fleet in `vevse tui`.
 - `vevse station list` and the call `ListStations` give every station of the
-  server, with its state.
+  server, with its state. The state is `stopped` when EVerest ended by itself
+  and did not come back.
 - The script action `token` takes a token type: `token 0A1B MacAddress`.
 
 ### Bug Fixes

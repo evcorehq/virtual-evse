@@ -56,9 +56,11 @@ func (m *Model) look() tea.Cmd {
 
 		now, err := m.cfg.Fleets.GetFleet(ctx, &vevseapi.GetFleetRequest{})
 
-		// An older server does not know this call.
-		list, _ := m.cfg.Stations.ListStations(ctx,
+		list, listErr := m.cfg.Stations.ListStations(ctx,
 			&vevseapi.ListStationsRequest{})
+		if isLost(listErr) && !isLost(err) {
+			err = listErr
+		}
 
 		msg := fleetMsg{
 			fleet: now.GetFleet(), stations: list.GetStations(),
@@ -134,6 +136,13 @@ func (m *Model) askMachine() tea.Cmd {
 // isNoFleet tells if the server answered that no fleet runs.
 func isNoFleet(err error) bool {
 	return status.Code(err) == codes.NotFound
+}
+
+// isLost tells that the server gave no answer. Without a fleet there is one,
+// and an older server does not know every call.
+func isLost(err error) bool {
+	return err != nil && !isNoFleet(err) &&
+		status.Code(err) != codes.Unimplemented
 }
 
 // reason returns an error without the words of gRPC around it.

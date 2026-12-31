@@ -321,16 +321,19 @@ func (m *Model) setFleet(msg fleetMsg) {
 		return
 	}
 
-	before := m.all()
+	before, inFleet := m.all(), len(m.fleet.GetStations())
 	m.asked, m.lost, m.fleet = true, "", msg.fleet
 	m.machine = msg.machine
 	m.setSingles(msg.stations)
 
-	// An open question names the stations that it was asked for.
-	if m.menu != nil && !m.menu.isText && !slices.EqualFunc(before, m.all(),
-		func(before, now *vevseapi.FleetStation) bool {
-			return before.GetStationId() == now.GetStationId()
-		}) {
+	// An open question names the stations that it was asked for. Those of the
+	// fleet come first, so their number tells when one joined or left it.
+	isSame := inFleet == len(m.fleet.GetStations()) &&
+		slices.EqualFunc(before, m.all(),
+			func(before, now *vevseapi.FleetStation) bool {
+				return before.GetStationId() == now.GetStationId()
+			})
+	if m.menu != nil && !m.menu.isText && !isSame {
 		m.menu = nil
 	}
 

@@ -51,6 +51,7 @@ type Station interface {
 	NetworkUp() error
 	PresentToken(evse int, token station.Token) error
 	Reboot(ctx context.Context) error
+	HasEnded(ctx context.Context) bool
 	Events(ctx context.Context) (<-chan station.Event, error)
 	Messages(ctx context.Context) (<-chan station.Message, error)
 }
@@ -195,28 +196,33 @@ const (
 	stateRebooting = "rebooting"
 	// stateStuck means that a stop failed.
 	stateStuck = "stuck"
+	// stateStopped means that EVerest ended by itself and did not come back.
+	stateStopped = "stopped"
 )
+
+// endedLimit bounds how long the stations have to say whether they ended. One
+// in a container can hang, and the list must not wait for it.
+const endedLimit = 500 * time.Millisecond
 
 // ListStations returns every station that the server knows, by identity.
 func (s *Server) ListStations(
-	context.Context, *vevseapi.ListStationsRequest,
+	ctx context.Context, _ *vevseapi.ListStationsRequest,
 ) (*vevseapi.ListStationsResponse, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	list, running := s.list()
 
-	list := make([]*vevseapi.StationInfo, unsetCount, len(s.stations))
+	ctx, cancel := context.WithTimeout(ctx, endedLimit)
+	defer cancel()
 
-	for _, stationID := range slices.Sorted(maps.Keys(s.stations)) {
-		found := s.stations[stationID]
-		list = append(list, &vevseapi.StationInfo{
-			StationId:   stationID,
-			OcppVersion: string(found.setup.Profile.OCPPVersion),
-			State:       found.state(),
-			Evses:       number(found.setup.Profile.EVSEs),
-			Relay:       found.setup.Relay,
-			InFleet:     found.inFleet,
+	var asking sync.WaitGroup
+	for info, vevse := range running {
+		asking.Go(func() {
+			if vevse.HasEnded(ctx) {
+				info.State = stateStopped
+			}
 		})
 	}
+
+	asking.Wait()
 
 	return &vevseapi.ListStationsResponse{Stations: list}, nil
 }
@@ -444,6 +450,36 @@ func (s *Server) StopAll(ctx context.Context) error {
 	s.mu.Unlock()
 
 	return s.stopEach(ctx, running)
+}
+
+// list returns every station, and those that run as far as the server knows.
+func (s *Server) list() (
+	[]*vevseapi.StationInfo, map[*vevseapi.StationInfo]Station,
+) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	list := make([]*vevseapi.StationInfo, unsetCount, len(s.stations))
+	running := map[*vevseapi.StationInfo]Station{}
+
+	for _, stationID := range slices.Sorted(maps.Keys(s.stations)) {
+		found := s.stations[stationID]
+		info := &vevseapi.StationInfo{
+			StationId:   stationID,
+			OcppVersion: string(found.setup.Profile.OCPPVersion),
+			State:       found.state(),
+			Evses:       number(found.setup.Profile.EVSEs),
+			Relay:       found.setup.Relay,
+			InFleet:     found.inFleet,
+		}
+		list = append(list, info)
+
+		if info.GetState() == stateRunning {
+			running[info] = found.station
+		}
+	}
+
+	return list, running
 }
 
 // stopEach stops the stations, some at a time, and forgets them. It keeps

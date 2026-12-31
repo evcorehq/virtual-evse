@@ -45,6 +45,8 @@ type server struct {
 	hasFleet bool
 	// singles are the stations outside the fleet.
 	singles []*vevseapi.StationInfo
+	// listErr is the answer to ListStations, or nil.
+	listErr error
 
 	mu    sync.Mutex // actions on several stations come together
 	asked []string
@@ -53,7 +55,7 @@ type server struct {
 func (s *server) ListStations(
 	context.Context, *vevseapi.ListStationsRequest,
 ) (*vevseapi.ListStationsResponse, error) {
-	return &vevseapi.ListStationsResponse{Stations: s.singles}, nil
+	return &vevseapi.ListStationsResponse{Stations: s.singles}, s.listErr
 }
 
 func (s *server) StartStation(
@@ -498,4 +500,85 @@ func wantShown(t *testing.T, model *Model, texts ...string) {
 			t.Errorf("screen does not show %q:\n%s", text, shown)
 		}
 	}
+}
+
+// Without an answer the stations stay on the screen, with their marks. An
+// older server does not know the call.
+func TestCalls_noList(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, " ")
+
+	fake.listErr = status.Error(codes.Unavailable, "too busy")
+
+	finish(model, model.look())
+	wantShown(t, model, newID, "no answer")
+
+	if !model.marked[newID] {
+		t.Error("the mark is gone")
+	}
+
+	fake.listErr = status.Error(codes.Unimplemented, "unknown")
+
+	finish(model, model.look())
+	wantShown(t, model, "No station runs.")
+}
+
+// A station can start again with fewer EVSEs than before.
+func TestCalls_fewerEVSEs(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 2},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, "e")
+	wantShown(t, model, "2 of 2")
+
+	fake.singles[0].Evses = 1
+
+	finish(model, model.look())
+	wantShown(t, model, "1 of 1")
+}
+
+// The answer to a question is for the stations that it was asked for, also
+// when a station joins the fleet in the meantime.
+func TestCalls_joinsFleet(t *testing.T) {
+	t.Parallel()
+
+	alone := testFleet(1)
+	joined := testFleet(2)
+	model := newTestModel(t)
+	model.Update(fleetMsg{fleet: alone, stations: []*vevseapi.StationInfo{
+		{StationId: cp1, InFleet: true}, {StationId: cp2},
+	}})
+	typed(model, " r")
+
+	if model.menu == nil {
+		t.Fatal("no question")
+	}
+
+	model.Update(fleetMsg{fleet: joined, stations: []*vevseapi.StationInfo{
+		{StationId: cp1, InFleet: true}, {StationId: cp2, InFleet: true},
+	}})
+
+	if model.menu != nil {
+		t.Error("the question is still open")
+	}
+}
+
+// A window shows the whole of its longest line.
+func TestOpenText_longLine(t *testing.T) {
+	t.Parallel()
+
+	line := strings.Repeat("x", 90) + "END"
+	model := newTestModel(t)
+	model.openText("Long", []string{line})
+	wantShown(t, model, line)
 }

@@ -59,6 +59,7 @@ func (s *Station) awaitExit(running context.Context, exited <-chan struct{}) {
 	}
 
 	_ = s.finishStart(err) // the station is stopped then, as callers see
+	s.hasEnded.Store(err != nil)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

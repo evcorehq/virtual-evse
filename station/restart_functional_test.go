@@ -169,6 +169,50 @@ func TestRestart_stopEndsIt(t *testing.T) {
 	}
 }
 
+// failingRuntime starts EVerest once only.
+type failingRuntime struct{ *fakeRuntime }
+
+func (r *failingRuntime) Start(
+	ctx context.Context, vevse backend.Station,
+) error {
+	err := r.fakeRuntime.Start(ctx, vevse)
+	if r.starts() == oneStart {
+		return err
+	}
+
+	return errFake
+}
+
+func TestHasEnded(t *testing.T) {
+	t.Parallel()
+
+	runtime := &failingRuntime{fakeRuntime: newRuntime(nil)}
+
+	vevse, err := station.New(testConfig(t, runtime,
+		newFakeBus(readyModules()...)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = vevse.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if vevse.HasEnded(t.Context()) {
+		t.Error("the station ended after its start")
+	}
+
+	runtime.exit()
+	await(t, "the station has ended", func() bool {
+		return vevse.HasEnded(t.Context())
+	})
+
+	if !errors.Is(vevse.Stop(t.Context()), station.ErrNotRunning) {
+		t.Error("Stop: want ErrNotRunning")
+	}
+}
+
 // EVerest can end while Stop runs. The station is stopped then too, and no
 // restart goes on.
 func TestStop_whileEVerestEnds(t *testing.T) {

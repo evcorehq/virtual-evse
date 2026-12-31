@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -49,6 +50,13 @@ func (m *Model) setSingles(stations []*vevseapi.StationInfo) {
 			})
 		}
 	}
+
+	// A station can start again with fewer EVSEs.
+	maps.DeleteFunc(m.evses, func(stationID string, evse int) bool {
+		info := m.known[stationID]
+
+		return info != nil && evse > int(info.GetEvses())
+	})
 
 	if m.known[m.started] != nil {
 		m.selected, m.started = m.started, ""

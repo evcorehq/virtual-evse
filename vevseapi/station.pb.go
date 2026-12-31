@@ -619,7 +619,8 @@ type StationInfo struct {
 	StationId   string                 `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	OcppVersion string                 `protobuf:"bytes,2,opt,name=ocpp_version,json=ocppVersion,proto3" json:"ocpp_version,omitempty"`
 	// "starting", "running" or "rebooting", or "stuck" when a stop failed, so a
-	// part of it can still run. Call StopStation again then.
+	// part of it can still run. Call StopStation again then. "stopped" when
+	// EVerest ended by itself and did not come back: StopStation frees the name.
 	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
 	// The number of its EVSEs.
 	Evses int32 `protobuf:"varint,4,opt,name=evses,proto3" json:"evses,omitempty"`

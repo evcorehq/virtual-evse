@@ -204,7 +204,8 @@ message StationInfo {
   string station_id = 1;
   string ocpp_version = 2;
   // "starting", "running" or "rebooting", or "stuck" when a stop failed, so a
-  // part of it can still run. Call StopStation again then.
+  // part of it can still run. Call StopStation again then. "stopped" when
+  // EVerest ended by itself and did not come back: StopStation frees the name.
   string state = 3;
   // The number of its EVSEs.
   int32 evses = 4;

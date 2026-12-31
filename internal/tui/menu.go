@@ -58,7 +58,7 @@ func (m *Model) openMenu(title string, choices []choice) {
 
 // openText opens a window with lines, as wide as they need.
 func (m *Model) openText(title string, lines []string) {
-	const cursorWidth = 2
+	const cursorWidth = 3 // its column, and the space of each cell
 
 	width := windowWidth
 	rows := make([]table.Row, len(lines))

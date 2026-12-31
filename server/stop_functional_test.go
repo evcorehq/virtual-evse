@@ -274,7 +274,7 @@ func slowStationWith(stops ...error) *slowStation {
 	slow := &slowStation{
 		Station: nil, starting: make(chan struct{}),
 		start: make(chan struct{}), stops: make(chan error, len(stops)),
-		rebooting: nil, reboot: nil,
+		rebooting: nil, reboot: nil, hasEnded: atomic.Bool{},
 	}
 	close(slow.start)
 
