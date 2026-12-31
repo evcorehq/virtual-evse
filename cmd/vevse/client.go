@@ -24,6 +24,7 @@ const (
 	defaultTokenTyp = "ISO14443"
 	firstEVSE       = 1
 	flagStation     = "station"
+	cmdList         = "list"
 )
 
 // target is a station and an EVSE, from the flags.
@@ -186,7 +187,7 @@ func newStationStart(opts *options) *cobra.Command {
 
 func newStationList(opts *options) *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
+		Use:   cmdList,
 		Short: "Print every station of the server, also those of a fleet",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

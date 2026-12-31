@@ -171,11 +171,14 @@ const OPERATIONS = [
   {does: 'Start a fleet', key: 'n', command: 'vevse fleet start'},
   {does: 'Read the state, and the answers of your CSMS', key: '1, 2, 3', command: 'vevse fleet status'},
   {does: 'Read the OCPP messages of a station', key: '0', command: 'vevse messages'},
+  {does: 'Pick what happens from a list', key: 'A', command: 'vevse run, with a script'},
   {does: 'Plug in, unplug', key: 'p, u', command: 'vevse fleet do plug-in, unplug'},
   {does: 'Show a card', key: 't', command: 'vevse fleet do token'},
   {does: 'Change the power, pause, resume', key: ':', command: 'vevse fleet do demand, pause, resume'},
   {does: 'Leak current to earth', key: 'f', command: 'vevse fleet do car-fault'},
   {does: 'Cut the network, bring it back', key: 'n, N', command: 'vevse fleet do network-down, network-up'},
+  {does: 'Slow down or break the network', key: 'A', command: 'vevse network degrade'},
+  {does: 'Press the emergency stop, jam the cable lock', key: 'A', command: 'vevse fault raise'},
   {does: 'Cut the power', key: 'r', command: 'vevse fleet do reboot'},
   {does: 'One action on many stations', key: 'space, a', command: 'vevse fleet do … --station, --all'},
   {does: 'Run a script on one station', key: 'R', command: 'vevse run'},
@@ -387,6 +390,23 @@ export default function Home(): ReactNode {
         </Section>
         <Section
           alt
+          kicker="By hand"
+          title="Pick what happens to one charger. Watch your CSMS react."
+          lede="A list has everything that can happen at a charger: start and stop a session, leave the cable in, jam its lock, show another card, press the emergency stop, crash, or make the network slow, silent or unstable. Press enter or click."
+        >
+          <Recording
+            name="actions"
+            title="vevse tui, then A"
+            alt="The list of actions next to the OCPP messages of a station. A session starts, somebody presses the emergency stop and releases it, and then the cable stays locked after the stop."
+            caption="A session with an emergency stop, and a cable that stays locked at the end. OCPP 2.0.1."
+          />
+          <p>
+            <Link to="/docs/guides/terminal-interface#do-anything-to-one-charger-a">
+              Do anything to one charger
+            </Link>
+          </p>
+        </Section>
+        <Section
           kicker="Faults"
           title="Pull the network cable. See what arrives later."
           lede="A real station goes on without its CSMS, and sends everything when the connection is back. Cut the network or the power, show a wrong card, or leak current to earth."

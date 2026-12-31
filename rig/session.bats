@@ -30,6 +30,9 @@ version) [ -s "$FOLDER" ] ;; # the server is up
   logs="$(cat "$FOLDER")/VEVSE16/ocpp-logs"
   mkdir -p "$logs" && touch "$logs/boot.log" ;;
 events*) echo events >>"$CALLS" ;;
+"fault raise"*)
+  [ -n "${QUIET:-}" ] ||
+    echo CX008 CX001 >>"$(cat "$FOLDER")/VEVSE16/ocpp-logs/boot.log" ;;
 esac
 SH
   # go build -o <program> <package>, or go run <sessioncheck> ... <logs>
@@ -69,6 +72,12 @@ stand_in() {
   [ "${status}" -eq 1 ]
   [ ! -e "${OUT}/result.txt" ]
   [[ "$(cat "${OUT}/steps.txt")" != *pass* ]]
+}
+
+@test "a fault that the CSMS does not get fails the run" {
+  CSMS_URL=ws://csms/ QUIET=1 run bash "${SCRIPT}" none "${RIG}" "${OUT}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"does not report CX008"* ]]
 }
 
 @test "the events are read from a station that is there" {

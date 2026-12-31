@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/evcorehq/virtual-evse/internal/tui"
+	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -17,31 +19,70 @@ import (
 )
 
 func newTUI(opts *options) *cobra.Command {
-	var plan planFlags
+	var (
+		plan  planFlags
+		cards []string
+	)
 
 	cmd := &cobra.Command{
 		Use:   "tui",
 		Short: "Show and drive the stations of a server in the terminal",
 		Long: "tui shows the stations of vevse serve, single ones and a " +
 			"fleet. It does what the other commands do. Press ? for the " +
-			"keys. The flags fill the form that starts a fleet. The " +
+			"keys, and A for the list of what can happen at a charger. The " +
+			"flags fill the form that starts a fleet. The " +
 			"stations go on after you quit, but a script that you run on " +
 			"one of them ends.",
 		Args: cobra.NoArgs,
 	}
 	plan.all(cmd, noEnd)
+
+	// The form of a fleet has the flags of the plan only.
+	form := pflag.NewFlagSet("", pflag.ContinueOnError)
+	form.AddFlagSet(cmd.LocalNonPersistentFlags())
+
+	cmd.Flags().StringArrayVar(&cards, "card", []string{"unknown=DEADBEEF"},
+		"card for the list of actions, as NAME=ID, such as "+
+			"expired=04A1B2C3; you can repeat it")
+
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		named, err := readCards(cards)
+		if err != nil {
+			return err
+		}
+
 		conn, closeConn, err := opts.connect(cmd.Context())
 		if err != nil {
 			return err
 		}
 		defer closeConn()
 
-		return showTUI(cmd.Context(), tuiConfig(conn, opts.address(),
-			cmd.LocalNonPersistentFlags(), &plan))
+		cfg := tuiConfig(conn, opts.address(), form, &plan)
+		cfg.Named = named
+
+		return showTUI(cmd.Context(), cfg)
 	}
 
 	return cmd
+}
+
+// readCards reads the --card flags. The ID can have its type after a space.
+func readCards(flags []string) ([]tui.NamedCard, error) {
+	var named []tui.NamedCard
+
+	for _, flag := range flags {
+		name, card, _ := strings.Cut(flag, "=")
+
+		_, err := script.ParseStep(string(script.Token) + " " + card)
+		if err != nil || name == "" || strings.TrimSpace(card) == "" {
+			return nil, fmt.Errorf("%w: --card %q is not NAME=ID", errUsage,
+				flag)
+		}
+
+		named = append(named, tui.NamedCard{Name: name, Card: card})
+	}
+
+	return named, nil
 }
 
 // tuiConfig makes the forms from the flags of the commands, so the terminal
@@ -73,6 +114,7 @@ func tuiConfig(
 			}),
 		Status:  statusText,
 		Summary: lastText,
+		Named:   nil,
 	}
 }
 
@@ -137,12 +179,12 @@ func stationForm() tui.Form[*vevseapi.StartStationRequest] {
 
 func scriptForm() tui.Form[tui.Run] {
 	var (
-		script runFlags
-		path   string
+		flags runFlags
+		path  string
 	)
 
 	cmd := &cobra.Command{}
-	script.flags(cmd)
+	flags.flags(cmd)
 	cmd.Flags().StringVar(&path, "file", "",
 		"script, one action per line, such as examples/session.txt")
 
@@ -153,8 +195,8 @@ func scriptForm() tui.Form[tui.Run] {
 		}
 
 		return tui.Run{
-			Name: filepath.Base(path), Steps: steps, EVSE: int(script.evse),
-			Card: script.card, Speed: script.speed,
+			Name: filepath.Base(path), Steps: steps, EVSE: int(flags.evse),
+			Card: flags.card, Speed: flags.speed,
 		}, nil
 	})
 }

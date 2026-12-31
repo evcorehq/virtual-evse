@@ -19,6 +19,7 @@ import (
 
 	"github.com/evcorehq/virtual-evse/carsim"
 	"github.com/evcorehq/virtual-evse/container"
+	"github.com/evcorehq/virtual-evse/fault"
 	"github.com/evcorehq/virtual-evse/internal/testutil"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/server"
@@ -333,13 +334,47 @@ func TestStation_actions(t *testing.T) {
 	}
 }
 
+func TestStation_faults(t *testing.T) {
+	t.Parallel()
+
+	docker, _ := inside(t)
+	vevse, _ := started(t, docker)
+
+	err := vevse.RaiseFault(evse1, fault.Tilt)
+	got, listErr := vevse.Faults()
+	want := []station.FaultAt{{EVSE: evse1, Fault: fault.Tilt}}
+
+	if err != nil || listErr != nil || !slices.Equal(got, want) {
+		t.Errorf("got %v, %v, %v, want %v", got, err, listErr, want)
+	}
+
+	err = vevse.ClearFault(evse1, "")
+	got, listErr = vevse.Faults()
+
+	if err != nil || listErr != nil || !slices.Equal(got, nil) {
+		t.Errorf("after the clear: got %v, %v, %v", got, err, listErr)
+	}
+}
+
 func TestStation_network(t *testing.T) {
 	t.Parallel()
 
 	docker, _ := inside(t)
 	vevse, _ := started(t, docker)
 
-	err := errors.Join(vevse.NetworkDown(), vevse.NetworkUp())
+	bad := station.Network{
+		Delay: time.Second, BytesPerSecond: maxA, BreakEvery: time.Minute,
+		IsSilent: true,
+	}
+
+	err := vevse.DegradeNetwork(bad)
+	got, stateErr := vevse.NetworkState()
+
+	if err != nil || stateErr != nil || got.Network != bad || got.IsDown {
+		t.Errorf("got %+v, %v, %v, want %+v", got, err, stateErr, bad)
+	}
+
+	err = errors.Join(vevse.NetworkDown(), vevse.NetworkUp())
 	if err != nil {
 		t.Error(err)
 	}

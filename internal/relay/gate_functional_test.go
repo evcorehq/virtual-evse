@@ -5,11 +5,22 @@
 package relay
 
 import (
+	"context"
 	"net"
 	"testing"
 	"testing/synctest"
 	"time"
 )
+
+// overLine returns the side of the relay of a connection to a station.
+func overLine(t *testing.T, conn net.Conn) *slowConn {
+	t.Helper()
+
+	ctx, end := context.WithCancel(t.Context())
+	t.Cleanup(end)
+
+	return &slowConn{Conn: conn, line: newLine(), ctx: ctx, end: end}
+}
 
 // A cut also ends the connection of a station that reads nothing, while the
 // relay has bytes of the CSMS for it.
@@ -17,9 +28,10 @@ func TestGate_shutWhileTheStationReadsNothing(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		station, stationSide := net.Pipe()
+		station, end := net.Pipe()
+		stationSide := overLine(t, end)
 		csms, csmsSide := net.Pipe()
-		passing := newGate()
+		passing := newGate(newLine())
 
 		if !passing.keep(csmsSide, stationSide, passing.count()) {
 			t.Fatal("the network is down")
@@ -58,8 +70,9 @@ func TestGate_shutWhileTheStationReadsNothing(t *testing.T) {
 func TestGate_cutWhileConnecting(t *testing.T) {
 	t.Parallel()
 
-	station, csms := net.Pipe()
-	passing := newGate()
+	end, csms := net.Pipe()
+	station := overLine(t, end)
+	passing := newGate(newLine())
 
 	before := passing.count()
 	passing.shut()

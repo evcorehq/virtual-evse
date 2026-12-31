@@ -89,6 +89,8 @@ func (m *Model) draw(one box) *lipgloss.Layer {
 		drawn = m.stationsPanel()
 	case eventsPane:
 		drawn = m.eventsPanel()
+	case actionsPane:
+		drawn = m.actionsPanel(one.width)
 	case detailPane:
 		drawn = m.detailPanel()
 	case mainPane:
@@ -268,11 +270,15 @@ func (m *Model) shortHelp() []key.Binding {
 	switch {
 	case m.isEmpty():
 		return []key.Binding{m.keys.station, m.keys.start, m.keys.menu}
+	case m.focus == actionsPane:
+		return []key.Binding{
+			m.keys.move, m.keys.pick, m.keys.do, m.keys.back, m.keys.menu,
+		}
 	case m.focus == mainPane:
 		return []key.Binding{m.keys.move, m.keys.back, m.keys.menu}
 	default:
 		return []key.Binding{
-			m.keys.move, m.keys.panel, m.keys.open, m.keys.menu,
+			m.keys.move, m.keys.open, m.keys.act, m.keys.menu,
 		}
 	}
 }

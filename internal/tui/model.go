@@ -40,6 +40,16 @@ type Config struct {
 	// Status returns the state of a fleet as text, and Summary that of a
 	// fleet that stopped.
 	Status, Summary func(*vevseapi.Fleet) string
+	// Named are the cards that the list of actions offers by name.
+	Named []NamedCard
+}
+
+// NamedCard is a card that the CSMS knows in some way, such as an expired one.
+type NamedCard struct {
+	Name string
+	// Card is the ID, and after a space its type if it has another one than
+	// ISO14443.
+	Card string
 }
 
 // notice is the last news about a call of the user.
@@ -90,7 +100,11 @@ type Model struct {
 	selected string
 	marked   map[string]bool
 
-	stations, events, answers table.Model
+	stations, events, answers, actions table.Model
+	// picked are the names of the actions that run together, in their order.
+	picked []string
+	// now tells the faults and the network of the station for the actions.
+	now conditions
 	// then goes on with an action once the user typed a card.
 	then func() tea.Cmd
 	// aim is the target of the field that takes any action.
@@ -141,11 +155,14 @@ func NewModel(ctx context.Context, cfg Config) *Model {
 		selected: "", marked: map[string]bool{},
 		stations: newGrid(&colors, &keys), events: newGrid(&colors, &keys),
 		shown:   nil,
-		answers: newGrid(&colors, &keys), help: newHelp(&colors),
+		answers: newGrid(&colors, &keys),
+		actions: newGrid(&colors, &keys), picked: nil,
+		now:  conditions{stationID: "", faults: nil, network: nil},
+		then: nil, help: newHelp(&colors),
 		spinner:   spinner.New(spinner.WithSpinner(spinner.MiniDot)),
 		isTurning: false, watched: "", traffic: nil, showsSession: false,
 		form: nil, menu: nil,
-		command: command, filter: filter, then: nil,
+		command: command, filter: filter,
 		aim: target{
 			name: "", fleet: nil, singles: nil, evses: nil,
 			isFleet: false, isAll: false,
@@ -191,6 +208,8 @@ func (m *Model) fill(one box) {
 	switch {
 	case one.pane == stationsPane:
 		m.fillStations(width, height)
+	case one.pane == actionsPane:
+		m.fillActions(width, height)
 	case one.pane == eventsPane:
 		m.fillEvents(width, height)
 	case one.pane == mainPane && m.side == fleetPane:
@@ -253,6 +272,7 @@ func (m *Model) setTheme(colors theme) {
 	m.stations = newGrid(&m.colors, &m.keys)
 	m.events = newGrid(&m.colors, &m.keys)
 	m.answers = newGrid(&m.colors, &m.keys)
+	m.actions = newGrid(&m.colors, &m.keys)
 	m.help = newHelp(&m.colors)
 
 	if m.traffic != nil {
@@ -333,7 +353,7 @@ func (m *Model) setFleet(msg fleetMsg) {
 	before, inFleet := m.all(), len(m.fleet.GetStations())
 	evses := len(m.evses)
 	m.asked, m.lost, m.fleet = true, "", msg.fleet
-	m.machine = msg.machine
+	m.machine, m.now = msg.machine, msg.now
 	m.setSingles(msg.stations)
 
 	// An open question names the stations that it was asked for. Those of the
@@ -426,6 +446,10 @@ func (m *Model) pressCommands(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
+	if cmd, isTaken := m.pressAction(msg); isTaken {
+		return cmd
+	}
+
 	for _, one := range m.commands() {
 		if key.Matches(msg, one.Binding) {
 			return one.run()
@@ -465,7 +489,7 @@ func (m *Model) commands() []choice {
 
 // stationCommands returns what the user can do with the stations.
 func (m *Model) stationCommands() []choice {
-	choices := make([]choice, none, len(m.keys.acts))
+	choices := []choice{{m.keys.actions, m.openActions}}
 
 	for _, one := range m.keys.acts {
 		choices = append(choices, choice{one.Binding, func() tea.Cmd {

@@ -51,6 +51,9 @@ const (
 	argProfile = "--profile"
 	cmdSpeed   = "speed"
 	cmdNetwork = "network"
+	cmdFault   = "fault"
+	cmdDegrade = "degrade"
+	argRelay   = "--relay"
 	cmdToken   = "token"
 	wrongName  = "halt"
 
@@ -149,8 +152,9 @@ func TestSession(t *testing.T) {
 
 	addr := serveFake(t)
 	steps := [][]string{
-		{cmdStation, cmdStart, argProfile, profileFile(t), "--relay"},
+		{cmdStation, cmdStart, argProfile, profileFile(t), argRelay},
 		{cmdNetwork, "down", argStation, stationID},
+		{cmdNetwork, cmdDegrade, argStation, stationID, "--delay", "2s"},
 		{cmdNetwork, "up", argStation, stationID},
 		{cmdEVSE, cmdPlugIn, argStation, stationID, "--evse", "1"},
 		{cmdToken, "present", argStation, stationID, "--id", "AABBCCDD"},
@@ -172,13 +176,67 @@ func TestSession(t *testing.T) {
 	}
 }
 
+func TestFaults(t *testing.T) {
+	t.Parallel()
+
+	addr := serveFake(t)
+	ask := func(args ...string) result {
+		return runCLI(t, append([]string{argServer, addr}, args...)...)
+	}
+
+	ask(cmdStation, cmdStart, argProfile, profileFile(t), argRelay)
+
+	steps := []struct {
+		args []string
+		want string
+	}{
+		{[]string{cmdFault, "kinds"}, "emergency-stop     somebody presses"},
+		{
+			[]string{cmdFault, "raise", "lock-stuck", argStation, stationID},
+			"fault raise cp001\n",
+		},
+		{
+			[]string{cmdFault, cmdList, argStation, stationID},
+			"EVSE  FAULT\n1     lock-stuck\n",
+		},
+		{
+			[]string{cmdFault, "clear", argStation, stationID},
+			"fault clear cp001\n",
+		},
+		{[]string{cmdNetwork, cmdStatus, argStation, stationID}, "good\n"},
+		{
+			[]string{
+				cmdNetwork, cmdDegrade, argStation, stationID, "--silent",
+				"--rate", "100",
+			},
+			"network degrade cp001\n",
+		},
+		{
+			[]string{cmdNetwork, cmdStatus, argStation, stationID},
+			"rate=100 silent\n",
+		},
+		{
+			[]string{cmdNetwork, "down", argStation, stationID},
+			"network down cp001\n",
+		},
+		{[]string{cmdNetwork, cmdStatus, argStation, stationID}, "down\n"},
+	}
+
+	for _, step := range steps {
+		got := ask(step.args...)
+		if got.code != exitOK || !strings.Contains(got.stdout, step.want) {
+			t.Errorf("%v: got %+v, want %q", step.args, got, step.want)
+		}
+	}
+}
+
 func TestStationList(t *testing.T) {
 	t.Parallel()
 
 	addr := serveFake(t)
 	list := func(args ...string) result {
 		return runCLI(t, append([]string{
-			argServer, addr, cmdStation, "list",
+			argServer, addr, cmdStation, cmdList,
 		}, args...)...)
 	}
 
@@ -187,7 +245,7 @@ func TestStationList(t *testing.T) {
 	}
 
 	runCLI(t, argServer, addr, cmdStation, cmdStart, argProfile,
-		profileFile(t), "--relay")
+		profileFile(t), argRelay)
 
 	want := "STATION  OCPP  STATE    EVSES  RELAY  FLEET\n" +
 		"cp001    1.6   running  1      yes    no\n"
@@ -391,6 +449,9 @@ func TestExitCodes(t *testing.T) {
 		{[]string{cmdEVSE, wrongName}, exitUsage},
 		{[]string{cmdToken, wrongName}, exitUsage},
 		{[]string{cmdNetwork, wrongName}, exitUsage},
+		{[]string{cmdNetwork, cmdDegrade, argStation, stationID}, exitUsage},
+		{[]string{cmdFault, "raise", argStation, stationID}, exitUsage},
+		{[]string{"tui", "--card", "expired"}, exitUsage},
 		{[]string{cmdFleet, wrongName}, exitUsage},
 	}
 

@@ -44,6 +44,8 @@ const (
 // styling matches the sequences that set colors.
 var styling = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
 
+const unplugs = "unplug on cp001…"
+
 var errPlan = errors.New("no such file")
 
 // newTestModel returns a model without a server. The tests do not run the
@@ -545,7 +547,7 @@ func TestMouse(t *testing.T) {
 
 	click(t, model, "all keys")
 	click(t, model, "unplug")
-	wantTexts(t, model, "unplug on cp001…")
+	wantTexts(t, model, unplugs)
 
 	click(t, model, "all keys")
 	click(t, model, "virtual-evse") // beside the menu
@@ -711,15 +713,15 @@ func TestActions(t *testing.T) {
 		{"stop, yes", []string{"S", "y"}, "stop the fleet…"},
 		{"command", []string{":", pause, enter}, "pause on cp001…"},
 		{"command field", []string{":", pause}, ": pause"},
-		{"suggestion", []string{":", "u", keyTab, enter}, "unplug on cp001…"},
+		{"suggestion", []string{":", "u", keyTab, enter}, unplugs},
 		{
 			"wrong command",
 			[]string{":", "fly", enter},
 			`unknown action "fly"`,
 		},
 		{"keys", []string{"?"}, "mark all or none"},
-		{"from the keys", []string{"?", "j", enter}, "token on cp001…"},
-		{"key of the keys", []string{"?", "u"}, "unplug on cp001…"},
+		{"from the keys", []string{"?", "j", "j", enter}, "token on cp001…"},
+		{"key of the keys", []string{"?", "u"}, unplugs},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/fault"
 	"github.com/evcorehq/virtual-evse/fleet"
 	"github.com/evcorehq/virtual-evse/machine"
 	"github.com/evcorehq/virtual-evse/profile"
@@ -120,6 +121,18 @@ func (f *fakeStation) SetDemand(_ int, demand carsim.Demand) error {
 func (f *fakeStation) Pause(int) error    { return f.act(pause, nothing) }
 func (f *fakeStation) Resume(int) error   { return f.act(resume, nothing) }
 func (f *fakeStation) CarFault(int) error { return f.act("car-fault", nothing) }
+
+func (f *fakeStation) RaiseFault(_ int, kind fault.Fault) error {
+	return f.act("fault "+string(kind), nothing)
+}
+
+func (f *fakeStation) ClearFault(_ int, kind fault.Fault) error {
+	return f.act("clear-fault "+string(kind), nothing)
+}
+
+func (f *fakeStation) DegradeNetwork(station.Network) error {
+	return f.act("network-degrade", nothing)
+}
 
 func (f *fakeStation) NetworkDown() error {
 	return f.act("network-down", nothing)

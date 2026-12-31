@@ -34,6 +34,8 @@ const (
 	newID    = "cp009"
 	plugIn   = "plug-in"
 	isUp     = "running"
+
+	showsAABB = "token AABB ISO14443"
 )
 
 // server is a hand-written vevse serve. It has no fleet until StartFleet,
@@ -48,6 +50,9 @@ type server struct {
 	// listErr is the answer to ListStations, or nil.
 	listErr error
 
+	// fault is the one that cp009 has.
+	fault string
+
 	mu    sync.Mutex // actions on several stations come together
 	asked []string
 }
@@ -56,6 +61,26 @@ func (s *server) ListStations(
 	context.Context, *vevseapi.ListStationsRequest,
 ) (*vevseapi.ListStationsResponse, error) {
 	return &vevseapi.ListStationsResponse{Stations: s.singles}, s.listErr
+}
+
+func (s *server) RaiseFault(
+	_ context.Context, req *vevseapi.RaiseFaultRequest,
+) (*vevseapi.RaiseFaultResponse, error) {
+	s.fault = req.GetFault()
+
+	return &vevseapi.RaiseFaultResponse{}, nil
+}
+
+func (s *server) ListFaults(
+	context.Context, *vevseapi.ListFaultsRequest,
+) (*vevseapi.ListFaultsResponse, error) {
+	if s.fault == "" {
+		return &vevseapi.ListFaultsResponse{}, nil
+	}
+
+	return &vevseapi.ListFaultsResponse{Faults: []*vevseapi.ActiveFault{
+		{Evse: firstEVSE, Fault: s.fault},
+	}}, nil
 }
 
 func (s *server) StartStation(
@@ -358,9 +383,6 @@ func TestCalls(t *testing.T) {
 	}
 }
 
-// showsAABB is what the server notes when a single station shows this card.
-const showsAABB = "token AABB ISO14443"
-
 const scriptText = "plug-in\ntoken AABB MacAddress\nunplug"
 
 // A single station has an EVSE that the user chooses, and no card.
@@ -524,6 +546,30 @@ func wantShown(t *testing.T, model *Model, texts ...string) {
 			t.Errorf("screen does not show %q:\n%s", text, shown)
 		}
 	}
+}
+
+// The list of actions asks for a card, goes on with it, and shows the fault
+// that it raised.
+func TestActionList_single(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+
+	typed(model, "A\n") // start: plug in, show the card
+	typed(model, "AABB\n")
+	wantShown(t, model, "done: Start: plug in, show the card on cp009")
+
+	want := []string{"plug-in cp009 1", showsAABB}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+
+	typed(model, "G\n") // the last fault
+	wantShown(t, model, "● permanent", "script: clear-fault permanent")
 }
 
 // Without an answer the stations stay on the screen, with their marks. An

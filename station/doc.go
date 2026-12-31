@@ -17,8 +17,11 @@
 //   - [Station.Events] streams the session events of every EVSE from
 //     evse_manager_consumer_API, and [Station.Messages] the OCPP messages
 //     from the log of EVerest.
-//   - [Station.NetworkDown] and [Station.NetworkUp] cut the connection to
-//     the CSMS and bring it back, and [Station.Reboot] cuts the power.
+//   - [Station.RaiseFault] and [Station.ClearFault] break the hardware and
+//     repair it (ADR 0025).
+//   - [Station.NetworkDown], [Station.DegradeNetwork] and [Station.NetworkUp]
+//     cut the connection to the CSMS, make it bad and bring it back, and
+//     [Station.Reboot] cuts the power.
 //
 // The API never sends an OCPP message. EVerest decides which OCPP messages
 // a physical event causes, as a real charger would.

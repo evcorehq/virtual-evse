@@ -21,6 +21,18 @@ with the section names of Conventional Changelog. The project follows
   (`R`), and shows the session events (`w`), the stations and cards for the CSMS
   (`i`), the load of the machine (`m`) and the summary of the fleet (`c`).
 - A config file fills the form of a new fleet in `vevse tui`.
+- `A` in `vevse tui` opens a list of what can happen at a charger, next to its
+  OCPP messages: start and stop a session, leave the cable in, a stuck cable, the
+  same card again, another card, a crash, 26 faults and a bad network. Enter or a
+  click does one, and `space` picks several. `--card expired=04A1B2C3` adds a card
+  with a name.
+- `vevse fault raise`, `clear`, `list` and `kinds`, the script actions `fault`
+  and `clear-fault`, and the calls `RaiseFault`, `ClearFault` and `ListFaults`
+  break the hardware of a station: an emergency stop, a connector lock, a cut
+  cable, a hot cable and more. The new package `fault` has their names.
+- `vevse network degrade` and the script action `network-degrade` make the
+  connection slow, limited or silent, or break it again and again. `vevse network
+  status` prints how it is.
 - `vevse station list` and the call `ListStations` give every station of the
   server, with its state. The state is `stopped` when EVerest ended by itself
   and did not come back.

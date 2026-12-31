@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/virtual-evse/carsim"
+	"github.com/evcorehq/virtual-evse/fault"
 	"github.com/evcorehq/virtual-evse/pace"
 	"github.com/evcorehq/virtual-evse/station"
 )
@@ -42,7 +43,10 @@ type Station interface {
 	Pause(evse int) error
 	Resume(evse int) error
 	CarFault(evse int) error
+	RaiseFault(evse int, kind fault.Fault) error
+	ClearFault(evse int, kind fault.Fault) error
 	NetworkDown() error
+	DegradeNetwork(network station.Network) error
 	NetworkUp() error
 	PresentToken(evse int, token station.Token) error
 	Reboot(ctx context.Context) error
@@ -174,21 +178,27 @@ func (r *runner) act(step Step) error {
 	case Token:
 		return r.present(step.Token, step.TokenType)
 	default:
-		return r.connect(step.Action)
+		return r.disturb(step)
 	}
 }
 
-// connect cuts the network of the station, or brings it back.
+// disturb changes the hardware or the network of the station.
 //
 //nolint:exhaustive,wrapcheck // act does the other actions, Run wraps
-func (r *runner) connect(action Action) error {
-	switch action {
+func (r *runner) disturb(step Step) error {
+	switch step.Action {
+	case Fault:
+		return r.Station.RaiseFault(r.EVSE, step.Fault)
+	case ClearFault:
+		return r.Station.ClearFault(r.EVSE, step.Fault)
 	case NetworkDown:
 		return r.Station.NetworkDown()
 	case NetworkUp:
 		return r.Station.NetworkUp()
+	case NetworkDegrade:
+		return r.Station.DegradeNetwork(step.Network)
 	default:
-		return fmt.Errorf("%w: unknown action %q", ErrInvalid, action)
+		return fmt.Errorf("%w: unknown action %q", ErrInvalid, step.Action)
 	}
 }
 

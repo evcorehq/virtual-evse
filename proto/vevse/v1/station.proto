@@ -79,6 +79,19 @@ service StationService {
   // plugged in: unplug it to end the fault. Without a car it does nothing.
   rpc CarFault(CarFaultRequest) returns (CarFaultResponse);
 
+  // RaiseFault gives the hardware of an EVSE a fault, such as "emergency-stop"
+  // or "lock-stuck". EVerest reports it to the CSMS, and most faults interrupt
+  // the charge. It lasts until ClearFault or a reboot. A fault that the EVSE
+  // has already changes nothing.
+  rpc RaiseFault(RaiseFaultRequest) returns (RaiseFaultResponse);
+
+  // ClearFault ends a fault of an EVSE, or all of them. A fault that the EVSE
+  // does not have changes nothing.
+  rpc ClearFault(ClearFaultRequest) returns (ClearFaultResponse);
+
+  // ListFaults returns the faults that a station has now.
+  rpc ListFaults(ListFaultsRequest) returns (ListFaultsResponse);
+
   // RebootStation cuts the power of a station and starts it again. It
   // returns once every EVSE is up. No car is plugged in afterwards. The
   // WatchEvents streams of the station end, and the WatchMessages streams
@@ -91,7 +104,16 @@ service StationService {
   // needs StartStationRequest.relay.
   rpc NetworkDown(NetworkDownRequest) returns (NetworkDownResponse);
 
-  // NetworkUp brings the connection back. The station connects again at its
+  // DegradeNetwork makes the connection of a station to its CSMS bad, in
+  // place of what it was before, until NetworkUp or NetworkDown. It needs
+  // StartStationRequest.relay.
+  rpc DegradeNetwork(DegradeNetworkRequest) returns (DegradeNetworkResponse);
+
+  // GetNetwork returns how the network of a station is now. It needs
+  // StartStationRequest.relay.
+  rpc GetNetwork(GetNetworkRequest) returns (GetNetworkResponse);
+
+  // NetworkUp brings a good connection back. The station connects again at its
   // next try.
   rpc NetworkUp(NetworkUpRequest) returns (NetworkUpResponse);
 
@@ -280,6 +302,44 @@ message PresentTokenRequest {
 // PresentTokenResponse has no fields.
 message PresentTokenResponse {}
 
+// RaiseFaultRequest names the EVSE and the fault.
+message RaiseFaultRequest {
+  string station_id = 1;
+  int32 evse = 2;
+  // One of the names that `vevse fault kinds` prints.
+  string fault = 3;
+}
+
+// RaiseFaultResponse has no fields.
+message RaiseFaultResponse {}
+
+// ClearFaultRequest names the EVSE and the fault.
+message ClearFaultRequest {
+  string station_id = 1;
+  int32 evse = 2;
+  // The fault to end. Empty means every fault of the EVSE.
+  string fault = 3;
+}
+
+// ClearFaultResponse has no fields.
+message ClearFaultResponse {}
+
+// ListFaultsRequest names the station.
+message ListFaultsRequest {
+  string station_id = 1;
+}
+
+// ListFaultsResponse holds the faults, by EVSE and name.
+message ListFaultsResponse {
+  repeated ActiveFault faults = 1;
+}
+
+// ActiveFault is a fault that an EVSE has.
+message ActiveFault {
+  int32 evse = 1;
+  string fault = 2;
+}
+
 // NetworkDownRequest names the station.
 message NetworkDownRequest {
   string station_id = 1;
@@ -287,6 +347,41 @@ message NetworkDownRequest {
 
 // NetworkDownResponse has no fields.
 message NetworkDownResponse {}
+
+// DegradeNetworkRequest says how bad the network is. One of its problems is
+// needed, and they can come together.
+message DegradeNetworkRequest {
+  string station_id = 1;
+  // The time that each piece of data needs, in each direction.
+  google.protobuf.Duration delay = 2;
+  // The limit of each direction, in bytes per second. 0 means no limit.
+  int32 bytes_per_second = 3;
+  // Breaks the connection again and again, on average after this time. The
+  // station can connect again at once.
+  google.protobuf.Duration break_every = 4;
+  // Lets no data through and breaks nothing, so each side only sees that the
+  // other one does not answer.
+  bool silent = 5;
+}
+
+// DegradeNetworkResponse has no fields.
+message DegradeNetworkResponse {}
+
+// GetNetworkRequest names the station.
+message GetNetworkRequest {
+  string station_id = 1;
+}
+
+// GetNetworkResponse says what is wrong with the network. A good one has no
+// field set. The fields are those of DegradeNetworkRequest.
+message GetNetworkResponse {
+  // The connection is cut, by NetworkDown.
+  bool down = 1;
+  google.protobuf.Duration delay = 2;
+  int32 bytes_per_second = 3;
+  google.protobuf.Duration break_every = 4;
+  bool silent = 5;
+}
 
 // NetworkUpRequest names the station.
 message NetworkUpRequest {

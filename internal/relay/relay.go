@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package relay stands between a station and its CSMS, so that vevse can
-// cut the connection between them (ADR 0022).
+// cut or degrade the connection between them (ADR 0022 and 0025).
 //
 // A [Relay] is an HTTP proxy on the loopback of this host. EVerest opens its
 // connection with the method CONNECT, because its environment names the relay
@@ -12,6 +12,8 @@
 // While the network is down the relay ends every connection without a
 // WebSocket close, as a lost network does, and refuses new ones. The station
 // sees an end and not a silence, so it starts to reconnect at once.
+// [Conditions] describe a network that is slow, breaks again and again, or
+// lets nothing through.
 //
 // The station never gets a TCP reset. An EVerest station that gets one right
 // after its WebSocket handshake can stop for ever (docs/upstream.md).
@@ -58,6 +60,7 @@ const EnvProxy = "http_proxy"
 type Relay struct {
 	server *http.Server
 	gate   *gate
+	line   *line
 	port   int
 }
 
@@ -75,9 +78,10 @@ func Start(ctx context.Context) (*Relay, error) {
 		return nil, fmt.Errorf(wrap, net.UnknownNetworkError(network))
 	}
 
-	pass := newGate()
+	way := newLine()
+	pass := newGate(way)
 	started := &Relay{
-		gate: pass, port: address.Port,
+		gate: pass, line: way, port: address.Port,
 		//nolint:exhaustruct_v5 // the defaults of net/http
 		server: &http.Server{
 			Handler:           pass,
@@ -119,16 +123,26 @@ func (r *Relay) Env() map[string]string {
 }
 
 // Down cuts the network: it ends every connection and refuses new ones.
-func (r *Relay) Down() { r.gate.shut() }
+func (r *Relay) Down() {
+	r.gate.shut()
+	r.line.set(good())
+}
 
-// Up brings the network back.
-func (r *Relay) Up() { r.gate.reopen() }
+// Up brings the network back, without a problem.
+func (r *Relay) Up() { r.Degrade(good()) }
+
+// State returns the conditions of the network, and whether it is down.
+func (r *Relay) State() (Conditions, bool) {
+	now, _ := r.line.look()
+
+	return now, r.gate.isShut()
+}
 
 // Close ends every connection and the relay.
 func (r *Relay) Close() {
 	_ = r.server.Close() // it has only connections without a CSMS
 	// The server does not know the connections to the CSMS.
-	r.gate.shut()
+	r.Down()
 }
 
 // gate connects a station to its CSMS while the network is up. It knows the
@@ -139,15 +153,16 @@ type gate struct {
 	// cuts counts them. A connection that a cut met half made is refused.
 	cuts int
 	// open has the connection of the station by that to the CSMS.
-	open map[net.Conn]net.Conn
+	open map[net.Conn]*slowConn
+	line *line
 }
 
-func newGate() *gate {
+func newGate(way *line) *gate {
 	var cuts int // none yet
 
 	return &gate{
 		mu: sync.Mutex{}, isDown: false, cuts: cuts,
-		open: map[net.Conn]net.Conn{},
+		open: map[net.Conn]*slowConn{}, line: way,
 	}
 }
 
@@ -165,6 +180,12 @@ func (g *gate) ServeHTTP(
 	}
 
 	cuts := g.count()
+
+	const noBody = 0
+
+	if g.line.carry(request.Context(), noBody) != nil {
+		return // the station is gone
+	}
 
 	csms, err := g.dial(request)
 	if errors.Is(err, errDown) {
@@ -187,7 +208,12 @@ func (g *gate) ServeHTTP(
 	}
 	defer func() { _ = conn.Close() }() // the bytes are through
 
-	if !g.keep(csms, conn, cuts) {
+	ctx, end := context.WithCancel(context.Background())
+	defer end()
+
+	station := &slowConn{Conn: conn, line: g.line, ctx: ctx, end: end}
+
+	if !g.keep(csms, station, cuts) {
 		_, _ = io.WriteString(conn, refusal) // the station tries again anyway
 
 		return
@@ -199,7 +225,7 @@ func (g *gate) ServeHTTP(
 		return // the station is gone
 	}
 
-	pass(conn, both, csms)
+	pass(station, both, csms)
 }
 
 // dial connects to the CSMS that the request names, unless the network is
@@ -221,11 +247,12 @@ func (g *gate) dial(request *http.Request) (net.Conn, error) {
 
 // pass copies the bytes both ways until both sides have ended. from has what
 // the station sends.
-func pass(station net.Conn, from io.Reader, csms net.Conn) {
+func pass(station *slowConn, from io.Reader, csms net.Conn) {
 	var sending sync.WaitGroup
 
 	sending.Go(func() {
-		_, _ = io.Copy(csms, from) // either side can end it
+		// Either side can end it.
+		_, _ = io.Copy(csms, &slowReader{from: from, station: station})
 		// The station is gone, or the CSMS is. A CSMS does not react to a
 		// half that is gone, so end both.
 		_ = csms.Close()
@@ -235,7 +262,9 @@ func pass(station net.Conn, from io.Reader, csms net.Conn) {
 
 	_, _ = io.Copy(station, csms) // see above
 
-	if half, isHalf := station.(interface{ CloseWrite() error }); isHalf {
+	_ = station.arrive(none) // the end needs its time too
+
+	if half, isHalf := station.Conn.(interface{ CloseWrite() error }); isHalf {
 		_ = half.CloseWrite() // the station is gone already, or sees the end
 	}
 
@@ -245,7 +274,7 @@ func pass(station net.Conn, from io.Reader, csms net.Conn) {
 }
 
 // keep takes a new connection, unless the network is down, or was since cuts.
-func (g *gate) keep(csms, station net.Conn, cuts int) bool {
+func (g *gate) keep(csms net.Conn, station *slowConn, cuts int) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
@@ -286,16 +315,30 @@ func (g *gate) reopen() {
 	g.isDown = false
 }
 
-// shut ends the connections to the CSMS. That of the station ends with it,
-// also when the station does not read what waits for it.
 func (g *gate) shut() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	g.isDown = true
+	g.breakAll()
+}
+
+func (g *gate) cut() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	g.breakAll()
+}
+
+// breakAll ends the connections to the CSMS. That of the station ends with
+// it, also when the station does not read what waits for it. The caller holds
+// mu.
+func (g *gate) breakAll() {
 	g.cuts++
 
 	for csms, station := range g.open {
+		station.end() // what is on the way gets lost
+
 		_ = csms.Close() // it is gone in any case
 		_ = station.SetWriteDeadline(time.Now())
 	}

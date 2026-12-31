@@ -127,8 +127,8 @@ Done when: Octane runs the first behaviour stories against CitrineOS in CI.
 
 ## Phase 7: Faults and lifecycle
 
-- `RaiseFault` and `ClearFault` through `generic_error_raiser_API`.
-- Done: `Reboot`, `NetworkDown`, `NetworkUp`.
+- Done: `Reboot`, `NetworkDown`, `NetworkUp`, `DegradeNetwork`, `RaiseFault` and
+  `ClearFault` ([ADR 0025](adr/0025-faults-and-bad-networks.md)).
 - Done: security profiles 1, 2 and 3 (ADR 0022 and 0023). The recorder does not
   end TLS.
 
