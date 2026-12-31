@@ -56,8 +56,8 @@ over the file.
 - A DC charger reports `SupplyPhases` 3 with OCPP 2.0.1 and 2.1. The
   specification says 0 for DC. `EVSE.Power` has a `maxLimit` 11% above the power
   of the charger.
-- A `maxCurrentA` above 80 A gives a car 80 A, the most that an AC charger can
-  offer.
+- With AC, a `maxCurrentA` above 80 A gives a car 80 A, the most that an AC
+  charger can offer.
 - The upper limit of 100 EVSEs is one of virtual-evse. OCPP has none.
 - In OCPP the firmware version is optional. EVerest needs one.
 - In OCPP a certificate request needs the organization name only. EVerest needs the

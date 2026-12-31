@@ -406,8 +406,9 @@ func (p Profile) checkDC() error {
 	switch {
 	case p.DCPowerW == noPower && p.DCVoltageV == noPower:
 		return nil
-	case !(p.DCPowerW > noPower) || math.IsInf(p.DCPowerW, plusInf):
-		return invalid("DCPowerW", "%g is not a power above 0", p.DCPowerW)
+	case !(p.DCPowerW > noPower && p.DCPowerW <= math.MaxInt32):
+		return invalid("DCPowerW", "%g is not a power above 0, up to %d W",
+			p.DCPowerW, math.MaxInt32)
 	case !(p.DCVoltageV >= minDCVoltageV && p.DCVoltageV <= maxDCVoltageV):
 		return invalid("DCVoltageV", "%g is not %d to %d", p.DCVoltageV,
 			minDCVoltageV, maxDCVoltageV)

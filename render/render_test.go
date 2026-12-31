@@ -603,6 +603,7 @@ func TestRender_dc(t *testing.T) {
 		cityWatt, cityAmp = 50_000, 125
 		cityVolt          = 500
 		gridAmps          = 508
+		oddAmp            = 100.1
 	)
 
 	prof := station(profile.OCPP21, twoEVSEs)
@@ -631,6 +632,11 @@ func TestRender_dc(t *testing.T) {
 
 	prof.OCPPVersion = profile.OCPP16
 	prof.DCPowerW, prof.DCVoltageV = cityWatt, cityVolt
+	prof.MaxCurrentA = oddAmp
+
+	assertContains(t, string(mustRender(t, prof)[render.ManagerFile]),
+		"max_current: 100.1\n", "nominal_max_current: 100.1\n")
+
 	prof.MaxCurrentA = cityAmp
 
 	assertContains(t, string(mustRender(t, prof)[render.OCPP16File]),

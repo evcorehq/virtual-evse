@@ -271,6 +271,7 @@ func invalidDC() []invalidCase {
 		{power, charger(zero, volt)},
 		{power, charger(math.NaN(), volt)},
 		{power, charger(math.Inf(volt), volt)},
+		{power, charger(math.MaxInt32+volt, volt)},
 		{voltage, charger(watt, zero)},
 		{voltage, charger(watt, lowVolt)},
 		{voltage, charger(watt, highVol)},

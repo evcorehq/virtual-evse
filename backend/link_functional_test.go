@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/evcorehq/virtual-evse/backend"
@@ -60,14 +61,15 @@ func TestProcess_noLink(t *testing.T) {
 	}
 }
 
-// A link of the start before is still there.
+// A link of the start before is still there, but it has to be ready too.
 //
 //nolint:paralleltest // see above
 func TestProcess_linkExists(t *testing.T) {
-	fakeIP(t, "exit 2\n")
+	fakeIP(t, "echo \"cannot $2\" >&2; exit 2\n")
 
 	err := startDC(t, "lo")
-	if err != nil {
-		t.Error(err)
+	if !errors.Is(err, backend.ErrNoLink) ||
+		!strings.Contains(err.Error(), "cannot set") {
+		t.Errorf("got %v, want ErrNoLink of ip link set", err)
 	}
 }

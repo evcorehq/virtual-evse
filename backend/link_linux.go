@@ -37,17 +37,16 @@ func makeLinks(ctx context.Context, names []string) error {
 }
 
 func makeLink(ctx context.Context, name string) error {
-	_, err := net.InterfaceByName(name)
-	if err == nil {
-		return nil // it is of the start before
-	}
-
 	peer := name + peerSuffix
 
-	err = changeNetwork(ctx, "add", name, "type", "veth",
-		"peer", "name", peer)
+	// The pair of the start before can be there, and not be ready.
+	_, err := net.InterfaceByName(name)
 	if err != nil {
-		return err
+		err = changeNetwork(ctx, "add", name, "type", "veth",
+			"peer", "name", peer)
+		if err != nil {
+			return err
+		}
 	}
 
 	for _, end := range []string{peer, name} {

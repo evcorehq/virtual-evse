@@ -5,6 +5,7 @@ package render
 import (
 	"fmt"
 	"math"
+	"strconv"
 
 	"github.com/evcorehq/virtual-evse/profile"
 )
@@ -21,14 +22,17 @@ const (
 	efficiency = 0.9
 	// leastSliceW is the default of the energy manager.
 	leastSliceW = 500
+	// shortest writes as many decimals as the number has.
+	shortest = -1
 )
 
 // dcData is what a DC charger adds to the manager configuration. EVerest
-// takes whole numbers for the car.
+// takes whole numbers for the car, and the exact current for the charger.
 type dcData struct {
 	PowerW      int
 	VoltageV    int
-	CurrentA    int
+	CurrentA    string
+	CarLimitA   int
 	CarVoltageV int
 	CarCurrentA int
 	SliceW      int
@@ -46,15 +50,22 @@ func dcOf(prof profile.Profile) *dcData {
 	}
 
 	return &dcData{
-		PowerW:      int(math.Ceil(prof.DCPowerW)),
-		VoltageV:    int(prof.DCVoltageV),
-		CurrentA:    int(math.Ceil(prof.MaxCurrentA)),
+		PowerW:   int(math.Ceil(prof.DCPowerW)),
+		VoltageV: int(prof.DCVoltageV),
+		CurrentA: exact(prof.MaxCurrentA),
+		CarLimitA: int(math.Min(math.Ceil(prof.MaxCurrentA),
+			math.MaxInt32)),
 		CarVoltageV: car,
 		CarCurrentA: int(math.Ceil(math.Min(prof.MaxCurrentA,
 			prof.DCPowerW/float64(car)))),
 		SliceW: int(math.Max(leastSliceW,
 			math.Ceil(prof.DCPowerW/sliceCount))),
 	}
+}
+
+// exact returns the number without an exponent.
+func exact(number float64) string {
+	return strconv.FormatFloat(number, 'f', shortest, ampereBits)
 }
 
 // dcGridA is the current per phase that an EVSE takes from the grid at its
