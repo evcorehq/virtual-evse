@@ -74,6 +74,15 @@ the memory and the CPU that a station of each version needed
 per station. The safe number of stations comes from these figures
 ([docs/load-run.md](../docs/load-run.md)).
 
+With `ENROL_ROOT_CA` the CSMS signs a certificate for each station, and the fleet
+charges with security profile 3
+([ADR 0026](../docs/adr/0026-the-csms-signs-the-certificates.md)):
+
+```sh
+ENROL_ROOT_CA=../ocpp-conformance/.cache/rig/tls/ca.pem \
+  CSMS_URL=wss://host.docker.internal:9443/ rig/fleet.sh out/engine/fleet
+```
+
 ## The check
 
 EVerest writes every OCPP message of the station to
@@ -117,11 +126,13 @@ target.
 
 ## In CI
 
-The workflow [session.yml](../.github/workflows/session.yml) runs both
-targets with both versions on pull requests that change the station or the
-image, every Monday at 06:00 UTC, and by hand. Against the engine, it also runs
-`fleet.sh` once: with 3 stations and the cars of `cars.yml` on a pull request,
-else with 100 stations and one script
-([docs/load-run.md](../docs/load-run.md)). It builds the image with the Image
-workflow's cache, pins the ocpp-conformance commit, and uploads `out/<target>`
-as the artifact `session-<version>-<target>`.
+The workflow [session.yml](../.github/workflows/session.yml) runs both targets
+with both versions on pull requests that change the station or the image, every
+Monday at 06:00 UTC, and by hand. Against the engine, it also runs `fleet.sh`
+once: with 3 stations and the cars of `cars.yml` on a pull request, else with
+100 stations and one script ([docs/load-run.md](../docs/load-run.md)). A fleet
+also gets its certificates from the engine, from CitrineOS (OCPP 2.0.1 and 2.1)
+and from Codetics OCPP, which [codetics.yaml](codetics.yaml) and the rig of
+[evcorehq/octaneadapters](https://github.com/evcorehq/octaneadapters) start. It
+builds the image with the Image workflow's cache, pins the ocpp-conformance
+commit, and uploads `out/<target>` as the artifact `session-<version>-<target>`.

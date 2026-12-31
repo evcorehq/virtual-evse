@@ -26,6 +26,8 @@ with the section names of Conventional Changelog. The project follows
   adapter registers each station, and the CSMS signs its certificate over OCPP and
   moves it to profile 3. `--enrol-csms-url` is for a CSMS with another address for
   profile 2.
+- `vevse ca create --organization NAME` makes a test CA for `--station-ca`, for a
+  CSMS that does not sign certificates itself.
 - The profile of a station can have the names for its certificate requests:
   `organizationName` and `countryName`. A CSMS that asks for a new
   certificate (use case A02) needs them. Without them a station of OCPP 1.6 names
@@ -33,7 +35,8 @@ with the section names of Conventional Changelog. The project follows
 - `vevse tui` does everything that the commands do. It starts, drives and stops
   single stations (`s`, `d`), chooses the EVSE (`e`), runs a script on one station
   (`R`), and shows the session events (`w`), the stations and cards for the CSMS
-  (`i`), the load of the machine (`m`) and the summary of the fleet (`c`).
+  (`i`), the load of the machine (`m`) and the summary of the fleet (`c`). `C`
+  makes a test CA.
 - A config file fills the form of a new fleet in `vevse tui`.
 - `A` in `vevse tui` opens a list of what can happen at a charger, next to its
   OCPP messages: start and stop a session, leave the cable in, a stuck cable, the

@@ -315,7 +315,8 @@ identity: `cp` gives `cp001` to `cp100`. Their cards are `EC000001` to
 
 With security profile 3 each station gets a client certificate of its own from
 the CA of `--station-ca` and `--station-ca-key`
-([ADR 0023](docs/adr/0023-certificates-of-a-station.md)). Or the CSMS signs it:
+([ADR 0023](docs/adr/0023-certificates-of-a-station.md)). `vevse ca create`
+makes such a CA. Or the CSMS signs it:
 `--enrol http://localhost:8100` lets an Octane adapter register the stations and
 ask for that ([ADR 0026](docs/adr/0026-the-csms-signs-the-certificates.md)).
 
@@ -566,6 +567,7 @@ The arrows, the keys of vim and the mouse all work:
 | `w` | Shows the session events in place of the OCPP messages |
 | `F`, `c` | Starts a fleet beside single stations, or shows its summary |
 | `i`, `m` | Shows the stations and cards for the CSMS, or the load of the machine |
+| `C` | Writes a test CA for the certificates of a fleet |
 | `+`, `-`, `S` | Changes the speed of the scripts, or stops the fleet |
 | `?` or `x`, `q` | Opens the menu with every key, or quits |
 

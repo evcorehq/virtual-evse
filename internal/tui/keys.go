@@ -40,7 +40,7 @@ type keyMap struct {
 	// station starts a station and off stops it. fleet is start while there
 	// are stations.
 	station, off, fleet, evse, script, session key.Binding
-	cards, machine, status, actions            key.Binding
+	cards, ca, machine, status, actions        key.Binding
 	// acts are the actions by hand.
 	acts []act
 }
@@ -91,6 +91,7 @@ func newKeyMap() keyMap {
 		session:  bind("w", "session events or messages", "w"),
 		actions:  bind("A", "list of actions: sessions, faults, network", "A"),
 		cards:    bind("i", "stations and cards for the CSMS", "i"),
+		ca:       bind("C", "new test CA for the certificates", "C"),
 		machine:  bind("m", "load of the machine", "m"),
 		status:   bind("c", "status and summary of the fleet", "c"),
 		acts: []act{

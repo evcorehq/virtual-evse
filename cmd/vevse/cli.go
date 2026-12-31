@@ -149,8 +149,8 @@ func newRoot(opts *options) *cobra.Command {
 	root.PersistentFlags().StringVar(&opts.output, "output", outputText,
 		"output format: text or json")
 
-	root.AddCommand(newServe(opts), newVersion(opts), newStationCmd(opts),
-		newNetworkCmd(opts), newFaultCmd(opts),
+	root.AddCommand(newServe(opts), newVersion(opts), newCACmd(opts),
+		newStationCmd(opts), newNetworkCmd(opts), newFaultCmd(opts),
 		newEVSECmd(opts), newTokenCmd(opts), newEventsCmd(opts),
 		newRun(opts), newMessagesCmd(opts), newFleetCmd(opts),
 		newTUI(opts))

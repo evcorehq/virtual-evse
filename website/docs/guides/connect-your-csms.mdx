@@ -95,15 +95,25 @@ vevse station start --profile station.json --csms-root-ca ca.crt \
   --certificate cp001.crt --certificate-key cp001.key
 ```
 
-In a fleet each station needs a certificate of its own (A00.FR.427). Give the fleet a
-CA, and it issues them:
+In a fleet each station needs a certificate of its own (A00.FR.427). Make a CA once,
+with the organization name that your CSMS expects, and give it to the fleet, which
+issues them:
 
 ```bash
+vevse ca create --organization evcore
 vevse fleet run --config fleet.yml --csms-root-ca ca.crt \
   --station-ca station-ca.crt --station-ca-key station-ca.key
 ```
 
-Your CSMS must trust this CA. It finds in each certificate what OCPP makes it check:
+Your CSMS must trust `station-ca.crt`:
+
+| CSMS | Where it reads the CAs of the stations |
+| --- | --- |
+| evcore engine | The file of `OCPP_STATION_CA_FILE` of the gateway, which reads it at start |
+| Codetics OCPP 1.0.0 | The file of `OCPP_TLS_CLIENT_CA` |
+| CitrineOS v2.1.0 | `dist/assets/certificates/rootCertificate.pem`, for port 8444 |
+
+It finds in each certificate what OCPP makes it check:
 
 | Name | Value |
 | --- | --- |
@@ -159,8 +169,8 @@ It runs against these CSMSs:
 | [Codetics OCPP](https://github.com/codetics-software/codetics-ocpp-rust) 1.0.0 | 1.6, 2.0.1, 2.1 | `OCPP_CA_CERT` and `OCPP_CA_KEY`: the CA that signs. `OCPP_TLS_CLIENT_CA`: the CA that it trusts, the same one. `OCPP_CSO_NAME`: your organization name |
 | CitrineOS v2.1.0 | 2.0.1, 2.1 | It signs only with `CITRINEOS_INTEGRATIONS_CHARGINGSTATIONCA` and `CITRINEOS_INTEGRATIONS_V2GCA` set. Profile 2 has port 8443 and profile 3 has 8444, so use `--enrol-csms-url` |
 
-CitrineOS v2.1.0 does not sign certificates with OCPP 1.6. Give the fleet a station CA
-there.
+CitrineOS v2.1.0 does not sign certificates with OCPP 1.6. Give the fleet a
+[station CA](#a-client-certificate) there.
 
 Each start of the fleet registers the stations again. The error of a station names the
 step that failed, such as `enrol: sign the certificate: SignCertificate: refused`.

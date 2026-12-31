@@ -37,6 +37,8 @@ type Config struct {
 	// Cards is the form that lists the stations and cards of a fleet, one
 	// per line.
 	Cards Form[[]string]
+	// CA is the form that writes a test CA. Its result names the files.
+	CA Form[[]string]
 	// Status returns the state of a fleet as text, and Summary that of a
 	// fleet that stopped.
 	Status, Summary func(*vevseapi.Fleet) string
@@ -484,6 +486,7 @@ func (m *Model) commands() []choice {
 	}
 
 	return append(choices, choice{m.keys.cards, m.openCards},
+		choice{m.keys.ca, m.openCA},
 		choice{m.keys.machine, m.askMachine}, quit)
 }
 

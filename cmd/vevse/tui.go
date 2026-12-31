@@ -112,6 +112,7 @@ func tuiConfig(
 
 				return text, err
 			}),
+		CA:      caForm(),
 		Status:  statusText,
 		Summary: lastText,
 		Named:   nil,
@@ -175,6 +176,22 @@ func stationForm() tui.Form[*vevseapi.StartStationRequest] {
 	station.flags(cmd)
 
 	return flagForm(cmd.Flags(), station.request)
+}
+
+func caForm() tui.Form[[]string] {
+	var authority caFlags
+
+	cmd := &cobra.Command{}
+	authority.flags(cmd)
+
+	return flagForm(cmd.Flags(), func() ([]string, error) {
+		files, err := authority.create()
+		if err != nil {
+			return nil, err
+		}
+
+		return files.lines(), nil
+	})
 }
 
 func scriptForm() tui.Form[tui.Run] {

@@ -891,6 +891,24 @@ func TestForm_longLabel(t *testing.T) {
 	wantTexts(t, model, label+" ca.key")
 }
 
+func TestForm_ca(t *testing.T) {
+	t.Parallel()
+
+	model := newTestModel(t)
+	model.cfg.CA = Form[[]string]{
+		Fields: []Field{{Label: "organization", Hint: "", Value: "evcore"}},
+		Read:   func(values []string) ([]string, error) { return values, nil },
+		Refill: nil,
+	}
+	model.Update(fleetMsg{fleet: nil, err: nil})
+
+	press(model, "C")
+	wantTexts(t, model, "New test CA", "organization")
+
+	press(model, enter)
+	wantTexts(t, model, "Files of the CA", "evcore")
+}
+
 func TestForm(t *testing.T) {
 	t.Parallel()
 

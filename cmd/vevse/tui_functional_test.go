@@ -7,6 +7,7 @@ package main
 import (
 	"errors"
 	"io"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -275,6 +276,27 @@ func TestTUI_cardsForm(t *testing.T) {
 	_, err = form.Read(values)
 	if !errors.Is(err, errUsage) {
 		t.Errorf("101 stations: got %v, want errUsage", err)
+	}
+}
+
+func TestTUI_caForm(t *testing.T) {
+	t.Parallel()
+
+	form, folder := testForms().CA, t.TempDir()
+	values := valuesOf(form.Fields)
+	values[fieldAt(t, form.Fields, "dir")] = folder
+
+	_, err := form.Read(values)
+	if !errors.Is(err, errUsage) {
+		t.Errorf("no organization: got %v, want errUsage", err)
+	}
+
+	values[fieldAt(t, form.Fields, flagOrganization)] = ownerOfTest
+
+	got, err := form.Read(values)
+	if err != nil || !strings.HasPrefix(strings.Join(got, ""),
+		filepath.Join(folder, fileStationCA)) {
+		t.Errorf("got %q, %v, want the files in %s", got, err, folder)
 	}
 }
 

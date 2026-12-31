@@ -22,6 +22,7 @@ func inTUI() map[string]string {
 	)
 
 	return map[string]string{
+		"vevse ca create":       "C",
 		"vevse fault clear":     actions,
 		"vevse fault kinds":     actions,
 		"vevse fault list":      actions,
