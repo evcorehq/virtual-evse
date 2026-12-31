@@ -29,7 +29,9 @@ The station has not reached your CSMS. Look for `websocket` in `everest.log`.
 ## I changed the address, and nothing happens {#i-changed-the-address-and-nothing-happens}
 
 Restart the station: it reads the profile at its start. Version 0.4.0 and earlier
-take `csmsUrl` at the first start only, so update vevse first.
+take `csmsUrl` at the first start only, so update vevse first. Then end
+`vevse serve` and start it again with the same options, because a server that
+still runs is the old version.
 
 ```bash
 vevse station stop --station cp001
@@ -43,7 +45,8 @@ gone then.
 ## `network down` cuts nothing, or a station stays offline
 
 This happens with version 0.4.0 and earlier, when a station starts once with
-`--relay` and once without it. Update vevse, or delete the folder of the station.
+`--relay` and once without it. Update vevse and start `vevse serve` again, or
+delete the folder of the station.
 
 ## `serve` refuses `localhost`
 
