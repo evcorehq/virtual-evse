@@ -103,18 +103,6 @@ func All() []Type {
 	}
 }
 
-// Names returns the name of every type, in the order of [All].
-func Names() []string {
-	all := All()
-	names := make([]string, len(all))
-
-	for index, one := range all {
-		names[index] = one.Name
-	}
-
-	return names
-}
-
 // Find returns the type of a name. An unknown name gives [ErrUnknown].
 func Find(name string) (Type, error) {
 	all := All()

@@ -37,7 +37,6 @@ cType2 32 A 1 phase
 
 | Name | What it is |
 | --- | --- |
-| [`Names`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/charger#Names) | Names returns the name of every type, in the order of All. |
 | [`Type`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/charger#Type) | Type is a type of charger. |
 | [`All`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/charger#All) | All returns every type, from the home to the depot. |
 | [`Find`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/charger#Find) | Find returns the type of a name. |
