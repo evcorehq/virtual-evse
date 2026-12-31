@@ -506,20 +506,27 @@ type member struct {
 // Reboot reboots the station.
 func (m *member) Reboot(ctx context.Context) error { return m.reboot(ctx) }
 
-// stop stops a station and forgets it. After an error the server still knows
-// it. A station that does not run can be one that reboots, so that is an
-// error too, unless an earlier stop failed.
+// stop stops a station and forgets it, also when it had ended by itself and did
+// not come back. After an error the server still knows it. A station that
+// reboots does not run for a while, so then that is an error too, unless an
+// earlier stop failed.
 func (s *Server) stop(
 	ctx context.Context, stationID string, found *entry,
 ) error {
+	s.mu.Lock()
+	wasRebooting, lastReboot := found.isRebooting, found.rebooted
+	s.mu.Unlock()
+
 	err := found.station.Stop(ctx)
 
 	s.mu.Lock()
 	wasLeft := found.isLeft
+	// Each reboot has a channel of its own.
+	hasEnded := !wasRebooting && found.rebooted == lastReboot
 	found.isLeft = err != nil && !errors.Is(err, station.ErrNotRunning)
 	s.mu.Unlock()
 
-	isGone := wasLeft && errors.Is(err, station.ErrNotRunning)
+	isGone := (wasLeft || hasEnded) && errors.Is(err, station.ErrNotRunning)
 	if err != nil && !isGone {
 		return err //nolint:wrapcheck // the caller makes it a status
 	}

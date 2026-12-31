@@ -51,8 +51,12 @@ ASCII characters only.
 A changed profile applies at the next start of the station. The station keeps its
 state in its folder, `<data-dir>/<station>`. When you change an OCPP setting,
 such as the address or the password, it forgets what the CSMS configured. It
-keeps its transactions. Other changes, such as a new `maxCurrentA`, keep all of it.
+keeps its transactions. Other changes, such as a new `maxCurrentA`, keep all of
+it. `--relay` does not change an OCPP setting either.
+
 To start with nothing, delete the folder.
 
 Version 0.4.0 and earlier take the OCPP settings, such as `csmsUrl` and
-`basicAuthPassword`, at the first start only.
+`basicAuthPassword`, at the first start only. A station of OCPP 1.6 that one of
+them started again with a changed profile still has the old settings after the
+upgrade. Delete its folder once.

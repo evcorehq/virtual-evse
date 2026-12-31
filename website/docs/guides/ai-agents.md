@@ -94,7 +94,7 @@ The script ended well, but that says nothing about the CSMS yet. The messages do
 The station needs some seconds to connect again, so wait for the message first:
 
 ```bash
-timeout 60 sh -c 'until grep -q StopTransaction messages.jsonl; do sleep 1; done'
+for _ in $(seq 60); do grep -q StopTransaction messages.jsonl && break; sleep 1; done
 
 jq -c 'select(.message[2] == "StopTransaction")
   | {arrived: .time, ended: .message[3].timestamp, reason: .message[3].reason}' messages.jsonl

@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- `vevse station stop` works on a station that ended by itself and did not come
+  back. Before, the server kept it, and refused a new start of that identity.
+
 ## [v0.5.0] - 2026-12-31
 
 Stations connect with TLS and a CA of your own, and come back after a Reset from
