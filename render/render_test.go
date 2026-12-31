@@ -476,7 +476,7 @@ func TestRender_certificateNames(t *testing.T) {
 
 		got := settingOf(t, prof, test.name)
 		if got != nil {
-			t.Errorf("%s: %s is %v without a name", test.version, test.name, got)
+			t.Errorf("%s: %s is %v by default", test.version, test.name, got)
 		}
 
 		prof.OrganizationName, prof.CountryName = organization, country
