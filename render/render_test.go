@@ -226,7 +226,8 @@ func TestRender_ocpp16(t *testing.T) {
 		want         any
 	}{
 		{internal, "ChargePointId", stationID},
-		{internal, "CentralSystemURI", wantURL},
+		// Without a scheme, so that the CSMS can raise the profile.
+		{internal, "CentralSystemURI", "localhost:8081/"},
 		{internal, "ChargePointVendor", vendor},
 		{internal, "ChargePointModel", chargerModel},
 		{internal, "FirmwareVersion", firmware},

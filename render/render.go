@@ -224,6 +224,16 @@ func usesPassword(prof profile.Profile) bool {
 		prof.SecurityProfile == profile.SecurityProfileTLS
 }
 
+// uriOCPP16 returns the CSMS URL without its scheme. libocpp then adds ws or
+// wss, as the security profile says, also after the CSMS has raised it with
+// ChangeConfiguration (OCPP 1.6 Security Whitepaper, use case A05). With a
+// scheme that does not fit, it goes back to the old profile.
+func uriOCPP16(prof profile.Profile) string {
+	_, address, _ := strings.Cut(baseURL(prof), "://")
+
+	return address
+}
+
 // renderOCPP16 returns the libocpp 1.6 user configuration: the keys that
 // differ from the base configuration, with the profile's values. OCPPmulti
 // merges it over the base as a JSON merge patch (RFC 7396).
@@ -248,7 +258,7 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 	config := map[string]any{
 		"Internal": map[string]any{
 			"ChargePointId":         prof.StationID,
-			"CentralSystemURI":      baseURL(prof),
+			"CentralSystemURI":      uriOCPP16(prof),
 			"ChargeBoxSerialNumber": serialNumber(prof),
 			"ChargePointModel":      prof.Model,
 			"ChargePointVendor":     prof.Vendor,

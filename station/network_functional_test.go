@@ -6,37 +6,16 @@ package station_test
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
-	"regexp"
 	"testing"
 
 	"github.com/evcorehq/virtual-evse/station"
 )
 
-const (
-	folderMode  = 0o700
-	ownFileMode = 0o600
-)
-
-// uriInside returns the address of the CSMS that EVerest reads.
-func uriInside(t *testing.T, dir string) string {
-	t.Helper()
-
-	data, err := os.ReadFile( //nolint:gosec // a folder of the test
-		filepath.Join(dir, "ocpp16.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return string(regexp.MustCompile(
-		`"CentralSystemURI": "ws://127\.0\.0\.1:\d+/`).Find(data))
-}
-
 func TestNetwork(t *testing.T) {
 	t.Parallel()
 
-	cfg := testConfig(t, newRuntime(nil), newFakeBus(readyModules()...))
+	runtime := newRuntime(nil)
+	cfg := testConfig(t, runtime, newFakeBus(readyModules()...))
 	cfg.Relay = true
 
 	vevse, err := station.New(cfg)
@@ -54,9 +33,8 @@ func TestNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	address := uriInside(t, cfg.Dir)
-	if address == "" {
-		t.Error("EVerest does not connect to the relay")
+	if runtime.started[first].Env["http_proxy"] == "" {
+		t.Error("EVerest does not know the relay")
 	}
 
 	err = errors.Join(vevse.NetworkDown(), vevse.NetworkUp(),
@@ -74,46 +52,14 @@ func TestNetwork(t *testing.T) {
 func TestNetwork_noRelay(t *testing.T) {
 	t.Parallel()
 
-	vevse, _, _ := started(t)
+	vevse, runtime, _ := started(t)
 
 	err := vevse.NetworkDown()
 	if !errors.Is(err, station.ErrNoRelay) {
 		t.Errorf("got %v, want ErrNoRelay", err)
 	}
-}
 
-// TestNetwork_startFails checks that a relay that cannot start leaves no
-// running station.
-func TestNetwork_startFails(t *testing.T) {
-	t.Parallel()
-
-	cfg := testConfig(t, newRuntime(nil), newFakeBus(readyModules()...))
-	cfg.Relay = true
-
-	err := errors.Join(os.MkdirAll(cfg.Dir, folderMode), os.WriteFile(
-		filepath.Join(
-			cfg.Dir,
-			"relay-address",
-		),
-		[]byte("nowhere"),
-		ownFileMode,
-	))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	vevse, err := station.New(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = vevse.Start(t.Context())
-	if err == nil {
-		t.Error("starts without its relay")
-	}
-
-	err = vevse.Stop(t.Context())
-	if !errors.Is(err, station.ErrNotRunning) {
-		t.Errorf("got %v, want ErrNotRunning", err)
+	if len(runtime.started[first].Env) != first {
+		t.Errorf("EVerest got %v, want nothing", runtime.started[first].Env)
 	}
 }

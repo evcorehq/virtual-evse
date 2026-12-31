@@ -21,6 +21,9 @@ const (
 	pollEvery = 5 * time.Millisecond
 	twice     = 2
 	oneStart  = 1
+
+	folderMode  = 0o700
+	ownFileMode = 0o600
 )
 
 // exit ends the last EVerest that the runtime started, as a Reset does.
@@ -260,10 +263,9 @@ func startSteps() []startStep {
 		{name: "no known profile", url: oldURL, relay: false, keeps: false},
 		{name: "same profile", url: oldURL, relay: false, keeps: true},
 		{name: "new address", url: newURL, relay: false, keeps: false},
-		{name: "with the relay", url: newURL, relay: true, keeps: false},
-		{name: "same relay", url: newURL, relay: true, keeps: true},
-		{name: "relay to another CSMS", url: oldURL, relay: true, keeps: true},
-		{name: "without the relay", url: oldURL, relay: false, keeps: false},
+		{name: "with the relay", url: newURL, relay: true, keeps: true},
+		{name: "relay to another CSMS", url: oldURL, relay: true, keeps: false},
+		{name: "without the relay", url: oldURL, relay: false, keeps: true},
 	}
 }
 

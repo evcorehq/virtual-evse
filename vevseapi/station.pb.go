@@ -324,8 +324,8 @@ type StartStationRequest struct {
 	// The power a newly plugged-in car draws.
 	Demand *Demand `protobuf:"bytes,2,opt,name=demand,proto3" json:"demand,omitempty"`
 	// Puts a relay between the station and its CSMS, so that NetworkDown can
-	// cut the connection. The OCPP settings of the station then show the
-	// address of the relay. It needs security profile 0 or 1.
+	// cut the connection. It works with every security profile, and the
+	// station still checks the certificate of the CSMS itself.
 	Relay         bool `protobuf:"varint,3,opt,name=relay,proto3" json:"relay,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

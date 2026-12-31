@@ -67,9 +67,13 @@ ARG EVEREST_VERSION
 # each under its own licence.
 LABEL org.opencontainers.image.source="https://github.com/evcorehq/virtual-evse" \
       dev.evcore.everest.version="${EVEREST_VERSION}"
+# libnss-myhostname resolves every name below .localhost, which the relay
+# needs (backend.ErrProxyName). It comes before dns, so no name server gets
+# such a name.
 RUN apt-get update \
- && apt-get -y install --no-install-recommends mosquitto \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get -y install --no-install-recommends libnss-myhostname mosquitto \
+ && rm -rf /var/lib/apt/lists/* \
+ && sed -i 's/^hosts:.*/hosts: files myhostname dns/' /etc/nsswitch.conf
 COPY --from=everest /opt/everest /opt/everest
 # The components of the EVSEs and the connectors for OCPP 2.x. EVerest installs
 # them only with LIBOCPP_INSTALL_CUSTOM_COMPONENT_CONFIG; this copy keeps the

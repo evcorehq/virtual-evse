@@ -106,9 +106,6 @@ func (c Config) validate() error {
 	case c.Image == "", c.Run == nil, c.Dial == nil:
 		return fmt.Errorf("%w: Image, Run and Dial are required",
 			station.ErrInvalidConfig)
-	case c.Relay && c.Profile.SecurityProfile > profile.SecurityProfileBasic:
-		return fmt.Errorf("%w: the relay needs security profile 0 or 1",
-			station.ErrInvalidConfig)
 	case isLoopback(c.Profile.CSMSURL):
 		return fmt.Errorf("%w: %w: %s", station.ErrInvalidConfig,
 			ErrLoopbackCSMS, c.Profile.CSMSURL)

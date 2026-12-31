@@ -220,8 +220,9 @@ When the CSMS sends a `Reset`, the station boots again by itself. No car is
 plugged in afterwards, and `vevse events` ends, as after `vevse station reboot`.
 
 You can change the profile, or add `--relay`, between two starts of a station.
-When that changes an OCPP setting, such as the address or the password, the
-station forgets what the CSMS configured. A new `maxCurrentA` does not do that.
+When an OCPP setting of the profile changes, such as the address or the
+password, the station forgets what the CSMS configured. `--relay` and a new
+`maxCurrentA` do not do that.
 
 ### Scripts
 

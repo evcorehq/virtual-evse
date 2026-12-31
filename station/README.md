@@ -96,7 +96,7 @@ cp-example
 | `Runtime` | `backend.Runtime` | Runtime starts and stops EVerest, for example a \*backend.Process. |
 | `Dial` | `DialFunc` | Dial connects to the station's MQTT broker. [DialBroker] returns one for a broker address. |
 | `Demand` | `carsim.Demand` | Demand is the power a newly plugged-in car draws. |
-| `Relay` | `bool` | Relay puts a relay between the station and the CSMS, so that [Station.NetworkDown] can cut the connection. The station then connects to an address on the loopback, which its OCPP settings show. It needs EVerest on this host, and security profile 0 or 1. |
+| `Relay` | `bool` | Relay puts a relay between the station and the CSMS, so that [Station.NetworkDown] can cut the connection. It works with every security profile, and the OCPP settings of the station do not change: EVerest finds the relay in its environment. It needs EVerest on this host. |
 
 ## Reference
 
