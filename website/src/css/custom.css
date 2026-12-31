@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: MIT */
+
+/* The look of the Octane site, with the teal of `vevse tui`. The fonts come
+   from this site, so a visit sends nothing to a font service. */
+
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/600.css';
+
+:root {
+  --ifm-color-primary: #0f766e;
+  --ifm-color-primary-dark: #0e6a63;
+  --ifm-color-primary-darker: #0d645e;
+  --ifm-color-primary-darkest: #0b534d;
+  --ifm-color-primary-light: #108279;
+  --ifm-color-primary-lighter: #11887f;
+  --ifm-color-primary-lightest: #139a8f;
+
+  --ifm-font-family-base: 'IBM Plex Sans', system-ui, sans-serif;
+  --ifm-font-family-monospace: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  --ifm-heading-font-family: var(--ifm-font-family-monospace);
+  --ifm-heading-font-weight: 600;
+  --ifm-code-font-size: 90%;
+  --ifm-code-border-radius: 6px;
+  --ifm-navbar-height: 3.75rem;
+
+  --term-bg: #0b0f14;
+  --term-panel: #0d1117;
+  --term-border: rgba(255, 255, 255, 0.1);
+  --term-text: #c9d4e0;
+  --term-muted: #9aa7b4;
+  --teal: #14b8a6;
+  --teal-bright: #2dd4bf;
+
+  --chart-surface: #ffffff;
+  --chart-ink: #334155;
+  --chart-muted: #5b6878;
+  --chart-grid: #e2e8f0;
+  --chart-1: #0d9488;
+  --chart-2: #b45309;
+  --chart-3: #7c3aed;
+}
+
+html[data-theme='dark'] {
+  --ifm-color-primary: #2dd4bf;
+  --ifm-color-primary-dark: #25c0ad;
+  --ifm-color-primary-darker: #22b5a3;
+  --ifm-color-primary-darkest: #1c9586;
+  --ifm-color-primary-light: #48dac7;
+  --ifm-color-primary-lighter: #56ddcc;
+  --ifm-color-primary-lightest: #7fe6d9;
+  --ifm-background-color: #0b0f14;
+  --ifm-background-surface-color: #0e141b;
+
+  --chart-surface: #0d1117;
+  --chart-ink: #c9d4e0;
+  --chart-muted: #9aa7b4;
+  --chart-grid: #222b36;
+  --chart-1: #14a89a;
+  --chart-2: #d08019;
+  --chart-3: #9674ee;
+}
+
+h1,
+.markdown h1 {
+  letter-spacing: -0.02em;
+}
+
+.markdown h2 {
+  margin-top: 2.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--ifm-toc-border-color);
+  letter-spacing: -0.01em;
+}
+
+.navbar {
+  border-bottom: 1px solid var(--ifm-toc-border-color);
+  box-shadow: none;
+}
+
+.navbar__title {
+  font-family: var(--ifm-font-family-monospace);
+}
+
+code {
+  border: 1px solid var(--ifm-color-emphasis-200);
+  background-color: var(--ifm-color-emphasis-100);
+}
+
+.theme-code-block {
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.markdown table {
+  display: table;
+  width: 100%;
+}
+
+.markdown table th {
+  text-align: left;
+}
+
+/* On a phone a wide table scrolls on its own, and the page does not. */
+@media (max-width: 996px) {
+  .markdown table {
+    display: block;
+    overflow-x: auto;
+  }
+}

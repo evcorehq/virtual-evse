@@ -1,0 +1,89 @@
+---
+title: CI
+description: Charge a car against your CSMS on each pull request, with GitHub Actions or GitLab CI.
+sidebar_position: 8
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import {Code, Example} from '@site/src/components/Example';
+
+# CI
+
+A pull request of your CSMS can run a real charging session before the merge. The job
+runs in the virtual-evse image, and your CSMS runs beside it as a service. One script
+does the session and gives the verdict.
+
+## Set it up
+
+1. Copy [`examples/ci/session.sh`](https://github.com/evcorehq/virtual-evse/blob/main/examples/ci/session.sh)
+   to `charging/session.sh` in your repository.
+2. Copy the job:
+
+<Tabs groupId="ci">
+<TabItem value="github" label="GitHub Actions">
+
+As `.github/workflows/charging.yml`:
+
+<Example file="examples/ci/github.yml" />
+
+</TabItem>
+<TabItem value="gitlab" label="GitLab CI">
+
+As a job in `.gitlab-ci.yml`:
+
+<Example file="examples/ci/gitlab-ci.yml" />
+
+The runner needs the Docker or the Kubernetes executor. With Kubernetes the services
+share the network of the job: use `ws://localhost:9000/`.
+
+</TabItem>
+</Tabs>
+
+3. Change the image of your CSMS and its port in `CSMS_URL`.
+4. Create the station `cp001` and the card `AABBCCDD` in your CSMS before the script,
+   or name others with `STATION` and `CARD`.
+
+## What it checks
+
+```text
+ok: vevse serve is up
+ok: the CSMS answers BootNotification
+ok: the CSMS accepts the station
+ok: the CSMS answers the start of the transaction
+ok: the CSMS answers the end of the transaction
+```
+
+The job fails when one of these does not happen in time. It then prints every OCPP
+message, the connection log of the station and the log of the server. It takes less
+than a minute when all goes well.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `CSMS_URL` | none | Address of the CSMS, without the identity of the station |
+| `OCPP_VERSION` | `1.6` | `1.6`, `2.0.1` or `2.1` |
+| `STATION` | `cp001` | Identity of the station |
+| `CARD` | `AABBCCDD` | The card |
+
+## A fleet in CI
+
+A fleet needs Docker on the runner, so it does not run in a job container. On a GitHub
+runner, start your CSMS on port 9000 first:
+
+<Code language="yaml">{`steps:
+  - uses: actions/checkout@v7
+  - uses: actions/setup-go@v7
+    with:
+      go-version: stable
+  - run: go install github.com/evcorehq/virtual-evse/cmd/vevse@vRELEASE
+  - run: |
+      vevse serve --backend docker --data-dir "$RUNNER_TEMP/vevse" &
+      timeout 30 sh -c 'until vevse version; do sleep 1; done'
+      vevse fleet run --config charging/fleet.yml`}</Code>
+
+`fleet run` fails the job when a session or a station failed.
+
+## Which version runs
+
+Name a release of the image, as above, and not `main`. Then your tests change only when
+you change that line.

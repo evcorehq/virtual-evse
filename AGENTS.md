@@ -111,6 +111,8 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
   command sends and in which order lives in the `carsim` package; config
   templates live in `render`. When you rely on a new
   EVerest fact, add a row to docs/upstream.md.
+- **Keep the website true.** `website/` shows recorded output. When the output of
+  a command changes, record it again (docs/recordings/README.md).
 - **Physical terms in the station API.** The API describes what happens to
   the station (plug in, present a token). It never sends OCPP messages.
 - **Report, do not decide.** Packages return errors. They never panic, log or

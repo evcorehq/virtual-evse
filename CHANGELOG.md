@@ -33,6 +33,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Documentation
 
+- A website with guides, recordings, charts of measured runs and a reference of
+  every command: <https://evcorehq.github.io/virtual-evse/>. Its source is in
+  `website/`, and the workflow `docs.yml` publishes it.
+- `examples/car-park.yml` is a fleet of twelve stations with four cars and random
+  events.
 - `CONTRIBUTING.md` says when the module path needs the major version, such as
   `/v2`.
 
