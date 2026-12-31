@@ -33,6 +33,9 @@ func ExampleRender() {
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
 		MeterInterval:     time.Minute,
+		CSMSRootCA:        "",
+		Certificate:       "",
+		CertificateKey:    "",
 	}, "/var/lib/vevse/cp-example")
 	if err != nil {
 		fmt.Println(err)

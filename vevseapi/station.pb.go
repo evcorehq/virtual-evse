@@ -142,8 +142,17 @@ type Profile struct {
 	// The time between two meter values during a transaction, in whole
 	// seconds. Unset or zero sends none.
 	MeterInterval *durationpb.Duration `protobuf:"bytes,12,opt,name=meter_interval,json=meterInterval,proto3" json:"meter_interval,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The root certificates that the station trusts for the CSMS, as PEM.
+	// Empty leaves the public authorities of its system. With one it trusts no
+	// other, until the CSMS installs more.
+	CsmsRootCa string `protobuf:"bytes,13,opt,name=csms_root_ca,json=csmsRootCa,proto3" json:"csms_root_ca,omitempty"`
+	// The client certificate of the station, with its intermediates after it,
+	// and its private key without a passphrase, as PEM. Security profile 3
+	// needs both.
+	Certificate    string `protobuf:"bytes,14,opt,name=certificate,proto3" json:"certificate,omitempty"`
+	CertificateKey string `protobuf:"bytes,15,opt,name=certificate_key,json=certificateKey,proto3" json:"certificate_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Profile) Reset() {
@@ -258,6 +267,27 @@ func (x *Profile) GetMeterInterval() *durationpb.Duration {
 		return x.MeterInterval
 	}
 	return nil
+}
+
+func (x *Profile) GetCsmsRootCa() string {
+	if x != nil {
+		return x.CsmsRootCa
+	}
+	return ""
+}
+
+func (x *Profile) GetCertificate() string {
+	if x != nil {
+		return x.Certificate
+	}
+	return ""
+}
+
+func (x *Profile) GetCertificateKey() string {
+	if x != nil {
+		return x.CertificateKey
+	}
+	return ""
 }
 
 // Demand is the power a car draws.
@@ -1684,7 +1714,7 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\x11GetVersionRequest\"5\n" +
 	"\x12GetVersionResponse\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
-	"apiVersion\"\xbd\x03\n" +
+	"apiVersion\"\xaa\x04\n" +
 	"\aProfile\x12!\n" +
 	"\focpp_version\x18\x01 \x01(\tR\vocppVersion\x12\x1d\n" +
 	"\n" +
@@ -1699,7 +1729,11 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\x05model\x18\n" +
 	" \x01(\tR\x05model\x12)\n" +
 	"\x10firmware_version\x18\v \x01(\tR\x0ffirmwareVersion\x12@\n" +
-	"\x0emeter_interval\x18\f \x01(\v2\x19.google.protobuf.DurationR\rmeterInterval\"=\n" +
+	"\x0emeter_interval\x18\f \x01(\v2\x19.google.protobuf.DurationR\rmeterInterval\x12 \n" +
+	"\fcsms_root_ca\x18\r \x01(\tR\n" +
+	"csmsRootCa\x12 \n" +
+	"\vcertificate\x18\x0e \x01(\tR\vcertificate\x12'\n" +
+	"\x0fcertificate_key\x18\x0f \x01(\tR\x0ecertificateKey\"=\n" +
 	"\x06Demand\x12\x1b\n" +
 	"\tcurrent_a\x18\x01 \x01(\x01R\bcurrentA\x12\x16\n" +
 	"\x06phases\x18\x02 \x01(\x05R\x06phases\"\x82\x01\n" +

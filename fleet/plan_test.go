@@ -59,8 +59,12 @@ func validPlan() fleet.Plan {
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",
 			MeterInterval:     none,
+			CSMSRootCA:        "",
+			Certificate:       "",
+			CertificateKey:    "",
 		},
-		Versions: nil, RandomVersions: false, CSMSURLs: nil,
+		StationCA: nil,
+		Versions:  nil, RandomVersions: false, CSMSURLs: nil,
 		Count: fleet.MaxCount, Script: nil, Sessions: none, Ramp: none,
 		Cars: nil,
 		Demand: carsim.Demand{
@@ -114,7 +118,6 @@ func TestPlan_validate(t *testing.T) {
 		"no script": func(p *fleet.Plan) {
 			p.Random = chance.Table{chance.Reboot: one}
 		},
-		"mutual TLS":     func(p *fleet.Plan) { useMTLS(&p.Profile) },
 		"identity chars": func(p *fleet.Plan) { p.Profile.StationID = "cp/" },
 	} {
 		wantInvalid(t, name, change)

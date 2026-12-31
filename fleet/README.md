@@ -20,6 +20,9 @@ station gets which version. A random draw depends only on the seed of the plan.
 With Plan.Cars in place of the script, each session draws one of several cars,
 with a script of its own (ADR 0019). [Status] counts the sessions of each car.
 
+With security profile 3 each station has a client certificate of its own, which
+the [StationCA] of the plan issues (ADR 0023).
+
 The package reads the OCPP messages of the stations to count the sessions: a
 session is completed when the CSMS accepted the start of its transaction and
 answered the end. That is StartTransaction and StopTransaction in OCPP 1.6, and
@@ -28,34 +31,97 @@ no verdict on OCPP rules.
 
 ## Example
 
-The CSMS must know the stations and cards of a fleet before it starts. The
-stations take the versions in sequence.
+Each station of a fleet gets a certificate of its own.
 
 ```go
-const (
-    count = 4
+package main
+
+import (
+    "crypto/ecdsa"
+    "crypto/elliptic"
+    "crypto/rand"
+    "crypto/tls"
+    "crypto/x509"
+    "crypto/x509/pkix"
+    "encoding/pem"
+    "fmt"
+    "time"
+
+    "github.com/evcorehq/virtual-evse/fleet"
+    "github.com/evcorehq/virtual-evse/profile"
 )
 
-var plan fleet.Plan
+// makeCA returns the certificate of a CA and its key, as their files hold them.
+//
 
-plan.Profile.StationID = "cp"
-plan.Count = count
-plan.Versions = []profile.Version{
-    profile.OCPP16, profile.OCPP201, profile.OCPP21,
+func makeCA() (string, string) {
+
+    template := &x509.Certificate{
+
+        Subject:  pkix.Name{Organization: []string{"Example Charging"}},
+        NotAfter: time.Now().Add(time.Hour),
+        IsCA:     true, BasicConstraintsValid: true,
+    }
+
+    signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+    if err != nil {
+        return "", ""
+    }
+
+    signed, err := x509.CreateCertificate(rand.Reader, template, template,
+        signer.Public(), signer)
+    if err != nil {
+        return "", ""
+    }
+
+    private, err := x509.MarshalPKCS8PrivateKey(signer)
+    if err != nil {
+        return "", ""
+    }
+
+    return string(pem.EncodeToMemory(&pem.Block{
+            Type: "CERTIFICATE", Headers: nil, Bytes: signed,
+        })), string(pem.EncodeToMemory(&pem.Block{
+            Type: "PRIVATE KEY", Headers: nil, Bytes: private,
+        }))
 }
 
-for _, one := range plan.Identities() {
-    fmt.Println(one.StationID, one.Card, one.OCPPVersion)
+// Each station of a fleet gets a certificate of its own.
+func main() {
+    authority, err := fleet.ParseStationCA(makeCA())
+    if err != nil {
+        fmt.Println(err)
+
+        return
+    }
+
+
+    plan := fleet.Plan{StationCA: authority}
+
+
+    prof, err := plan.WithCertificate(profile.Profile{StationID: "cp001"})
+    if err != nil {
+        fmt.Println(err)
+
+        return
+    }
+
+    pair, err := tls.X509KeyPair([]byte(prof.Certificate),
+        []byte(prof.CertificateKey))
+    if err != nil {
+        fmt.Println(err)
+
+        return
+    }
+
+    fmt.Println(pair.Leaf.Subject)
 }
 ```
 
 Output:
 
 ```text
-cp001 EC000001 1.6
-cp002 EC000002 2.0.1
-cp003 EC000003 2.1
-cp004 EC000004 1.6
+CN=cp001,O=Example Charging
 ```
 
 ## Config
@@ -89,6 +155,8 @@ cp004 EC000004 1.6
 | [`Failed`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Failed) | Failed stations did not start, or stopped. |
 | [`Stopped`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Stopped) | Stopped stations were stopped, or never started, since the machine was too busy. |
 | [`Station`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Station) | Station is what a fleet drives. |
+| [`StationCA`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#StationCA) | StationCA is a certificate authority that issues the client certificates of a fleet, one for each station (OCPP 2.0.1 and 2.1 Part 2, A00.FR.427). |
+| [`ParseStationCA`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#ParseStationCA) | ParseStationCA reads a CA from its certificate and its private key, both as PEM. |
 | [`StationStatus`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#StationStatus) | StationStatus is the state of one station. |
 | [`Status`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Status) | Status is a snapshot of a fleet. |
 | [`MaxCount`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#MaxCount) | MaxCount is the largest number of stations in a fleet. |
@@ -96,6 +164,7 @@ cp004 EC000004 1.6
 | [`ErrNoStation`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#ErrNoStation) | ErrNoStation is the error that Fleet.Do wraps when the fleet has no station with that identity. |
 | [`ErrNotUp`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#ErrNotUp) | ErrNotUp is the error that Fleet.Do wraps when the station has not started yet, or has failed. |
 | [`ErrInvalidAction`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#ErrInvalidAction) | ErrInvalidAction is the error that Fleet.Do wraps for an action that only a script can do. |
+| [`ErrInvalidCA`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#ErrInvalidCA) | ErrInvalidCA is the error that every wrong station CA wraps. |
 | [`ErrInvalidPlan`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#ErrInvalidPlan) | ErrInvalidPlan is the error that every wrong plan wraps. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet).
@@ -111,4 +180,5 @@ then run `make readmes`._
 [New]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#New
 [Plan.Identities]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan.Identities
 [Plan]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Plan
+[StationCA]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#StationCA
 [Status]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/fleet#Status

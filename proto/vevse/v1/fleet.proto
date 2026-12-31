@@ -58,8 +58,9 @@ service FleetService {
 message StartFleetRequest {
   // The profile that every station shares. Its station_id is the start of
   // each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
-  // needs one EVSE, and security profile 0 or 1. Without a meter_interval,
-  // or with 0, its stations take 60 seconds.
+  // needs one EVSE. Security profile 3 needs a station_ca, and no
+  // certificate here: each station has its own. Without a meter_interval, or
+  // with 0, its stations take 60 seconds.
   Profile profile = 1;
   // The power a newly plugged-in car draws.
   Demand demand = 2;
@@ -101,6 +102,21 @@ message StartFleetRequest {
   // The cars that come to charge, in place of the script. Each session draws
   // one of them. Their shares add up to 100.
   repeated Car cars = 14;
+  // The certificate authority that issues a client certificate for each
+  // station. Security profile 3 needs it. The others can have it, for a CSMS
+  // that raises the profile.
+  StationCA station_ca = 15;
+}
+
+// StationCA is a certificate authority for client certificates. The commonName
+// of such a certificate is the serial number of the station, and its
+// organizationName is the one of the authority (OCPP 2.0.1 and 2.1 Part 2,
+// A00.FR.404 and A00.FR.405).
+message StationCA {
+  // The certificate, as PEM. Its subject has an organizationName.
+  string certificate = 1;
+  // Its private key without a passphrase, as PEM: RSA or ECDSA.
+  string key = 2;
 }
 
 // Car is a kind of car that comes to charge, with its driver.

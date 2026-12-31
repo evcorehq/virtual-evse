@@ -40,8 +40,12 @@ const (
 type Plan struct {
 	// Profile is shared by every station. Its StationID is the start of
 	// each identity: "cp" with 100 stations gives cp001 to cp100. A fleet
-	// needs one EVSE and security profile 0 or 1.
+	// needs one EVSE. It has no certificate: StationCA makes one for each
+	// station.
 	Profile profile.Profile
+	// StationCA issues the client certificate of each station, nil for none.
+	// Security profile 3 needs it.
+	StationCA *StationCA
 	// Versions are the OCPP versions of the fleet (ADR 0017). The stations
 	// take them in sequence, and start again after the last one. A version
 	// that is there twice gets twice the stations. Without Versions every
@@ -285,30 +289,63 @@ func (p Plan) checkProfile() error {
 
 	last := p.Identities()[p.Count-one] // it has the longest identity
 
-	err = p.ProfileOf(last).Validate()
+	err = p.checkCertificates(last)
 	if err != nil {
-		return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
+		return err
+	}
+
+	err = p.checkStation(last)
+	if err != nil {
+		return err
 	}
 
 	// A version is wrong also when no station has it.
 	for _, version := range p.Versions {
 		last.OCPPVersion = version
 
-		err = p.ProfileOf(last).Validate()
+		err = p.checkStation(last)
 		if err != nil {
-			return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
+			return err
 		}
 	}
 
-	switch {
-	case p.Profile.EVSEs != onlyEVSE:
+	if p.Profile.EVSEs != onlyEVSE {
 		return invalid("a fleet station has 1 EVSE, not %d", p.Profile.EVSEs)
-	case p.Profile.SecurityProfile > profile.SecurityProfileBasic:
-		return invalid("a fleet has security profile 0 or 1, not %d",
-			p.Profile.SecurityProfile)
+	}
+
+	return nil
+}
+
+// checkCertificates checks what no single station shows: that each one has a
+// certificate of its own. last has the longest identity.
+func (p Plan) checkCertificates(last Identity) error {
+	switch {
+	case p.Profile.Certificate != "" || p.Profile.CertificateKey != "":
+		return invalid("the stations cannot share a certificate; a " +
+			"station CA gives each one its own")
+	case p.StationCA != nil &&
+		p.ProfileOf(last).SerialNumber() != last.StationID:
+		return invalid("%q is too long for the serial number in a "+
+			"certificate", last.StationID)
+	case p.StationCA == nil &&
+		p.Profile.SecurityProfile == profile.SecurityProfileMTLS:
+		return invalid("security profile 3 needs a station CA")
 	default:
 		return nil
 	}
+}
+
+func (p Plan) checkStation(identity Identity) error {
+	prof, err := p.WithCertificate(p.ProfileOf(identity))
+	if err == nil {
+		err = prof.Validate()
+	}
+
+	if err != nil {
+		return fmt.Errorf(wrapPlan, ErrInvalidPlan, err)
+	}
+
+	return nil
 }
 
 func invalid(format string, args ...any) error {

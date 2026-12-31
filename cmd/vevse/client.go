@@ -114,6 +114,7 @@ func newStationStart(opts *options) *cobra.Command {
 		relay       bool
 		demand      demandFlags
 		prof        vevseapi.Profile
+		files       certificateFlags
 	)
 
 	start := &cobra.Command{
@@ -129,6 +130,8 @@ func newStationStart(opts *options) *cobra.Command {
 	_ = start.MarkFlagRequired(flagProfile) // the flag exists
 	demand.flags(start)
 
+	files.flags(start)
+
 	start.Flags().BoolVar(&relay, "relay", false,
 		"put a relay before the CSMS, so that vevse network can cut the "+
 			"connection")
@@ -136,6 +139,11 @@ func newStationStart(opts *options) *cobra.Command {
 	start.RunE = action(opts, "started", prof.GetStationId,
 		func(ctx context.Context, client vevseapi.StationServiceClient) error {
 			err := readProfile(profilePath, &prof)
+			if err != nil {
+				return err
+			}
+
+			err = files.read(&prof)
 			if err != nil {
 				return err
 			}

@@ -8,12 +8,27 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `profile.Profile` and `fleet.Plan` have new fields for certificates. Security
+  profile 3 needs them.
+- Each station has its own certificates in its folder. Roots in the certificate
+  folder of the EVerest installation have no effect any more: use
+  `csms_root_ca`.
+
 ### Features
 
 - `backend.Station` has `OnExit`, which tells that EVerest ended without a stop.
 - `vevse network` and the relay work with `wss://`, so with every security
   profile. The station checks the certificate of the CSMS itself
   ([ADR 0022](docs/adr/0022-network-cut-with-tls.md)).
+- Security profiles 2 and 3 work with a CA of your own: `csms_root_ca`,
+  `certificate` and `certificate_key` in the profile, or `--csms-root-ca`,
+  `--certificate` and `--certificate-key` of `vevse station start`
+  ([ADR 0023](docs/adr/0023-certificates-of-a-station.md)).
+- Fleets take security profiles 2 and 3. For profile 3 the fleet issues a client
+  certificate for each station from the CA of `--station-ca` and
+  `--station-ca-key`.
 
 ### Bug Fixes
 

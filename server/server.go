@@ -676,6 +676,7 @@ func statusOf(err error) error {
 		errors.Is(err, carsim.ErrInvalidDemand),
 		errors.Is(err, profile.ErrInvalidProfile),
 		errors.Is(err, fleet.ErrInvalidPlan),
+		errors.Is(err, fleet.ErrInvalidCA),
 		errors.Is(err, fleet.ErrInvalidAction),
 		errors.Is(err, script.ErrInvalid),
 		errors.Is(err, chance.ErrInvalid),
@@ -715,6 +716,9 @@ func profileOf(prof *vevseapi.Profile) profile.Profile {
 		Model:             prof.GetModel(),
 		FirmwareVersion:   prof.GetFirmwareVersion(),
 		MeterInterval:     prof.GetMeterInterval().AsDuration(),
+		CSMSRootCA:        prof.GetCsmsRootCa(),
+		Certificate:       prof.GetCertificate(),
+		CertificateKey:    prof.GetCertificateKey(),
 	}
 }
 

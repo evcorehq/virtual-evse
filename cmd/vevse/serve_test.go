@@ -89,6 +89,9 @@ func newWithLocalCSMS(t *testing.T, backendName string) error {
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",
 			MeterInterval:     none,
+			CSMSRootCA:        "",
+			Certificate:       "",
+			CertificateKey:    "",
 		}, Demand: carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases},
 		Folder: "",
 	})

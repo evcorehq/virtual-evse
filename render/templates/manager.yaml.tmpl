@@ -153,6 +153,9 @@ active_modules:
     module: EvseSecurity
     config_module:
       private_key_password: "123456"
+      csms_ca_bundle: "{{.Dir}}/{{.CSMSRootFile}}"
+      csms_leaf_cert_directory: "{{.Dir}}/{{.CertificateDir}}"
+      csms_leaf_key_directory: "{{.Dir}}/{{.CertificateDir}}"
   energy_manager:
     module: EnergyManager
     connections:

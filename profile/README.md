@@ -38,6 +38,9 @@ station := profile.Profile{
     Model:             "virtual-evse",
     FirmwareVersion:   "0.1",
     MeterInterval:     noMeterValues,
+    CSMSRootCA:        "",
+    Certificate:       "",
+    CertificateKey:    "",
 }
 
 fmt.Println(station.Validate())

@@ -61,6 +61,9 @@ func validConfig() Config {
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",
 			MeterInterval:     noInterval,
+			CSMSRootCA:        "",
+			Certificate:       "",
+			CertificateKey:    "",
 		},
 		Demand:  carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases},
 		DataDir: absoluteDir(),
@@ -160,6 +163,9 @@ func TestProfileOf(t *testing.T) {
 		Model:             "model",
 		FirmwareVersion:   "firmware",
 		MeterInterval:     interval,
+		CSMSRootCA:        "root",
+		Certificate:       "certificate",
+		CertificateKey:    "key",
 	})
 	want := &vevseapi.Profile{
 		OcppVersion:       "2.0.1",
@@ -174,6 +180,9 @@ func TestProfileOf(t *testing.T) {
 		Model:             "model",
 		FirmwareVersion:   "firmware",
 		MeterInterval:     durationpb.New(interval),
+		CsmsRootCa:        "root",
+		Certificate:       "certificate",
+		CertificateKey:    "key",
 	}
 
 	if !proto.Equal(got, want) {
