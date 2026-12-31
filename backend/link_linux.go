@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os/exec"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -70,8 +71,8 @@ func changeNetwork(ctx context.Context, args ...string) error {
 
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("%w, which needs CAP_NET_ADMIN: %w: %s", ErrNoLink,
-			err, bytes.TrimSpace(out))
+		return fmt.Errorf("%w: ip link %s, which needs CAP_NET_ADMIN: %w: %s",
+			ErrNoLink, strings.Join(args, " "), err, bytes.TrimSpace(out))
 	}
 
 	return nil

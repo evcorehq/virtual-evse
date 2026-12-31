@@ -65,11 +65,11 @@ func TestProcess_noLink(t *testing.T) {
 //
 //nolint:paralleltest // see above
 func TestProcess_linkExists(t *testing.T) {
-	fakeIP(t, "echo \"cannot $2\" >&2; exit 2\n")
+	fakeIP(t, "exit 2\n")
 
 	err := startDC(t, "lo")
 	if !errors.Is(err, backend.ErrNoLink) ||
-		!strings.Contains(err.Error(), "cannot set") {
+		!strings.Contains(err.Error(), "ip link set") {
 		t.Errorf("got %v, want ErrNoLink of ip link set", err)
 	}
 }
