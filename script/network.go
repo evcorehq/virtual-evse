@@ -40,7 +40,8 @@ func Problems(network station.Network) []string {
 	}
 
 	if network.BytesPerSecond != none {
-		words = append(words, rateOf+equals+strconv.Itoa(network.BytesPerSecond))
+		words = append(words,
+			rateOf+equals+strconv.Itoa(network.BytesPerSecond))
 	}
 
 	if network.BreakEvery != none {
