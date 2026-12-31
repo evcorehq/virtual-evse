@@ -13,6 +13,9 @@ with the section names of Conventional Changelog. The project follows
 - `vevseapi.StationServiceClient` and `StationServiceServer` have the new methods
   `ListStations`, `RaiseFault`, `ClearFault`, `ListFaults`, `DegradeNetwork` and
   `GetNetwork`, so other implementations must add them.
+- `script.Station` and `server.Station` have new methods for faults and the
+  network, and `server.Station` has `HasEnded`, so other implementations must
+  add them.
 
 ### Features
 
