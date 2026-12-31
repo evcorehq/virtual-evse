@@ -40,8 +40,8 @@ func everestBase() fstest.MapFS {
 		fileSampled: components("SampledDataCtrlr", "TxUpdatedInterval"),
 		fileSecurity: components("SecurityCtrlr",
 			"Identity", "SecurityProfile", "BasicAuthPassword"),
-		fileEVSE:             components("EVSE", "Available"),
-		"custom/EVSE_2.json": components("EVSE", "Available"),
+		fileEVSE:             components("EVSE", "AllowReset"),
+		"custom/EVSE_2.json": components("EVSE", "AllowReset"),
 		fileConnector:        components("Connector", "ConnectorType"),
 	} {
 		base[name] = &fstest.MapFile{

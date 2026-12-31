@@ -8,6 +8,29 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- `backend.Station` has `OnExit`, which tells that EVerest ended without a stop.
+
+### Bug Fixes
+
+- A station boots again after a Reset from the CSMS, as OCPP wants. Before, it
+  stayed off until `vevse station reboot`. The same happens when EVerest ends for
+  another reason.
+- After a Reset, the BootNotification of OCPP 2.0.1 and 2.1 has the reason
+  `RemoteReset` or `ScheduledReset`, not `PowerUp`.
+- An Immediate Reset during a transaction ends it before the boot, with the
+  reason `ImmediateReset` (OCPP 2.0.1 and 2.1). Before, the end came after the
+  boot, with `PowerLoss`.
+- A Reset of one EVSE is `Rejected` (OCPP 2.0.1 and 2.1), because EVerest cannot
+  do it. Before, the station accepted it and did nothing.
+- A changed profile applies at the next start, also in the folder of an earlier
+  start: a new `csmsUrl` for every OCPP version, and every OCPP setting for 1.6.
+  The station then forgets what the CSMS configured. That happens once for every
+  station of OCPP 2.0.1 or 2.1 with the first start of this version.
+- `--relay` can change between two starts. Before, `vevse network down` then cut
+  nothing, or the station stayed offline.
+
 ### Documentation
 
 - `CONTRIBUTING.md` says when the module path needs the major version, such as

@@ -65,8 +65,8 @@ type Relay struct {
 	url      string
 }
 
-// Start starts a relay to csmsURL. EVerest reads the URL of a station once,
-// at its first boot. So the relay keeps its address in the file path, and
+// Start starts a relay to csmsURL. A station with a new address forgets what
+// its CSMS configured. So the relay keeps its address in the file path, and
 // uses it again when the file is there.
 func Start(ctx context.Context, csmsURL, path string) (*Relay, error) {
 	target, err := url.Parse(csmsURL)

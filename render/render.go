@@ -33,6 +33,12 @@ const (
 // MessageLogPath). Each connection starts a new log file there.
 const OCPPLogDir = "ocpp-logs"
 
+// DeviceModelDB is the database, inside the station folder, where EVerest
+// keeps the device model of the station, with what the CSMS configured. EVerest
+// reads the address of the CSMS, and every setting in [OCPP16File], only when
+// it makes this database.
+const DeviceModelDB = "device_model_storage.db"
+
 // ComponentConfigDir is the folder, inside the station folder, where EVerest
 // reads the device model of an OCPP 2.0.1 or 2.1 station (OCPPmulti
 // DeviceModelConfigPath). Its files come from [ComponentConfig].
@@ -123,6 +129,7 @@ type managerData struct {
 	ChargePointConfigPath string
 	UserConfigPath        string
 	DeviceModelConfigPath string
+	DeviceModelDB         string
 	Dir                   string
 }
 
@@ -160,6 +167,7 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		ChargePointConfigPath: "",
 		UserConfigPath:        "",
 		DeviceModelConfigPath: "",
+		DeviceModelDB:         DeviceModelDB,
 		Dir:                   dir,
 	}
 
@@ -319,6 +327,10 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 		EVSEs: prof.EVSEs,
 		Variables: map[string]map[string]any{
 			"Connector": {"ConnectorType": prof.ConnectorType},
+			// EVerest cannot reset one EVSE. Without this it accepts the
+			// Reset and does nothing, but it must reject it (B11.FR.09 of
+			// OCPP 2.0.1 and 2.1 Part 2).
+			"EVSE": {"AllowReset": false},
 			"InternalCtrlr": {
 				"AllowSecurityLevelZeroConnections": prof.SecurityProfile ==
 					profile.SecurityProfileNone,
