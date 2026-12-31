@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-31
+
+`vevse tui` does everything that the commands do, and has a list of what can
+happen at a charger. A CSMS can sign the certificates of a fleet.
+
 ### BREAKING CHANGES
 
 - `profile.Profile` has new fields `OrganizationName` and `CountryName`,
