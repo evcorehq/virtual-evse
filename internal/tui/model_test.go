@@ -1218,14 +1218,15 @@ func TestResizeMenu(t *testing.T) {
 	t.Parallel()
 
 	model := newTestModel(t)
-	model.openText("Lines", []string{cp1, cp2})
+	// The first line takes two rows on the narrow screen.
+	model.openText("Lines", []string{strings.Repeat("x", minWidth), cp2})
 	press(model, "down")
 	model.Update(tea.WindowSizeMsg{Width: 1, Height: 1})
 	model.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
 
-	if model.menu.grid.Cursor() != 1 || model.menu.width > minWidth {
-		t.Errorf("line %d, width %d", model.menu.grid.Cursor(),
-			model.menu.width)
+	row := strings.Join(model.menu.grid.SelectedRow(), "")
+	if !strings.Contains(row, cp2) || model.menu.width > minWidth {
+		t.Errorf("row %q, width %d", row, model.menu.width)
 	}
 }
 

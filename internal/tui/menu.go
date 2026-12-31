@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -26,7 +27,9 @@ type menu struct {
 	grid    table.Model
 	// isText is true for a window that only shows lines.
 	isText bool
-	width  int
+	// lines has the number of the line that each row shows a part of.
+	lines []int
+	width int
 	// open makes the same window for the present size of the terminal.
 	open func()
 }
@@ -36,7 +39,10 @@ func (m *Model) openMenu(title string, choices []choice) {
 	const keyWidth = 6
 
 	rows := make([]table.Row, len(choices))
+	numbers := make([]int, len(choices))
+
 	for index, one := range choices {
+		numbers[index] = index
 		rows[index] = table.Row{
 			space, m.colors.key.Render(one.Help().Key),
 			m.colors.plain.Render(one.Help().Desc),
@@ -54,20 +60,21 @@ func (m *Model) openMenu(title string, choices []choice) {
 
 	m.menu = &menu{
 		title: title, choices: choices, grid: grid, isText: false,
-		width: windowWidth, open: func() { m.openMenu(title, choices) },
+		lines: numbers, width: windowWidth,
+		open: func() { m.openMenu(title, choices) },
 	}
 }
 
 // resizeMenu opens the window again in the new size of the terminal, at the
 // same line.
 func (m *Model) resizeMenu() {
-	if m.menu == nil || m.isTooSmall() {
+	if m.menu == nil || len(m.menu.lines) == none || m.isTooSmall() {
 		return
 	}
 
-	row := m.menu.grid.Cursor()
+	line := m.menu.lines[m.menu.grid.Cursor()]
 	m.menu.open()
-	m.menu.grid.SetCursor(row)
+	m.menu.grid.SetCursor(slices.Index(m.menu.lines, line))
 }
 
 // openText opens a window with lines, as wide as they need. A line that is
@@ -79,13 +86,15 @@ func (m *Model) openText(title string, lines []string) {
 
 	width := windowWidth
 	rows := make([]table.Row, none, len(lines))
+	numbers := make([]int, none, len(lines))
 
-	for _, line := range lines {
+	for number, line := range lines {
 		whole := lipgloss.Wrap(clean(line), m.width-around, "")
 		width = max(width, lipgloss.Width(whole)+around)
 
 		for _, part := range linesOf(whole) {
 			rows = append(rows, table.Row{space, m.colors.plain.Render(part)})
+			numbers = append(numbers, number)
 		}
 	}
 
@@ -97,7 +106,8 @@ func (m *Model) openText(title string, lines []string) {
 	}, rows)
 
 	m.menu = &menu{
-		title: title, choices: nil, grid: grid, isText: true, width: width,
+		title: title, choices: nil, grid: grid, isText: true,
+		lines: numbers, width: width,
 		open: func() { m.openText(title, lines) },
 	}
 }
