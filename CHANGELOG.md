@@ -8,6 +8,31 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- `backend.Runtime.Start` and `backend.Process.Start` also return a channel that
+  closes when EVerest ends.
+
+### Features
+
+- `vevse network` and the relay work with `wss://`, so with every security
+  profile. The station checks the certificate of the CSMS itself
+  ([ADR 0022](docs/adr/0022-network-cut-with-tls.md)).
+
+### Bug Fixes
+
+- A station boots again after a `Reset` from the CSMS, and after a crash of
+  EVerest. It stayed off before
+  ([ADR 0023](docs/adr/0023-stations-that-restart.md)). It also tells the CSMS
+  the reason of that boot.
+- A changed profile, such as another address of the CSMS, takes effect at the next
+  start of the station. Before, only a station with a new folder took it. With the
+  same profile the station still keeps what the CSMS set.
+- `vevse network down` always cuts the connection. It cut nothing when the station
+  had run without `--relay` before, or when the CSMS had changed its address.
+- An OCPP 1.6 station can go from security profile 1 to 2. It accepted
+  `ChangeConfiguration` and then went back to 1.
+
 ### Documentation
 
 - A website with guides, recordings, charts of measured runs and a reference of

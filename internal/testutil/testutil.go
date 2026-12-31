@@ -43,14 +43,16 @@ type Runtime struct {
 	stopped []string
 }
 
-// Start records the station name.
-func (r *Runtime) Start(_ context.Context, st backend.Station) error {
+// Start records the station name. Its EVerest never ends by itself.
+func (r *Runtime) Start(
+	_ context.Context, st backend.Station,
+) (<-chan struct{}, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	r.started = append(r.started, st.Name)
 
-	return nil
+	return make(chan struct{}), nil
 }
 
 // Stop records the station name.

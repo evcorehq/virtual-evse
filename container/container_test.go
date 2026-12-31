@@ -76,18 +76,13 @@ func TestNew_invalidConfig(t *testing.T) {
 	t.Parallel()
 
 	for name, change := range map[string]func(*Config){
-		"profile":      func(c *Config) { c.Profile.EVSEs = noEVSE },
-		"demand":       func(c *Config) { c.Demand.Phases = twoPhase },
-		"relative dir": func(c *Config) { c.DataDir = "data" },
-		"dot station":  func(c *Config) { c.Profile.StationID = ".." },
-		"no image":     func(c *Config) { c.Image = "" },
-		"no runner":    func(c *Config) { c.Run = nil },
-		"no dial":      func(c *Config) { c.Dial = nil },
-		"relay with TLS": func(c *Config) {
-			c.Relay = true
-			c.Profile.CSMSURL = "wss://csms.example/"
-			c.Profile.SecurityProfile = profile.SecurityProfileMTLS
-		},
+		"profile":       func(c *Config) { c.Profile.EVSEs = noEVSE },
+		"demand":        func(c *Config) { c.Demand.Phases = twoPhase },
+		"relative dir":  func(c *Config) { c.DataDir = "data" },
+		"dot station":   func(c *Config) { c.Profile.StationID = ".." },
+		"no image":      func(c *Config) { c.Image = "" },
+		"no runner":     func(c *Config) { c.Run = nil },
+		"no dial":       func(c *Config) { c.Dial = nil },
 		"loopback CSMS": func(c *Config) { c.Profile.CSMSURL = "ws://[::1]/" },
 	} {
 		cfg := validConfig()

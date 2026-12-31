@@ -182,6 +182,10 @@ active_modules:
 {{- end}}
   system:
     module: System
+    connections:
+      store:
+        - module_id: persistent_store
+          implementation_id: main
   token_api:
     module: auth_token_provider_API
     config_module:

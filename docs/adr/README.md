@@ -12,7 +12,7 @@ mark the old one "Superseded by ADR NNNN".
 | [0004](0004-everest-image.md) | One image with EVerest, the broker and `vevse`, built from a release tag (image tag superseded by 0020) |
 | [0005](0005-runtime.md) | Runtime: native processes on Linux, or one container per station |
 | [0006](0006-hardware-simulation.md) | Upstream hardware simulators first, own hardware layer later |
-| [0007](0007-ocpp-recorder.md) | OCPP recorder as a WebSocket proxy outside EVerest |
+| [0007](0007-ocpp-recorder.md) | OCPP recorder as a WebSocket proxy outside EVerest (network cut superseded by 0022) |
 | [0008](0008-octane-integration.md) | Test cases stay in Octane; virtual-evse is a station backend behind a gRPC API |
 | [0009](0009-behaviour-tier-reporting.md) | Behaviour-tier results are reported apart from wire conformance |
 | [0010](0010-load-testing-out-of-scope.md) | Load testing is out of scope (superseded by 0015) |
@@ -27,3 +27,5 @@ mark the old one "Superseded by ADR NNNN".
 | [0019](0019-cars-of-a-fleet.md) | Each session of a fleet can have another car, with a script of its own |
 | [0020](0020-release-images-and-ci-jobs.md) | An image per release, and CI jobs in place of an Action |
 | [0021](0021-stop-failed-chargers-first.md) | An overloaded machine stops failed chargers first |
+| [0022](0022-network-cut-with-tls.md) | The network cut is an HTTP proxy that EVerest gets from its environment |
+| [0023](0023-stations-that-restart.md) | A station boots again when EVerest ends, and a changed profile takes effect at the next start |

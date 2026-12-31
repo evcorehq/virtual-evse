@@ -5,14 +5,9 @@ package station
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/evcorehq/virtual-evse/internal/relay"
-	"github.com/evcorehq/virtual-evse/profile"
 )
-
-// relayFile keeps the address of the relay, in the station folder.
-const relayFile = "relay-address"
 
 // NetworkDown cuts the connection to the CSMS and refuses new ones until
 // [Station.NetworkUp]. The station goes on, also through a reboot: it keeps
@@ -50,8 +45,7 @@ func (s *Station) openRelay(ctx context.Context) error {
 		return nil
 	}
 
-	opened, err := relay.Start(ctx, s.cfg.Profile.CSMSURL,
-		filepath.Join(s.cfg.Dir, relayFile))
+	opened, err := relay.Start(ctx)
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
@@ -71,16 +65,15 @@ func (s *Station) closeRelay() {
 	}
 }
 
-// profileInside returns the profile as EVerest gets it: with the relay as
-// its CSMS.
-func (s *Station) profileInside() profile.Profile {
+// environment returns what EVerest finds in its environment: the relay, if
+// the station has one.
+func (s *Station) environment() map[string]string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	inside := s.cfg.Profile
-	if s.relay != nil {
-		inside.CSMSURL = s.relay.URL()
+	if s.relay == nil {
+		return nil
 	}
 
-	return inside
+	return s.relay.Env()
 }

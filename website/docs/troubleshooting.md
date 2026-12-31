@@ -23,27 +23,20 @@ The station has not reached your CSMS. Look for `websocket` in `everest.log`.
 | The CSMS runs on this machine, and listens on `127.0.0.1` only (Linux) | Let it listen on `0.0.0.0`, or on the Docker bridge |
 | The path is missing | Many CSMSs want one, such as `/ocpp/`. The station adds its identity after it |
 | The CSMS does not know the station | Create it there. `vevse fleet list` prints the identities of a fleet |
-| The password is wrong | Set `basicAuthPassword` and `securityProfile`, and restart with an empty folder |
-| The station ran before with another address | See the next section |
+| The password is wrong | Set `basicAuthPassword` and `securityProfile`, stop the station and start it again |
+| The profile changed while the station ran | See the next section |
 
-## I changed the address, and nothing happens {#i-changed-the-address-and-nothing-happens}
+## I changed the profile, and nothing happens {#i-changed-the-address-and-nothing-happens}
 
-A station takes `csmsUrl` at its first start only, and keeps it in its folder. A
-later change of the profile does nothing. Stop the station and delete the
-folder:
+A station reads its profile when it starts, not while it runs. Stop it and
+start it again:
 
 ```bash
 vevse station stop --station cp001
-rm -r "$HOME/vevse/cp001"
+vevse station start --profile examples/station.json
 ```
 
-A new `stationId` works too. A fleet always has new folders.
-
-## `network down` cuts nothing, or a station stays offline
-
-The reason is the same. With `--relay` the address in the folder is the one of
-the relay, and without it the one of your CSMS. So start a station always with
-`--relay`, or always without. To change, delete its folder.
+A `Reset` from your CSMS does not read the profile again.
 
 ## `serve` refuses `localhost`
 

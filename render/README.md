@@ -88,6 +88,7 @@ true
 
 | Name | What it is |
 | --- | --- |
+| [`SettingsDatabases`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#SettingsDatabases) | SettingsDatabases returns the files, inside the station folder, where EVerest keeps the OCPP settings. |
 | [`Files`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#Files) | Files maps a file name to its content. |
 | [`ComponentConfig`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#ComponentConfig) | ComponentConfig returns the files of ComponentConfigDir, by their path in it: the components of base with the values of a DeviceModelFile, and one EVSE with one connector for each EVSE of the station. |
 | [`Render`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#Render) | Render validates the profile and returns the files EVerest needs for it: ManagerFile, and OCPP16File or DeviceModelFile. |

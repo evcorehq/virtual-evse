@@ -78,7 +78,7 @@ func fullDemand() carsim.Demand {
 func newRuntime(startErr error) *fakeRuntime {
 	return &fakeRuntime{
 		mu: sync.Mutex{}, started: nil, stopped: nil, startErr: startErr,
-		onStop: nil,
+		exited: nil, onStop: nil,
 	}
 }
 
@@ -90,16 +90,20 @@ type fakeRuntime struct {
 	started  []backend.Station
 	stopped  []string
 	startErr error
-	onStop   func() // what EVerest does while it stops, or nil
+	exited   chan struct{} // of the last Start
+	onStop   func()        // what EVerest does while it stops, or nil
 }
 
-func (r *fakeRuntime) Start(_ context.Context, vevse backend.Station) error {
+func (r *fakeRuntime) Start(
+	_ context.Context, vevse backend.Station,
+) (<-chan struct{}, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	r.started = append(r.started, vevse)
+	r.exited = make(chan struct{})
 
-	return r.startErr
+	return r.exited, r.startErr
 }
 
 func (r *fakeRuntime) Stop(_ context.Context, name string) error {
@@ -113,6 +117,23 @@ func (r *fakeRuntime) Stop(_ context.Context, name string) error {
 	}
 
 	return nil
+}
+
+// exit ends EVerest without a Stop, as a Reset from the CSMS does. The next
+// Start gives startErr.
+func (r *fakeRuntime) exit(startErr error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.startErr = startErr
+	close(r.exited)
+}
+
+func (r *fakeRuntime) starts() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return len(r.started)
 }
 
 func (r *fakeRuntime) stops() []string {
@@ -379,12 +400,6 @@ func TestNew_invalidConfig(t *testing.T) {
 		"everest dir": func(c *station.Config) { c.EVerestDir = "etc" },
 		"runtime":     func(c *station.Config) { c.Runtime = nil },
 		"dial":        func(c *station.Config) { c.Dial = nil },
-		"relay with TLS": func(c *station.Config) {
-			c.Relay = true
-			c.Profile.CSMSURL = "wss://localhost:8443/"
-			c.Profile.SecurityProfile = profile.SecurityProfileTLS
-			c.Profile.BasicAuthPassword = "0123456789abcdef"
-		},
 	}
 
 	for name, change := range cases {

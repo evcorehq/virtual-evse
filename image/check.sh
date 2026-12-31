@@ -3,8 +3,8 @@
 #
 # Checks a built virtual-evse image: the EVerest manager runs, every module
 # that the rendered manager YAML uses is installed and finds all its shared
-# libraries, the device model of OCPP 2.x is there, the broker runs, and
-# vevse serve answers the gRPC API.
+# libraries, the device model of OCPP 2.x is there, the broker runs, the name
+# of the relay resolves, and vevse serve answers the gRPC API.
 #
 # Usage: image/check.sh <image>
 
@@ -48,6 +48,11 @@ echo "ok: device model of OCPP 2.x"
 
 docker run --rm --entrypoint sh "$IMAGE" -c 'mosquitto -h | head -1' | grep -q mosquitto
 echo "ok: mosquitto runs"
+
+# EVerest looks up this name when a station has a relay (internal/relay).
+docker run --rm --entrypoint getent "$IMAGE" ahosts localhost:1.localhost |
+	grep -q '^127\.0\.0\.1 '
+echo "ok: names below .localhost are this host"
 
 docker run --rm --entrypoint vevse "$IMAGE" --version
 

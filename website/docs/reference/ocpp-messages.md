@@ -47,18 +47,14 @@ We sent these to one station of each version. It accepted them all:
 | Unlock the connector | `UnlockConnector` | `UnlockConnector` | `Unlocked` |
 | Clear the cache | `ClearCache` | `ClearCache` | `Accepted` |
 | Read the list version | `GetLocalListVersion` | `GetLocalListVersion` | Version 0: the list is empty |
-| Restart | `Reset` | `Reset` | `Accepted`, but the station does not come back. See below |
+| Restart | `Reset` | `Reset` | `Accepted`, and the station boots again. See below |
 
 libocpp knows more than these. We have not tried the others.
 
 ### After a `Reset`
 
-The station accepts `Reset` and stops, and then stays off. A real station boots
-again. Until virtual-evse does this too, boot it yourself:
-
-```bash
-vevse station reboot --station cp001
-```
+The station stops and boots again, without a car. It takes some seconds. The settings
+that your CSMS changed stay. Only `vevse station stop` ends the station.
 
 ## Not in EVerest
 

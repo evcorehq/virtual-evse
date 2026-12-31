@@ -208,7 +208,8 @@ func TestRender_ocpp16(t *testing.T) {
 		want         any
 	}{
 		{internal, "ChargePointId", stationID},
-		{internal, "CentralSystemURI", wantURL},
+		// Without a scheme, so that the CSMS can raise the profile.
+		{internal, "CentralSystemURI", "localhost:8081/"},
 		{internal, "ChargePointVendor", vendor},
 		{internal, "ChargePointModel", chargerModel},
 		{internal, "FirmwareVersion", firmware},
@@ -365,6 +366,21 @@ func TestRender_deviceModel21(t *testing.T) {
 	t.Parallel()
 
 	checkDeviceModel(t, profile.OCPP21, "ocpp2.1", "OCPP21")
+}
+
+// EVerest only runs on Linux, where these are the files of SQLite.
+func TestSettingsDatabases(t *testing.T) {
+	t.Parallel()
+
+	manager := string(mustRender(t,
+		station(profile.OCPP16, oneEVSE))[render.ManagerFile])
+
+	for _, name := range render.SettingsDatabases() {
+		base, _, _ := strings.Cut(name, "-")
+		if !strings.Contains(manager, strconv.Quote(stationDir+"/"+base)) {
+			t.Errorf("EVerest has no %s in\n%s", base, manager)
+		}
+	}
 }
 
 // A password that the security profile does not use stays out of the files.

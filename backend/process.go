@@ -77,12 +77,14 @@ var _ Runtime = (*Process)(nil)
 // ([render.ComponentConfig]) from the one in Prefix, starts the broker, waits
 // until it accepts connections, then starts the manager with
 // ConfigDir/config.yaml. Env is added to the manager's environment.
-func (p *Process) Start(ctx context.Context, station Station) error {
+func (p *Process) Start(
+	ctx context.Context, station Station,
+) (<-chan struct{}, error) {
 	switch {
 	case station.Name == "":
-		return fmt.Errorf("%w: empty Name", ErrInvalidStation)
+		return nil, fmt.Errorf("%w: empty Name", ErrInvalidStation)
 	case !filepath.IsAbs(station.ConfigDir):
-		return fmt.Errorf("%w: ConfigDir %q is not absolute",
+		return nil, fmt.Errorf("%w: ConfigDir %q is not absolute",
 			ErrInvalidStation, station.ConfigDir)
 	}
 
@@ -90,30 +92,35 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 	defer p.mu.Unlock()
 
 	if p.children != nil {
-		return fmt.Errorf(wrapStart, station.Name, ErrStationExists)
+		return nil, fmt.Errorf(wrapStart, station.Name, ErrStationExists)
 	}
 
-	err := p.writeComponentConfig(station.ConfigDir)
+	err := checkProxy(ctx, station.Env)
 	if err != nil {
-		return fmt.Errorf(wrapStart, station.Name, err)
+		return nil, fmt.Errorf(wrapStart, station.Name, err)
+	}
+
+	err = p.writeComponentConfig(station.ConfigDir)
+	if err != nil {
+		return nil, fmt.Errorf(wrapStart, station.Name, err)
 	}
 
 	broker, err := p.startBroker(ctx, station.ConfigDir)
 	if err != nil {
-		return fmt.Errorf(wrapStart, station.Name, err)
+		return nil, fmt.Errorf(wrapStart, station.Name, err)
 	}
 
 	manager, err := p.startManager(station)
 	if err != nil {
 		broker.kill()
 
-		return fmt.Errorf(wrapStart, station.Name, err)
+		return nil, fmt.Errorf(wrapStart, station.Name, err)
 	}
 
 	p.name = station.Name
 	p.children = []*child{manager, broker}
 
-	return nil
+	return manager.exited, nil
 }
 
 // Stop ends the manager and its modules, then the broker. It sends

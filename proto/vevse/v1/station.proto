@@ -162,8 +162,8 @@ message StartStationRequest {
   // The power a newly plugged-in car draws.
   Demand demand = 2;
   // Puts a relay between the station and its CSMS, so that NetworkDown can
-  // cut the connection. The OCPP settings of the station then show the
-  // address of the relay. It needs security profile 0 or 1.
+  // cut the connection. It works with every security profile, and the
+  // station still checks the certificate of the CSMS itself.
   bool relay = 3;
 }
 

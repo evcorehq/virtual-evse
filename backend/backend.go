@@ -37,8 +37,10 @@ type Station struct {
 // Runtime starts and stops stations. ADR 0005 names it the runtime
 // interface; [Process] is its backend.
 type Runtime interface {
-	// Start starts the station and returns once it runs.
-	Start(ctx context.Context, station Station) error
+	// Start starts the station and returns once it runs. The channel closes
+	// when EVerest ends, by Stop or by itself: that is how EVerest does a
+	// Reset from the CSMS. Stop then still removes the rest.
+	Start(ctx context.Context, station Station) (<-chan struct{}, error)
 	// Stop stops the named station and removes what Start created.
 	Stop(ctx context.Context, name string) error
 }

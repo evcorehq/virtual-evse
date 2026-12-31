@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"sync"
@@ -20,7 +18,6 @@ import (
 	"github.com/evcorehq/virtual-evse/internal/relay"
 	"github.com/evcorehq/virtual-evse/mqtt"
 	"github.com/evcorehq/virtual-evse/profile"
-	"github.com/evcorehq/virtual-evse/render"
 )
 
 // Errors of the station API. They are wrapped, so test them with
@@ -112,9 +109,10 @@ type Config struct {
 	// Demand is the power a newly plugged-in car draws.
 	Demand carsim.Demand
 	// Relay puts a relay between the station and the CSMS, so that
-	// [Station.NetworkDown] can cut the connection. The station then
-	// connects to an address on the loopback, which its OCPP settings
-	// show. It needs EVerest on this host, and security profile 0 or 1.
+	// [Station.NetworkDown] can cut the connection. It works with every
+	// security profile, and the OCPP settings of the station do not change:
+	// EVerest finds the relay in its environment. It needs EVerest on this
+	// host.
 	Relay bool
 }
 
@@ -127,11 +125,6 @@ func (c Config) validate() error {
 	err = c.Demand.Validate()
 	if err != nil {
 		return fmt.Errorf(wrapTwo, ErrInvalidConfig, err)
-	}
-
-	if c.Relay && c.Profile.SecurityProfile > profile.SecurityProfileBasic {
-		return fmt.Errorf("%w: the relay needs security profile 0 or 1",
-			ErrInvalidConfig)
 	}
 
 	return c.validateHost()
@@ -178,6 +171,10 @@ type Station struct {
 	done     chan struct{}
 	relay    *relay.Relay
 
+	// restart is the restart that runs after EVerest has ended by itself,
+	// or nil.
+	restart *restart
+
 	// run has the message logs since Start. A reboot does not end it.
 	run *ocppfile.Run
 
@@ -204,6 +201,7 @@ func New(cfg Config) (*Station, error) {
 		stop:     nil,
 		done:     nil,
 		relay:    nil,
+		restart:  nil,
 		run:      nil,
 		watchMu:  sync.Mutex{},
 		watchers: map[*watcher]struct{}{},
@@ -232,6 +230,7 @@ func (s *Station) Start(ctx context.Context) error {
 	}
 
 	s.starting = true
+	s.restart = nil // it failed, or there was none
 	s.run = ocppfile.NewRun(s.logDir())
 	s.mu.Unlock()
 
@@ -246,11 +245,19 @@ func (s *Station) Start(ctx context.Context) error {
 // Stop powers the station off. It keeps the station folder, which holds
 // the logs and the OCPP databases, so the next Start boots the same
 // station again.
+//
+// A station that restarts by itself, after a Reset from the CSMS, stops too.
 func (s *Station) Stop(ctx context.Context) error {
+	wasRestarting := s.endRestart()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.bus == nil {
+	switch {
+	case s.bus != nil:
+	case wasRestarting: // it has failed, or ended before the boot
+		return nil
+	default:
 		return ErrNotRunning
 	}
 
@@ -275,15 +282,7 @@ func (s *Station) Reboot(ctx context.Context) error {
 		return ErrNotRunning
 	}
 
-	s.starting = true
-	err := s.halt(ctx)
-	s.mu.Unlock()
-
-	if err != nil {
-		return s.finishStart(err)
-	}
-
-	return s.finishStart(s.boot(ctx))
+	return s.cycle(ctx)
 }
 
 // PlugIn connects a car to the EVSE. The car charges once the session is
@@ -465,6 +464,20 @@ func (s *Station) finishStart(err error) error {
 	return err
 }
 
+// cycle stops EVerest and boots it again. The caller holds mu, which cycle
+// gives back, and has checked bus.
+func (s *Station) cycle(ctx context.Context) error {
+	s.starting = true
+	err := s.halt(ctx)
+	s.mu.Unlock()
+
+	if err != nil {
+		return s.finishStart(err)
+	}
+
+	return s.finishStart(s.boot(ctx))
+}
+
 // boot starts EVerest and connects to it.
 func (s *Station) boot(ctx context.Context) error {
 	err := s.writeFiles()
@@ -472,16 +485,16 @@ func (s *Station) boot(ctx context.Context) error {
 		return err
 	}
 
-	err = s.cfg.Runtime.Start(ctx, backend.Station{
+	exited, err := s.cfg.Runtime.Start(ctx, backend.Station{
 		Name:      s.name(),
 		ConfigDir: s.cfg.Dir,
-		Env:       nil,
+		Env:       s.environment(),
 	})
 	if err != nil {
 		return fmt.Errorf("station: start EVerest: %w", err)
 	}
 
-	err = s.connect(ctx)
+	err = s.connect(ctx, exited)
 	if err != nil {
 		s.stopRuntime(ctx)
 
@@ -518,7 +531,9 @@ func (s *Station) halt(ctx context.Context) error {
 // connect dials the broker, retrying while EVerest starts, subscribes to
 // the events, waits for the ready heartbeats and starts forward. That ends
 // the start: the station is running.
-func (s *Station) connect(ctx context.Context) error {
+func (s *Station) connect(
+	ctx context.Context, exited <-chan struct{},
+) error {
 	bus, err := s.dial(ctx)
 	if err != nil {
 		return err
@@ -560,6 +575,7 @@ func (s *Station) connect(ctx context.Context) error {
 	s.mu.Unlock()
 
 	go s.forward(loopCtx, beats, events, done)
+	go s.watch(loopCtx, exited)
 
 	return nil
 }
@@ -654,40 +670,6 @@ func (s *Station) stopRuntime(startCtx context.Context) {
 
 func (s *Station) name() string {
 	return clientPrefix + s.cfg.Profile.StationID
-}
-
-func (s *Station) writeFiles() error {
-	files, err := render.Render(s.profileInside(), s.cfg.everestDir())
-	if err != nil {
-		return fmt.Errorf(wrapStation, err)
-	}
-
-	err = errors.Join(os.MkdirAll(s.cfg.Dir, dirMode), s.removeSettings())
-	if err != nil {
-		return fmt.Errorf(wrapStation, err)
-	}
-
-	for name, data := range files {
-		err = os.WriteFile(filepath.Join(s.cfg.Dir, name), data, fileMode)
-		if err != nil {
-			return fmt.Errorf(wrapStation, err)
-		}
-	}
-
-	return nil
-}
-
-// removeSettings removes the settings of an earlier start. EVerest would also
-// read those of another OCPP version.
-func (s *Station) removeSettings() error {
-	for _, name := range []string{render.OCPP16File, render.DeviceModelFile} {
-		err := os.Remove(filepath.Join(s.cfg.Dir, name))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err //nolint:wrapcheck // the caller wraps it
-		}
-	}
-
-	return nil
 }
 
 // publish sends one message on the running station's bus.
