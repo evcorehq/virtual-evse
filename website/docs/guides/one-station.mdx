@@ -9,6 +9,8 @@ sidebar_position: 2
 Each command is one thing that a driver, a car or the world does. Start the server
 first, as in [Get started](../getting-started.mdx#4-start-the-server).
 
+The same works on a screen, with [`vevse tui`](./terminal-interface.mdx).
+
 ## Start and watch
 
 ```bash
@@ -74,6 +76,14 @@ A station sends no periodic meter values unless you ask for them. Add
 
 Set `"evses": 2` in the profile, and name the EVSE in each command with `--evse 2`.
 Without the flag, a command is for EVSE 1.
+
+## Which stations run
+
+```bash
+vevse station list
+```
+
+It prints each station with its OCPP version, state and EVSEs.
 
 ## Stop
 

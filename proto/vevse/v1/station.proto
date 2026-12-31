@@ -48,6 +48,10 @@ service StationService {
   // knows the station, so call it again.
   rpc StopStation(StopStationRequest) returns (StopStationResponse);
 
+  // ListStations returns every station that the server knows, with those of
+  // the fleet, in the order of their identities.
+  rpc ListStations(ListStationsRequest) returns (ListStationsResponse);
+
   // PlugIn connects a car to an EVSE. It charges once the session is
   // authorized.
   rpc PlugIn(PlugInRequest) returns (PlugInResponse);
@@ -186,6 +190,29 @@ message StopStationRequest {
 
 // StopStationResponse has no fields.
 message StopStationResponse {}
+
+// ListStationsRequest has no fields.
+message ListStationsRequest {}
+
+// ListStationsResponse holds the stations.
+message ListStationsResponse {
+  repeated StationInfo stations = 1;
+}
+
+// StationInfo is what the server knows of a station.
+message StationInfo {
+  string station_id = 1;
+  string ocpp_version = 2;
+  // "starting", "running" or "rebooting", or "stuck" when a stop failed, so a
+  // part of it can still run. Call StopStation again then.
+  string state = 3;
+  // The number of its EVSEs.
+  int32 evses = 4;
+  // True when it has a relay, so that NetworkDown can cut the connection.
+  bool relay = 5;
+  // True when the fleet started it. GetFleet tells more of such a station.
+  bool in_fleet = 6;
+}
 
 // PlugInRequest names the EVSE.
 message PlugInRequest {

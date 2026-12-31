@@ -66,7 +66,12 @@ func (f *fakeStation) SetDemand(evse int, demand carsim.Demand) error {
 }
 
 func (f *fakeStation) PresentToken(evse int, token station.Token) error {
-	return f.at(evse, "token "+token.Value)
+	text := "token " + token.Value
+	if token.Type != station.TokenISO14443 {
+		text += " " + token.Type
+	}
+
+	return f.at(evse, text)
 }
 
 // Reboot takes a second.
@@ -204,16 +209,16 @@ func TestRun_actionsInOrder(t *testing.T) {
 		began := time.Now()
 
 		err := run(t, fake, fast, ownCard, "plug-in\nwait 9m\ntoken\n"+
-			"token OTHER\ndemand 6 1\npause\nresume\ncar-fault\nwait 1m\n"+
-			"network-down\nnetwork-up\nreboot\nunplug")
+			"token OTHER MacAddress\ndemand 6 1\npause\nresume\n"+
+			"car-fault\nwait 1m\nnetwork-down\nnetwork-up\nreboot\nunplug")
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		want := []string{
-			doPlugIn, "token " + ownCard, "token OTHER", "demand 6 1",
-			doPause, doResume, "car-fault", "network-down", "network-up",
-			doReboot, "unplug",
+			doPlugIn, "token " + ownCard, "token OTHER MacAddress",
+			"demand 6 1", doPause, doResume, "car-fault",
+			"network-down", "network-up", doReboot, "unplug",
 		}
 		if !slices.Equal(fake.did, want) {
 			t.Errorf(gotWant, fake.did, want)

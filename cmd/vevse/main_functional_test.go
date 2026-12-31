@@ -172,12 +172,41 @@ func TestSession(t *testing.T) {
 	}
 }
 
+func TestStationList(t *testing.T) {
+	t.Parallel()
+
+	addr := serveFake(t)
+	list := func(args ...string) result {
+		return runCLI(t, append([]string{
+			argServer, addr, cmdStation, "list",
+		}, args...)...)
+	}
+
+	if got := list(); got.stdout != "no station runs\n" {
+		t.Errorf("without a station: %+v", got)
+	}
+
+	runCLI(t, argServer, addr, cmdStation, cmdStart, argProfile,
+		profileFile(t), "--relay")
+
+	want := "STATION  OCPP  STATE    EVSES  RELAY  FLEET\n" +
+		"cp001    1.6   running  1      yes    no\n"
+	if got := list(); got.stdout != want {
+		t.Errorf("got %+v, want %q", got, want)
+	}
+
+	if got := list(argOutput, outputJSON); !strings.Contains(got.stdout,
+		`"in_fleet":false`) {
+		t.Errorf("JSON: %+v", got)
+	}
+}
+
 func TestOutputJSON(t *testing.T) {
 	t.Parallel()
 
 	addr := serveFake(t)
 
-	started := runCLI(t, argServer, addr, argOutput, "json",
+	started := runCLI(t, argServer, addr, argOutput, outputJSON,
 		cmdStation, cmdStart, argProfile, profileFile(t))
 	if started.code != exitOK {
 		t.Fatalf("%+v", started)
@@ -190,7 +219,7 @@ func TestOutputJSON(t *testing.T) {
 		t.Errorf("got %q (%v)", started.stdout, err)
 	}
 
-	version := runCLI(t, argServer, addr, argOutput, "json", cmdVersion)
+	version := runCLI(t, argServer, addr, argOutput, outputJSON, cmdVersion)
 	if version.code != exitOK ||
 		!strings.Contains(version.stdout, `"api_version":"v1"`) {
 		t.Errorf("version: %+v", version)

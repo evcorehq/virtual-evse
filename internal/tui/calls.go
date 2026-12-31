@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -27,6 +28,8 @@ type tickMsg struct{}
 // fleetMsg holds the state of the fleet, or the reason why there is none.
 type fleetMsg struct {
 	fleet *vevseapi.Fleet
+	// stations are all stations of the server.
+	stations []*vevseapi.StationInfo
 	// machine tells what the machine can take, while no fleet runs.
 	machine *vevseapi.GetMachineResponse
 	err     error
@@ -36,7 +39,9 @@ type fleetMsg struct {
 type doneMsg struct {
 	// text says what was asked.
 	text string
-	err  error
+	// lines are an answer to show in a window, or nil.
+	lines []string
+	err   error
 }
 
 func tick() tea.Cmd {
@@ -51,7 +56,14 @@ func (m *Model) look() tea.Cmd {
 
 		now, err := m.cfg.Fleets.GetFleet(ctx, &vevseapi.GetFleetRequest{})
 
-		msg := fleetMsg{fleet: now.GetFleet(), machine: nil, err: err}
+		// An older server does not know this call.
+		list, _ := m.cfg.Stations.ListStations(ctx,
+			&vevseapi.ListStationsRequest{})
+
+		msg := fleetMsg{
+			fleet: now.GetFleet(), stations: list.GetStations(),
+			machine: nil, err: err,
+		}
 		if isNoFleet(err) {
 			// A server that does not measure has no such line.
 			msg.machine, _ = m.cfg.Fleets.GetMachine(ctx,
@@ -64,22 +76,22 @@ func (m *Model) look() tea.Cmd {
 
 // call runs a call of the user and tells how it ended.
 func (m *Model) call(text string, run func(context.Context) error) tea.Cmd {
+	return m.query(text, func(ctx context.Context) ([]string, error) {
+		return nil, run(ctx)
+	})
+}
+
+// query runs a call of the user and shows the answer in a window.
+func (m *Model) query(
+	text string, run func(context.Context) ([]string, error),
+) tea.Cmd {
 	m.notice = notice{text: text + "…", failed: false}
 
 	return func() tea.Msg {
-		return doneMsg{text: text, err: run(m.ctx)}
+		lines, err := run(m.ctx)
+
+		return doneMsg{text: text, lines: lines, err: err}
 	}
-}
-
-// do does an action by hand on stations, or on all of them without any.
-func (m *Model) do(action, whom string, stationIDs []string) tea.Cmd {
-	return m.call(action+" on "+whom, func(ctx context.Context) error {
-		_, err := m.cfg.Fleets.DoAction(ctx, &vevseapi.DoActionRequest{
-			StationIds: stationIDs, Action: action,
-		})
-
-		return err //nolint:wrapcheck // reason reads the gRPC status
-	})
 }
 
 // start starts a fleet.
@@ -91,13 +103,32 @@ func (m *Model) start(plan *vevseapi.StartFleetRequest) tea.Cmd {
 	})
 }
 
-// stop stops the fleet.
+// stop stops the fleet and shows its summary.
 func (m *Model) stop() tea.Cmd {
-	return m.call("stop the fleet", func(ctx context.Context) error {
-		_, err := m.cfg.Fleets.StopFleet(ctx, &vevseapi.StopFleetRequest{})
+	return m.query("stop the fleet",
+		func(ctx context.Context) ([]string, error) {
+			last, err := m.cfg.Fleets.StopFleet(ctx,
+				&vevseapi.StopFleetRequest{})
+			if err != nil {
+				return nil, err //nolint:wrapcheck // see reason
+			}
 
-		return err //nolint:wrapcheck // reason reads the gRPC status
-	})
+			return linesOf(m.cfg.Summary(last.GetFleet())), nil
+		})
+}
+
+// askMachine shows the load of the machine.
+func (m *Model) askMachine() tea.Cmd {
+	return m.query("load of the machine",
+		func(ctx context.Context) ([]string, error) {
+			now, err := m.cfg.Fleets.GetMachine(ctx,
+				&vevseapi.GetMachineRequest{})
+			if err != nil {
+				return nil, err //nolint:wrapcheck // see reason
+			}
+
+			return []string{canTake(now), sizeText(now.GetMachine())}, nil
+		})
 }
 
 // isNoFleet tells if the server answered that no fleet runs.
@@ -107,9 +138,10 @@ func isNoFleet(err error) bool {
 
 // reason returns an error without the words of gRPC around it.
 func reason(err error) string {
-	known, isStatus := status.FromError(err)
-	if isStatus {
-		return clean(known.Message())
+	// A script wraps the error of the server.
+	var known interface{ GRPCStatus() *status.Status }
+	if errors.As(err, &known) {
+		return clean(known.GRPCStatus().Message())
 	}
 
 	return clean(err.Error())

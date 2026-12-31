@@ -3,9 +3,12 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // choice is a key with what it does.
@@ -21,6 +24,9 @@ type menu struct {
 	title   string
 	choices []choice
 	grid    table.Model
+	// isText is true for a window that only shows lines.
+	isText bool
+	width  int
 }
 
 // openMenu opens a window with choices.
@@ -44,11 +50,43 @@ func (m *Model) openMenu(title string, choices []choice) {
 		{Title: "", Width: none},
 	}, rows)
 
-	m.menu = &menu{title: title, choices: choices, grid: grid}
+	m.menu = &menu{
+		title: title, choices: choices, grid: grid, isText: false,
+		width: windowWidth,
+	}
 }
 
+// openText opens a window with lines, as wide as they need.
+func (m *Model) openText(title string, lines []string) {
+	const cursorWidth = 2
+
+	width := windowWidth
+	rows := make([]table.Row, len(lines))
+
+	for index, line := range lines {
+		rows[index] = table.Row{space, m.colors.plain.Render(clean(line))}
+		width = max(width, lipgloss.Width(line)+cursorWidth+frameWidth)
+	}
+
+	width = min(width, m.width)
+	height := min(len(lines), m.height-barsHeight-frameHeight) + 1
+	grid := newGrid(&m.colors, &m.keys)
+	setGrid(&grid, width-frameWidth, height, []table.Column{
+		{Title: "", Width: 1}, {Title: "", Width: none},
+	}, rows)
+
+	m.menu = &menu{
+		title: title, choices: nil, grid: grid, isText: true, width: width,
+	}
+}
+
+// linesOf splits a text into its lines.
+func linesOf(text string) []string { return strings.Split(text, "\n") }
+
 // openKeys opens the menu with every key that works now.
-func (m *Model) openKeys() { m.openMenu("Keys", m.commands()) }
+func (m *Model) openKeys() {
+	m.openMenu("Keys of vevse "+m.cfg.Version, m.commands())
+}
 
 // ask opens a question. Its first answer is yes.
 func (m *Model) ask(text string, yes func() tea.Cmd) {
@@ -82,7 +120,7 @@ func (m *Model) pressMenu(msg tea.KeyPressMsg) tea.Cmd {
 
 // clickMenu takes a click on a line of the menu.
 func (m *Model) clickMenu(line int) tea.Cmd {
-	if !clickGrid(&m.menu.grid, &m.colors, line+1) {
+	if !clickGrid(&m.menu.grid, &m.colors, line+1) || m.menu.isText {
 		return nil
 	}
 
@@ -91,6 +129,12 @@ func (m *Model) clickMenu(line int) tea.Cmd {
 
 // choose closes the menu and does a choice.
 func (m *Model) choose(index int) tea.Cmd {
+	if m.menu.isText {
+		m.menu = nil
+
+		return nil
+	}
+
 	run := m.menu.choices[index].run
 	m.menu = nil
 
@@ -99,8 +143,13 @@ func (m *Model) choose(index int) tea.Cmd {
 
 // panel draws the menu. The table has no names of columns to show.
 func (n *menu) panel(colors *theme) panel {
+	note := "enter takes, esc closes"
+	if n.isText {
+		note = "esc closes"
+	}
+
 	return panel{
-		title: n.title, note: "enter takes, esc closes",
+		title: n.title, note: note,
 		border: colors.accent, lines: highlight(gridLines(&n.grid), colors)[1:],
 	}
 }

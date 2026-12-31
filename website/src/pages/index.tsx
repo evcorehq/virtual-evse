@@ -167,6 +167,7 @@ const OUTPUT = `{"action":"fleet started","result":"ok"}
 {"action":"did unplug","result":"ok"}`;
 
 const OPERATIONS = [
+  {does: 'Start and stop one station', key: 's, d', command: 'vevse station start, stop'},
   {does: 'Start a fleet', key: 'n', command: 'vevse fleet start'},
   {does: 'Read the state, and the answers of your CSMS', key: '1, 2, 3', command: 'vevse fleet status'},
   {does: 'Read the OCPP messages of a station', key: '0', command: 'vevse messages'},
@@ -177,6 +178,8 @@ const OPERATIONS = [
   {does: 'Cut the network, bring it back', key: 'n, N', command: 'vevse fleet do network-down, network-up'},
   {does: 'Cut the power', key: 'r', command: 'vevse fleet do reboot'},
   {does: 'One action on many stations', key: 'space, a', command: 'vevse fleet do … --station, --all'},
+  {does: 'Run a script on one station', key: 'R', command: 'vevse run'},
+  {does: 'Read the charging session events', key: 'w', command: 'vevse events'},
   {does: 'Go faster or slower', key: '+, -', command: 'vevse fleet speed'},
   {does: 'Stop the fleet', key: 'S', command: 'vevse fleet stop'},
 ];
@@ -187,7 +190,7 @@ function Drive(): ReactNode {
       alt
       kicker="TUI and CLI"
       title="On the screen for you. In commands for your software and your AI."
-      lede="Every operation of the terminal interface is a command too. Both drive the same server, so you can watch the screen while a script or an AI agent does the work."
+      lede="The TUI and the CLI have the same operations. Both drive the same server, so you can watch the screen while a script or an AI agent does the work."
     >
       <div className={styles.columns}>
         <div>

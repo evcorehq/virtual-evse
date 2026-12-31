@@ -8,6 +8,17 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- `vevse tui` does everything that the commands do. It starts, drives and stops
+  single stations (`s`, `d`), chooses the EVSE (`e`), runs a script on one station
+  (`R`), and shows the session events (`w`), the stations and cards for the CSMS
+  (`i`), the load of the machine (`m`) and the summary of the fleet (`c`).
+- A config file fills the form of a new fleet in `vevse tui`.
+- `vevse station list` and the call `ListStations` give every station of the
+  server, with its state.
+- The script action `token` takes a token type: `token 0A1B MacAddress`.
+
 ### Bug Fixes
 
 - `vevse station stop` works on a station that ended by itself and did not come

@@ -16,7 +16,7 @@
 //
 //	plug-in            the car connects
 //	unplug             the car leaves
-//	token [ID]         the driver shows the card ID, or the station's own
+//	token [ID [TYPE]]  the driver shows the card ID, or the station's own
 //	demand AMPERE PHASES  the car draws this current on 1 or 3 phases
 //	pause, resume      the car stops or goes on charging, still plugged in
 //	car-fault          the car leaks current to earth, until it leaves
@@ -33,6 +33,7 @@ package script
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -75,6 +76,9 @@ type Step struct {
 	Action Action
 	// Token is the card of [Token]. Empty means the station's own card.
 	Token string
+	// TokenType is the EVerest type of Token, such as "MacAddress". Empty
+	// means "ISO14443", an RFID card.
+	TokenType string
 	// Demand is the argument of [Demand].
 	Demand carsim.Demand
 	// Event is what [WaitFor] waits for.
@@ -86,7 +90,7 @@ type Step struct {
 // newStep returns a step without arguments.
 func newStep(action Action) Step {
 	return Step{
-		Line: none, Action: action, Token: "",
+		Line: none, Action: action, Token: "", TokenType: "",
 		Demand: carsim.Demand{CurrentA: none, Phases: none},
 		Event:  "", Duration: none,
 	}
@@ -100,6 +104,10 @@ func (s Step) String() string {
 	case Token:
 		if s.Token != "" {
 			words = append(words, s.Token)
+		}
+
+		if s.TokenType != "" {
+			words = append(words, s.TokenType)
 		}
 	case Demand:
 		words = append(words, fmt.Sprint(s.Demand.CurrentA),
@@ -200,7 +208,7 @@ func forms() map[Action]form {
 		Reboot:      {string(Reboot), nil},
 		NetworkDown: {string(NetworkDown), nil},
 		NetworkUp:   {string(NetworkUp), nil},
-		Token:       {"token [ID]", readToken},
+		Token:       {"token [ID [TYPE]]", readToken},
 		Demand:      {"demand AMPERE PHASES", readDemand},
 		Wait:        {"wait DURATION", readWait},
 		WaitFor:     {"wait-for EVENT DURATION", readWaitFor},
@@ -230,10 +238,12 @@ func parseWords(words []string) (Step, error) {
 	switch {
 	case step.Action == Token && len(args) == none:
 		return step, nil
+	case step.Action == Token && len(args) == one: // TYPE is optional
 	case len(args) != strings.Count(form.usage, " "):
 		return step, fmt.Errorf("%w: write it as %q", ErrInvalid, form.usage)
 	case form.read == nil:
 		return step, nil
+	default:
 	}
 
 	err = form.read(&step, args)
@@ -246,13 +256,19 @@ func parseWords(words []string) (Step, error) {
 
 func readToken(step *Step, args []string) error {
 	step.Token = args[first]
+	if len(args) > one {
+		step.TokenType = args[second]
+	}
 
-	return card(step.Token).Validate() //nolint:wrapcheck // the caller wraps
+	//nolint:wrapcheck // the caller wraps
+	return tokenOf(step.Token, step.TokenType).Validate()
 }
 
-// card returns the RFID card with the identifier uid.
-func card(uid string) station.Token {
-	return station.Token{Value: uid, Type: station.TokenISO14443}
+// tokenOf returns a token. Without a type it is an RFID card.
+func tokenOf(value, kind string) station.Token {
+	return station.Token{
+		Value: value, Type: cmp.Or(kind, station.TokenISO14443),
+	}
 }
 
 func readDemand(step *Step, args []string) error {

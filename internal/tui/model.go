@@ -25,11 +25,21 @@ type Config struct {
 	Stations vevseapi.StationServiceClient
 	// Server is the address that the header names.
 	Server string
-	// Fields are the fields of the form that starts a fleet.
-	Fields []Field
-	// Plan makes the plan of a fleet from the values of the fields, in
-	// their order.
-	Plan func(values []string) (*vevseapi.StartFleetRequest, error)
+	// Version is the version of this program.
+	Version string
+	// Fleet is the form that starts a fleet, and Station the one that starts
+	// a single station.
+	Fleet   Form[*vevseapi.StartFleetRequest]
+	Station Form[*vevseapi.StartStationRequest]
+	// Script is the form that runs a script on a station. Its field for the
+	// EVSE has the label [EVSELabel].
+	Script Form[Run]
+	// Cards is the form that lists the stations and cards of a fleet, one
+	// per line.
+	Cards Form[[]string]
+	// Status returns the state of a fleet as text, and Summary that of a
+	// fleet that stopped.
+	Status, Summary func(*vevseapi.Fleet) string
 }
 
 // notice is the last news about a call of the user.
@@ -50,6 +60,19 @@ type Model struct {
 
 	// fleet is the last known state, nil when no fleet runs.
 	fleet *vevseapi.Fleet
+	// singles are the stations outside the fleet, and known tells more about
+	// every station of the server, by identity.
+	singles []*vevseapi.FleetStation
+	known   map[string]*vevseapi.StationInfo
+	// evses are the EVSEs that the user chose, by station. The others have
+	// the first one.
+	evses map[string]int
+	// runs are the scripts that run on a station, by identity.
+	runs map[string]*running
+	// token is the last card that the user showed at a single station.
+	token script.Step
+	// started is a new station that the cursor goes to once it is there.
+	started string
 	// asked is true once the server answered, and lost says why it does
 	// not answer now.
 	asked bool
@@ -80,6 +103,9 @@ type Model struct {
 	// traffic their stream once it is open.
 	watched string
 	traffic *traffic
+	// showsSession is true while the main pane shows the session events of
+	// the station in place of its messages.
+	showsSession bool
 
 	// form, menu, command and filter take the keys while they are open.
 	form            *form
@@ -102,7 +128,10 @@ func NewModel(ctx context.Context, cfg Config) *Model {
 	return &Model{
 		ctx: ctx, cfg: cfg,
 		width: none, height: none, colors: colors,
-		keys: keys, fleet: nil, asked: false, lost: "", machine: nil,
+		keys: keys, fleet: nil, singles: nil,
+		known: map[string]*vevseapi.StationInfo{}, evses: map[string]int{},
+		runs: map[string]*running{}, token: noStep(), started: "",
+		asked: false, lost: "", machine: nil,
 		notice: notice{text: "", failed: false},
 		focus:  stationsPane, side: stationsPane, isZoomed: false,
 		selected: "", marked: map[string]bool{},
@@ -110,7 +139,8 @@ func NewModel(ctx context.Context, cfg Config) *Model {
 		shown:   nil,
 		answers: newGrid(&colors, &keys), help: newHelp(&colors),
 		spinner:   spinner.New(spinner.WithSpinner(spinner.MiniDot)),
-		isTurning: false, watched: "", traffic: nil, form: nil, menu: nil,
+		isTurning: false, watched: "", traffic: nil, showsSession: false,
+		form: nil, menu: nil,
 		command: command, filter: filter,
 	}
 }
@@ -132,7 +162,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // layOut gives the tables and the messages their size and content.
 func (m *Model) layOut() {
-	if m.isTooSmall() || m.fleet == nil {
+	if m.isTooSmall() || m.isEmpty() {
 		return
 	}
 
@@ -175,6 +205,8 @@ func (m *Model) take(msg tea.Msg) tea.Cmd {
 		m.setNotice(msg)
 
 		return m.look()
+	case stepMsg:
+		return m.follows(msg)
 	case trafficMsg:
 		return m.receive(msg)
 	case tea.WindowSizeMsg:
@@ -245,7 +277,7 @@ func (m *Model) moveSpinner(msg spinner.TickMsg) tea.Cmd {
 }
 
 func (m *Model) isStarting() bool {
-	return slices.ContainsFunc(m.fleet.GetStations(),
+	return slices.ContainsFunc(m.all(),
 		func(one *vevseapi.FleetStation) bool {
 			return one.GetState() == string(fleet.Starting)
 		})
@@ -281,7 +313,7 @@ func (m *Model) retry() tea.Cmd {
 	return open
 }
 
-// setFleet takes the state of the fleet.
+// setFleet takes the state of the fleet and of the other stations.
 func (m *Model) setFleet(msg fleetMsg) {
 	if msg.err != nil && !isNoFleet(msg.err) {
 		m.lost = reason(msg.err)
@@ -289,25 +321,27 @@ func (m *Model) setFleet(msg fleetMsg) {
 		return
 	}
 
-	// An open question names stations of the fleet that it was asked for.
-	if !slices.EqualFunc(m.fleet.GetStations(), msg.fleet.GetStations(),
+	before := m.all()
+	m.asked, m.lost, m.fleet = true, "", msg.fleet
+	m.machine = msg.machine
+	m.setSingles(msg.stations)
+
+	// An open question names the stations that it was asked for.
+	if m.menu != nil && !m.menu.isText && !slices.EqualFunc(before, m.all(),
 		func(before, now *vevseapi.FleetStation) bool {
 			return before.GetStationId() == now.GetStationId()
 		}) {
 		m.menu = nil
 	}
 
-	m.asked, m.lost, m.fleet = true, "", msg.fleet
-	m.machine = msg.machine
-
 	m.dropMarks()
 }
 
-// dropMarks forgets the marks of stations that are not in the fleet. An
-// action would count them, and could then go to every station.
+// dropMarks forgets the marks of stations that are gone. An action would
+// count them, and could then go to every station.
 func (m *Model) dropMarks() {
 	known := map[string]bool{}
-	for _, one := range m.fleet.GetStations() {
+	for _, one := range m.all() {
 		known[one.GetStationId()] = true
 	}
 
@@ -323,6 +357,12 @@ func (m *Model) setNotice(msg doneMsg) {
 		m.notice = notice{
 			text: msg.text + ": " + reason(msg.err), failed: true,
 		}
+
+		return
+	}
+
+	if msg.lines != nil {
+		m.openText(msg.text, msg.lines)
 	}
 }
 
@@ -377,7 +417,7 @@ func (m *Model) pressCommands(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 
-	if m.fleet != nil && !m.pressPane(msg) {
+	if !m.isEmpty() && !m.pressPane(msg) {
 		m.pressMove(msg)
 	}
 
@@ -388,47 +428,78 @@ func (m *Model) pressCommands(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) commands() []choice {
 	quit := choice{m.keys.quit, func() tea.Cmd { return tea.Quit }}
 
-	switch {
-	case !m.asked:
+	if !m.asked {
 		return []choice{quit}
-	case m.fleet == nil:
-		return []choice{{m.keys.start, m.openForm}, quit}
 	}
 
+	var choices []choice
+	if !m.isEmpty() {
+		choices = m.stationCommands()
+	}
+
+	choices = append(choices, choice{m.keys.station, m.openStation})
+	if m.fleet == nil {
+		choices = append(choices, choice{m.startKey(), m.openFleet})
+	} else {
+		choices = append(choices, m.fleetCommands()...)
+	}
+
+	return append(choices, choice{m.keys.cards, m.openCards},
+		choice{m.keys.machine, m.askMachine}, quit)
+}
+
+// stationCommands returns what the user can do with the stations.
+func (m *Model) stationCommands() []choice {
 	choices := make([]choice, none, len(m.keys.acts))
 
 	for _, one := range m.keys.acts {
 		choices = append(choices, choice{one.Binding, func() tea.Cmd {
-			return m.act(string(one.action))
+			step, _ := script.ParseStep(string(one.action)) // it is right
+
+			return m.act(step)
 		}})
 	}
 
-	speed := m.fleet.GetSpeed()
-
 	return append(choices,
 		choice{m.keys.command, m.command.Focus},
+		choice{m.keys.evse, m.nextEVSE},
+		choice{m.keys.script, m.openScript},
+		choice{m.keys.session, m.toggleSession},
+		choice{m.keys.off, m.askOff},
 		choice{m.keys.mark, m.toggleMark},
 		choice{m.keys.markAll, m.toggleAll},
 		choice{m.keys.filter, m.openFilter},
-		choice{m.keys.zoom, m.toggleZoom},
-		choice{m.keys.faster, func() tea.Cmd {
-			return m.setSpeed(speed + 1)
+		choice{m.keys.zoom, m.toggleZoom})
+}
+
+// fleetCommands returns what the user can do with the fleet.
+func (m *Model) fleetCommands() []choice {
+	speed := m.fleet.GetSpeed()
+
+	return []choice{
+		{m.keys.faster, func() tea.Cmd { return m.setSpeed(speed + 1) }},
+		{m.keys.slower, func() tea.Cmd { return m.setSpeed(speed - 1) }},
+		{m.keys.status, func() tea.Cmd {
+			m.openText("Fleet", linesOf(m.cfg.Status(m.fleet)))
+
+			return nil
 		}},
-		choice{m.keys.slower, func() tea.Cmd {
-			return m.setSpeed(speed - 1)
-		}},
-		choice{m.keys.stop, func() tea.Cmd {
+		{m.keys.stop, func() tea.Cmd {
 			m.ask("Stop the fleet and all its stations?", m.stop)
 
 			return nil
 		}},
-		quit)
+	}
 }
 
-func (m *Model) openForm() tea.Cmd {
-	m.form = newForm(m.cfg.Fields, &m.colors)
+// startKey returns the key for a new fleet. With a station on the screen, n
+// cuts its network.
+func (m *Model) startKey() key.Binding {
+	if m.isEmpty() {
+		return m.keys.start
+	}
 
-	return m.form.Init()
+	return m.keys.fleet
 }
 
 func (m *Model) openFilter() tea.Cmd {
@@ -444,46 +515,32 @@ func (m *Model) toggleZoom() tea.Cmd {
 }
 
 // act does an action on the target. It asks first before a reboot, and
-// before any action on the whole fleet.
-func (m *Model) act(action string) tea.Cmd {
-	whom, stationIDs := m.target()
-	run := func() tea.Cmd { return m.do(action, whom, stationIDs) }
+// before any action on all stations.
+func (m *Model) act(step script.Step) tea.Cmd {
+	whom := m.target()
+	run := func() tea.Cmd { return m.do(step, whom) }
 
 	switch {
-	case whom == "":
-		m.notice = notice{text: "no station is selected", failed: true}
+	case whom.name == "":
+		return m.refuse("no station is selected")
+	case step.Action == script.Wait, step.Action == script.WaitFor:
+		return m.refuse(string(step.Action) + " works in a script only")
+	case step.Action == script.Token && !m.hasToken(step, whom):
+		return m.askToken()
+	case whom.isAll, step.Action == script.Reboot:
+		m.ask(step.String()+" on "+whom.name+"?", run)
 
 		return nil
-	case len(stationIDs) > none && action != string(script.Reboot):
-		return run()
 	default:
-		m.ask(action+" on "+whom+"?", run)
-
-		return nil
+		return run()
 	}
 }
 
-// target returns the stations that an action is for: the marked ones, or
-// the selected one. No identity means all of them.
-func (m *Model) target() (string, []string) {
-	count := len(m.marked)
+// refuse tells why the user cannot do something.
+func (m *Model) refuse(why string) tea.Cmd {
+	m.notice = notice{text: why, failed: true}
 
-	switch {
-	case count == none:
-		return m.selected, []string{m.selected}
-	case count == len(m.fleet.GetStations()):
-		return "all stations", nil
-	default:
-		var stationIDs []string
-
-		for _, one := range m.fleet.GetStations() {
-			if m.marked[one.GetStationId()] {
-				stationIDs = append(stationIDs, one.GetStationId())
-			}
-		}
-
-		return plural(count, "station"), stationIDs
-	}
+	return nil
 }
 
 // pressCommand takes a key of the field that takes any action.
@@ -505,12 +562,10 @@ func (m *Model) pressCommand(msg tea.KeyPressMsg) tea.Cmd {
 
 	step, err := script.ParseStep(text)
 	if err != nil {
-		m.notice = notice{text: reason(err), failed: true}
-
-		return nil
+		return m.refuse(reason(err))
 	}
 
-	return m.act(step.String())
+	return m.act(step)
 }
 
 // pressFilter takes a key of the field that filters the stations.

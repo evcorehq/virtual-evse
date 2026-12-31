@@ -58,7 +58,7 @@ func (m *Model) layers() *lipgloss.Compositor {
 			ID(footerLayer).Y(bottom),
 	)
 
-	if len(m.fleet.GetStations()) == none {
+	if m.isEmpty() {
 		screen.AddLayers(lipgloss.NewLayer(m.emptyPanel().
 			render(&m.colors, m.width, m.height-barsHeight)).Y(1))
 	} else {
@@ -69,9 +69,9 @@ func (m *Model) layers() *lipgloss.Compositor {
 
 	switch {
 	case m.menu != nil:
-		screen.AddLayers(m.window(m.menu.panel(&m.colors)))
+		screen.AddLayers(m.window(m.menu.panel(&m.colors), m.menu.width))
 	case m.form != nil:
-		screen.AddLayers(m.window(m.form.panel(&m.colors)))
+		screen.AddLayers(m.window(m.form.panel(&m.colors), windowWidth))
 	default:
 	}
 
@@ -110,51 +110,63 @@ func (m *Model) draw(one box) *lipgloss.Layer {
 }
 
 // window returns a panel as a layer in the middle of the screen.
-func (m *Model) window(drawn panel) *lipgloss.Layer {
+func (m *Model) window(drawn panel, width int) *lipgloss.Layer {
 	const sides = 2
 
 	height := min(len(drawn.lines)+frameHeight, m.height)
 
 	return lipgloss.NewLayer(
-		drawn.render(&m.colors, windowWidth, height)).
-		ID(windowLayer).X((m.width - windowWidth) / sides).
+		drawn.render(&m.colors, width, height)).
+		ID(windowLayer).X((m.width - width) / sides).
 		Y((m.height - height) / sides).Z(1)
 }
 
-// emptyPanel tells why there is no fleet to show.
+// emptyPanel tells why there is no station to show.
 func (m *Model) emptyPanel() panel {
-	line := m.colors.plain.Render("Asking the server.")
+	lines := []string{m.colors.plain.Render("Asking the server.")}
 
 	switch {
 	case m.lost != "":
-		line = paint(m.colors.bad, "✕ "+m.lost)
+		lines = []string{paint(m.colors.bad, "✕ "+m.lost)}
 	case m.asked:
-		line = m.colors.plain.Render("No fleet runs. Press ") +
-			m.colors.key.Render(m.keys.start.Help().Key) +
-			m.colors.plain.Render(" to start one.") + m.safeText()
+		lines = append([]string{
+			m.colors.plain.Render("No station runs. Press ") +
+				m.colors.key.Render(m.keys.station.Help().Key) +
+				m.colors.plain.Render(" to start one, or ") +
+				m.colors.key.Render(m.keys.start.Help().Key) +
+				m.colors.plain.Render(" to start a fleet."), "",
+		}, m.safeLines()...)
 	default:
 	}
 
 	return panel{
-		title: "Fleet", note: "", border: m.colors.line,
-		lines: append([]string{""}, strings.Split(line, "\n")...),
+		title: "Stations", note: "", border: m.colors.line,
+		lines: append([]string{""}, lines...),
 	}
 }
 
-// safeText tells how many stations the machine can take, when the server
+// safeLines tells how many stations the machine can take, when the server
 // knows.
-func (m *Model) safeText() string {
+func (m *Model) safeLines() []string {
 	if m.machine.GetMachine() == nil {
-		return ""
+		return nil
 	}
 
-	now := m.machine.GetMachine()
+	return []string{
+		m.colors.plain.Render(canTake(m.machine)),
+		m.colors.faint.Render(sizeText(m.machine.GetMachine())),
+	}
+}
 
-	return "\n\n" + m.colors.plain.Render(fmt.Sprintf(
-		"This machine can take %s now.",
-		plural(int(m.machine.GetSafeStations()), "station"))) + "\n" +
-		m.colors.faint.Render(fmt.Sprintf("%d CPUs, %s", now.GetCpus(),
-			loadText(now)))
+// canTake returns how many more stations the machine can run.
+func canTake(now *vevseapi.GetMachineResponse) string {
+	return fmt.Sprintf("This machine can take %s now.",
+		plural(int(now.GetSafeStations()), "station"))
+}
+
+// sizeText returns the size and the load of the machine.
+func sizeText(now *vevseapi.Machine) string {
+	return fmt.Sprintf("%d CPUs, %s", now.GetCpus(), loadText(now))
 }
 
 // loadText returns how busy the machine is.
@@ -168,7 +180,7 @@ func loadText(now *vevseapi.Machine) string {
 // header returns the counts, the speed, the seed and the server.
 func (m *Model) header() string {
 	left := space + m.colors.title.Render("⚡ virtual-evse") + gap
-	if m.fleet != nil {
+	if !m.isEmpty() {
 		left += m.counts()
 	}
 
@@ -199,15 +211,15 @@ func (m *Model) pace() string {
 // counts returns the number of stations in each state that has any.
 func (m *Model) counts() string {
 	inState := map[fleet.State]int{}
-	for _, one := range m.fleet.GetStations() {
+	for _, one := range m.all() {
 		inState[fleet.State(one.GetState())]++
 	}
 
 	var parts []string
 
 	for _, state := range []fleet.State{
-		fleet.Waiting, fleet.Starting, fleet.Idle, fleet.Charging,
-		fleet.Done, fleet.Failed, fleet.Stopped,
+		fleet.Waiting, fleet.Starting, rebooting, single, fleet.Idle,
+		fleet.Charging, fleet.Done, fleet.Failed, stuck, fleet.Stopped,
 	} {
 		if inState[state] == none {
 			continue
@@ -226,10 +238,8 @@ func (m *Model) counts() string {
 func (m *Model) footer() string {
 	switch {
 	case m.command.Focused():
-		whom, _ := m.target()
-
 		return fit(space+m.command.View()+gap+
-			m.colors.faint.Render("on "+whom)+gap+
+			m.colors.faint.Render("on "+m.target().name)+gap+
 			m.help.ShortHelpView([]key.Binding{m.keys.complete}), m.width)
 	case m.filter.Focused():
 		return fit(space+m.filter.View()+gap+m.colors.faint.Render(
@@ -256,8 +266,8 @@ func (m *Model) footer() string {
 // shortHelp returns the most used keys.
 func (m *Model) shortHelp() []key.Binding {
 	switch {
-	case m.fleet == nil:
-		return []key.Binding{m.keys.start, m.keys.menu}
+	case m.isEmpty():
+		return []key.Binding{m.keys.station, m.keys.start, m.keys.menu}
 	case m.focus == mainPane:
 		return []key.Binding{m.keys.move, m.keys.back, m.keys.menu}
 	default:

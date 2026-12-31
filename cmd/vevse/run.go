@@ -28,6 +28,15 @@ type runFlags struct {
 	speed int
 }
 
+// flags adds every flag except the station.
+func (r *runFlags) flags(cmd *cobra.Command) {
+	r.evseFlag(cmd)
+	cmd.Flags().StringVar(&r.card, "id", "",
+		"card of the token actions that name none")
+	cmd.Flags().IntVar(&r.speed, "speed", pace.MinSpeed,
+		"speed of the wait actions, 1 to 10")
+}
+
 func newRun(opts *options) *cobra.Command {
 	var flags runFlags
 
@@ -36,9 +45,9 @@ func newRun(opts *options) *cobra.Command {
 		Short: "Run a script on a started station",
 		Long: "run reads a script, one action per line, and runs it on a " +
 			"started station. It stops at the first action that fails.\n\n" +
-			"Actions: plug-in, unplug, token [ID], demand AMPERE PHASES, " +
-			"pause, resume, car-fault, network-down, network-up, reboot, " +
-			"wait DURATION and wait-for EVENT DURATION. The network " +
+			"Actions: plug-in, unplug, token [ID [TYPE]], demand AMPERE " +
+			"PHASES, pause, resume, car-fault, network-down, network-up, " +
+			"reboot, wait DURATION and wait-for EVENT DURATION. The network " +
 			"actions need a station that started with --relay.\n\n" +
 			"--speed shortens the wait actions only. EVerest and the CSMS " +
 			"keep real time.",
@@ -47,11 +56,8 @@ func newRun(opts *options) *cobra.Command {
 			return runScript(cmd.Context(), opts, flags, args[scriptArg])
 		},
 	}
-	flags.evseFlags(cmd)
-	cmd.Flags().StringVar(&flags.card, "id", "",
-		"card of the token actions that name none")
-	cmd.Flags().IntVar(&flags.speed, "speed", pace.MinSpeed,
-		"speed of the wait actions, 1 to 10")
+	flags.stationFlag(cmd)
+	flags.flags(cmd)
 
 	return cmd
 }

@@ -172,7 +172,7 @@ func (r *runner) act(step Step) error {
 	case CarFault:
 		return r.Station.CarFault(r.EVSE)
 	case Token:
-		return r.present(step.Token)
+		return r.present(step.Token, step.TokenType)
 	default:
 		return r.connect(step.Action)
 	}
@@ -192,7 +192,7 @@ func (r *runner) connect(action Action) error {
 	}
 }
 
-func (r *runner) present(uid string) error {
+func (r *runner) present(uid, kind string) error {
 	if uid == "" {
 		uid = r.Card
 	}
@@ -202,7 +202,7 @@ func (r *runner) present(uid string) error {
 	}
 
 	//nolint:wrapcheck // Run names the step
-	return r.Station.PresentToken(r.EVSE, card(uid))
+	return r.Station.PresentToken(r.EVSE, tokenOf(uid, kind))
 }
 
 // reboot reboots the station and listens again, since a reboot ends the

@@ -53,17 +53,21 @@ func newTestModel(t *testing.T) *Model {
 
 	model := NewModel(t.Context(), Config{
 		Fleets: nil, Stations: nil, Server: "localhost:50051",
-		Fields: []Field{
-			{Label: "count", Hint: "number of stations", Value: "6"},
-			{Label: "script", Hint: "script to run", Value: ""},
-		},
-		Plan: func(values []string) (*vevseapi.StartFleetRequest, error) {
-			if values[1] == "" {
-				return nil, errPlan
-			}
+		Fleet: Form[*vevseapi.StartFleetRequest]{
+			Fields: []Field{
+				{Label: "count", Hint: "number of stations", Value: "6"},
+				{Label: "script", Hint: "script to run", Value: ""},
+			},
+			Read: func(values []string) (*vevseapi.StartFleetRequest, error) {
+				if values[1] == "" {
+					return nil, errPlan
+				}
 
-			return &vevseapi.StartFleetRequest{Script: values[1]}, nil
+				return &vevseapi.StartFleetRequest{Script: values[1]}, nil
+			},
 		},
+		Status:  func(*vevseapi.Fleet) string { return "the status" },
+		Summary: func(*vevseapi.Fleet) string { return "the summary" },
 	})
 	model.Update(tea.WindowSizeMsg{Width: width, Height: height})
 
@@ -93,7 +97,7 @@ func testFleet(count int) *vevseapi.Fleet {
 
 	return &vevseapi.Fleet{
 		Speed: 5, Sessions: 3, Seed: 42, Stations: stations,
-		Machine: testMachine(),
+		Machine: busyMachine(),
 		Answers: []*vevseapi.FleetAnswers{{
 			Action: "Authorize", Count: 9, Refused: 1, OcppVersion: "2.0.1",
 			Average: durationpb.New(90 * time.Millisecond),
@@ -112,7 +116,7 @@ func testFleet(count int) *vevseapi.Fleet {
 	}
 }
 
-func testMachine() *vevseapi.Machine {
+func busyMachine() *vevseapi.Machine {
 	return &vevseapi.Machine{
 		Cpus: 4, CpuPercent: 78, MemoryBytes: 16 << 30, FreeBytes: 3 << 30,
 	}
@@ -125,7 +129,7 @@ func TestView_machine(t *testing.T) {
 	model.Update(fleetMsg{
 		fleet: nil, err: status.Error(codes.NotFound, "no fleet"),
 		machine: &vevseapi.GetMachineResponse{
-			Machine: testMachine(), SafeStations: 17,
+			Machine: busyMachine(), SafeStations: 17,
 		},
 	})
 	wantTexts(t, model, "This machine can take 17 stations now.",
@@ -137,6 +141,17 @@ func TestView_machine(t *testing.T) {
 	busy.Stations[2].Error = "the machine is busy"
 	model.Update(fleetMsg{fleet: busy})
 	wantTexts(t, model, "Machine   CPU 78%, 3.0 GB free", "■ 1 stopped")
+}
+
+func wantTexts(t *testing.T, model *Model, texts ...string) {
+	t.Helper()
+
+	shown := screen(t, model)
+	for _, text := range texts {
+		if !strings.Contains(shown, text) {
+			t.Errorf("screen does not show %q:\n%s", text, shown)
+		}
+	}
 }
 
 // screen returns the text of the model without colors. It fails when a line
@@ -159,17 +174,6 @@ func screen(t *testing.T, model *Model) string {
 	}
 
 	return styling.ReplaceAllString(content, "")
-}
-
-func wantTexts(t *testing.T, model *Model, texts ...string) {
-	t.Helper()
-
-	shown := screen(t, model)
-	for _, text := range texts {
-		if !strings.Contains(shown, text) {
-			t.Errorf("screen does not show %q:\n%s", text, shown)
-		}
-	}
 }
 
 func wantNone(t *testing.T, model *Model, text string) {
@@ -215,7 +219,8 @@ func TestView_noFleet(t *testing.T) {
 	model.Update(fleetMsg{
 		fleet: nil, err: status.Error(codes.NotFound, "no fleet"),
 	})
-	wantTexts(t, model, "No fleet runs. Press n to start one.")
+	wantTexts(t, model, "No station runs. Press s to start one, "+
+		"or n to start a fleet.")
 
 	model.Update(fleetMsg{
 		fleet: nil, err: status.Error(codes.Unavailable, "refused"),
@@ -636,10 +641,9 @@ func TestMark_anotherFleet(t *testing.T) {
 	model.Update(fleetMsg{fleet: next, err: nil})
 	wantTexts(t, model, "1 ✓")
 
-	whom, stationIDs := model.target()
-	if whom != "1 station" || !slices.Equal(stationIDs, []string{cp1}) {
-		t.Errorf("an action goes to %s: %q, want only %s", whom, stationIDs,
-			cp1)
+	whom := model.target()
+	if whom.name != "1 station" || !slices.Equal(whom.fleet, []string{cp1}) {
+		t.Errorf("an action goes to %+v, want only %s", whom, cp1)
 	}
 }
 
@@ -1151,5 +1155,5 @@ func TestStation_ended(t *testing.T) {
 	}
 
 	model.Update(fleetMsg{fleet: nil, err: status.Error(codes.NotFound, "")})
-	wantTexts(t, model, "No fleet runs.")
+	wantTexts(t, model, "No station runs.")
 }

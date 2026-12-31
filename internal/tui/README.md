@@ -27,17 +27,26 @@ the server runs in a command, so the screen never waits for one.
 | `Fleets` | `vevseapi.FleetServiceClient` | Fleets and Stations are the API of the server. |
 | `Stations` | `vevseapi.StationServiceClient` |  |
 | `Server` | `string` | Server is the address that the header names. |
-| `Fields` | `[]Field` | Fields are the fields of the form that starts a fleet. |
-| `Plan` | `func(values []string) (*vevseapi.StartFleetRequest, error)` | Plan makes the plan of a fleet from the values of the fields, in their order. |
+| `Version` | `string` | Version is the version of this program. |
+| `Fleet` | `Form[*vevseapi.StartFleetRequest]` | Fleet is the form that starts a fleet, and Station the one that starts a single station. |
+| `Station` | `Form[*vevseapi.StartStationRequest]` |  |
+| `Script` | `Form[Run]` | Script is the form that runs a script on a station. Its field for the EVSE has the label [EVSELabel]. |
+| `Cards` | `Form[[]string]` | Cards is the form that lists the stations and cards of a fleet, one per line. |
+| `Status` | `func(*vevseapi.Fleet) string` | Status returns the state of a fleet as text, and Summary that of a fleet that stopped. |
+| `Summary` | `func(*vevseapi.Fleet) string` | Status returns the state of a fleet as text, and Summary that of a fleet that stopped. |
 
 ## Reference
 
 | Name | What it is |
 | --- | --- |
+| [`Keys`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Keys) | Keys returns the keys that do something with a station or the fleet, as the menu shows them, with what they do. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Config) | Config is what the interface works with. |
-| [`Field`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Field) | Field is a field of the form that starts a fleet. |
+| [`Field`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Field) | Field is a field of a form. |
+| [`Form`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Form) | Form is a form that asks for what a command needs. |
 | [`Model`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Model) | Model is the Bubble Tea model. |
 | [`NewModel`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#NewModel) | NewModel returns a model that calls the server until ctx ends. |
+| [`Run`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Run) | Run is a script to run on a station. |
+| [`EVSELabel`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#EVSELabel) | EVSELabel is the label of the field for the EVSE in the form of a script. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui).
 This package is part of [`virtual-evse`](../../README.md).
@@ -45,4 +54,5 @@ This package is part of [`virtual-evse`](../../README.md).
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
+[EVSELabel]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#EVSELabel
 [Model]: https://pkg.go.dev/github.com/evcorehq/virtual-evse/internal/tui#Model

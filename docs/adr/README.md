@@ -29,3 +29,4 @@ mark the old one "Superseded by ADR NNNN".
 | [0021](0021-stop-failed-chargers-first.md) | An overloaded machine stops failed chargers first |
 | [0022](0022-network-cut-with-tls.md) | The network cut is an HTTP proxy that EVerest gets from its environment |
 | [0023](0023-certificates-of-a-station.md) | A profile has the root of the CSMS and a client certificate; a fleet has a CA |
+| [0024](0024-same-operations-in-tui-and-cli.md) | The TUI and the CLI have the same operations |
