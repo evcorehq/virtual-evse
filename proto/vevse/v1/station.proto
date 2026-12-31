@@ -144,6 +144,15 @@ message Profile {
   // The time between two meter values during a transaction, in whole
   // seconds. Unset or zero sends none.
   google.protobuf.Duration meter_interval = 12;
+  // The root certificates that the station trusts for the CSMS, as PEM.
+  // Empty leaves the public authorities of its system. With one it trusts no
+  // other, until the CSMS installs more.
+  string csms_root_ca = 13;
+  // The client certificate of the station, with its intermediates after it,
+  // and its private key without a passphrase, as PEM. Security profile 3
+  // needs both.
+  string certificate = 14;
+  string certificate_key = 15;
 }
 
 // Demand is the power a car draws.

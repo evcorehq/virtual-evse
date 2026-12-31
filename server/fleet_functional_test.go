@@ -39,7 +39,8 @@ func fleetPlan() *vevseapi.StartFleetRequest {
 	prof.Evses = one
 
 	return &vevseapi.StartFleetRequest{
-		Profile: prof, Demand: testDemand(), Count: twoStations,
+		StationCa: nil,
+		Profile:   prof, Demand: testDemand(), Count: twoStations,
 		Script: fleetScript, Sessions: one, Ramp: durationpb.New(none),
 		Speed: none, Random: "", Seed: none, Force: true,
 		OcppVersions: nil, RandomVersions: false, CsmsUrls: nil, Cars: nil,
@@ -448,6 +449,9 @@ func TestStartFleet_invalid(t *testing.T) {
 			r.Cars = oneCar(fleetScript)
 		},
 		demandCall: func(r *vevseapi.StartFleetRequest) { r.Demand = nil },
+		"station CA": func(r *vevseapi.StartFleetRequest) {
+			r.StationCa = new(vevseapi.StationCA)
+		},
 	} {
 		req := fleetPlan()
 		change(req)

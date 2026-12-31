@@ -44,6 +44,20 @@ const DeviceModelDB = "device_model_storage.db"
 // DeviceModelConfigPath). Its files come from [ComponentConfig].
 const ComponentConfigDir = "component_config"
 
+// Where a station has its certificates, inside its folder. EVerest reads and
+// writes them there, and writes also those that the CSMS installs. So
+// [Render] returns none of them, and the caller puts those of the profile
+// there before a start.
+const (
+	// CertificatesDir has everything about them.
+	CertificatesDir = "certs"
+	// CSMSRootFile has the roots that the station trusts for the CSMS.
+	CSMSRootFile = CertificatesDir + "/csms-root.pem"
+	// CertificateDir has the client certificates of the station, each with
+	// its key in a file of the same name with the extension .key.
+	CertificateDir = CertificatesDir + "/station"
+)
+
 // ErrInvalidDir is the error Render wraps when the station folder is not
 // an absolute path, or holds a character that the quoted YAML values of
 // the manager configuration cannot hold as is: a double quote, a backslash
@@ -131,6 +145,8 @@ type managerData struct {
 	DeviceModelConfigPath string
 	DeviceModelDB         string
 	Dir                   string
+	CSMSRootFile          string
+	CertificateDir        string
 }
 
 // Ampere values carry one decimal, as in the upstream configs.
@@ -169,6 +185,8 @@ func renderManager(prof profile.Profile, dir string) ([]byte, error) {
 		DeviceModelConfigPath: "",
 		DeviceModelDB:         DeviceModelDB,
 		Dir:                   dir,
+		CSMSRootFile:          CSMSRootFile,
+		CertificateDir:        CertificateDir,
 	}
 
 	// EVerest numbers EVSEs from 1.
@@ -205,23 +223,18 @@ func baseURL(prof profile.Profile) string {
 	return strings.TrimRight(prof.CSMSURL, "/") + "/"
 }
 
-// maxSerialLength is the longest serial number in BootNotification: a
-// CiString25Type (OCPP 1.6 section 6.3), a string[25] (OCPP 2.0.1 and 2.1
-// Part 2, ChargingStationType).
-const maxSerialLength = 25
-
-// serialNumber returns the identity of the station, which can be longer than a
-// serial number, up to the longest serial number. It has only ASCII.
-func serialNumber(prof profile.Profile) string {
-	return prof.StationID[:min(len(prof.StationID), maxSerialLength)]
-}
-
 // usesPassword reports whether the station signs in with a password. With the
 // other security profiles nothing checks the password of the profile, and
 // libocpp refuses a short one.
 func usesPassword(prof profile.Profile) bool {
 	return prof.SecurityProfile == profile.SecurityProfileBasic ||
 		prof.SecurityProfile == profile.SecurityProfileTLS
+}
+
+// trustsSystem reports whether the station trusts the public authorities of its
+// system for the CSMS: without a root of its own.
+func trustsSystem(prof profile.Profile) bool {
+	return prof.CSMSRootCA == ""
 }
 
 // uriOCPP16 returns the CSMS URL without its scheme. libocpp then adds ws or
@@ -257,9 +270,11 @@ func renderOCPP16(prof profile.Profile) ([]byte, error) {
 
 	config := map[string]any{
 		"Internal": map[string]any{
+			"UseSslDefaultVerifyPaths": trustsSystem(prof),
+
 			"ChargePointId":         prof.StationID,
 			"CentralSystemURI":      uriOCPP16(prof),
-			"ChargeBoxSerialNumber": serialNumber(prof),
+			"ChargeBoxSerialNumber": prof.SerialNumber(),
 			"ChargePointModel":      prof.Model,
 			"ChargePointVendor":     prof.Vendor,
 			"FirmwareVersion":       prof.FirmwareVersion,
@@ -344,7 +359,7 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 			"InternalCtrlr": {
 				"AllowSecurityLevelZeroConnections": prof.SecurityProfile ==
 					profile.SecurityProfileNone,
-				"ChargeBoxSerialNumber":     serialNumber(prof),
+				"ChargeBoxSerialNumber":     prof.SerialNumber(),
 				"ChargePointModel":          prof.Model,
 				"ChargePointVendor":         prof.Vendor,
 				"FirmwareVersion":           prof.FirmwareVersion,
@@ -354,7 +369,8 @@ func renderDeviceModel(prof profile.Profile) ([]byte, error) {
 				// the end of its transaction (docs/upstream.md).
 				"ResumeTransactionsOnBoot": true,
 
-				"SupportedOcppVersions": subprotocol(prof.OCPPVersion),
+				"SupportedOcppVersions":    subprotocol(prof.OCPPVersion),
+				"UseSslDefaultVerifyPaths": trustsSystem(prof),
 			},
 			"SampledDataCtrlr": {
 				"TxUpdatedInterval": int(prof.MeterInterval.Seconds()),

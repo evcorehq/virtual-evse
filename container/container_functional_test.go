@@ -187,6 +187,9 @@ func config(t *testing.T, docker *fakeDocker) container.Config {
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",
 			MeterInterval:     time.Minute,
+			CSMSRootCA:        "",
+			Certificate:       "",
+			CertificateKey:    "",
 		},
 		Demand: carsim.Demand{
 			CurrentA: carA, Phases: carsim.ThreePhases,

@@ -70,6 +70,9 @@ func testProfile() *vevseapi.Profile {
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
 		MeterInterval:     nil,
+		CsmsRootCa:        "",
+		Certificate:       "",
+		CertificateKey:    "",
 	}
 }
 

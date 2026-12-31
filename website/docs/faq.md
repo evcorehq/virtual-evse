@@ -45,7 +45,7 @@ shows what comes next.
 
 ## Can I test TLS and client certificates?
 
-Not yet. See
+Yes, with security profiles 2 and 3, for one station and for a fleet. See
 [security profiles](./guides/connect-your-csms.mdx#security-profiles).
 
 ## Can I run more than 100 stations?

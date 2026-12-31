@@ -243,7 +243,11 @@ func (s *Station) Start(ctx context.Context) error {
 	s.run = ocppfile.NewRun(s.logDir())
 	s.mu.Unlock()
 
-	err := s.openRelay(ctx)
+	err := s.writeCertificates()
+	if err == nil {
+		err = s.openRelay(ctx)
+	}
+
 	if err != nil {
 		return s.finishStart(err)
 	}

@@ -41,6 +41,9 @@ func valid() profile.Profile {
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
 		MeterInterval:     zero,
+		CSMSRootCA:        "",
+		Certificate:       "",
+		CertificateKey:    "",
 	}
 }
 
@@ -67,7 +70,6 @@ func TestValidate_securityProfiles(t *testing.T) {
 		profile.SecurityProfileNone:  wsURL,
 		profile.SecurityProfileBasic: wsURL,
 		profile.SecurityProfileTLS:   wssURL,
-		profile.SecurityProfileMTLS:  wssURL,
 	}
 	for security, url := range cases {
 		prof := valid()

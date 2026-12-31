@@ -337,5 +337,8 @@ func profileOf(prof profile.Profile) *vevseapi.Profile {
 		Model:             prof.Model,
 		FirmwareVersion:   prof.FirmwareVersion,
 		MeterInterval:     durationpb.New(prof.MeterInterval),
+		CsmsRootCa:        prof.CSMSRootCA,
+		Certificate:       prof.Certificate,
+		CertificateKey:    prof.CertificateKey,
 	}
 }

@@ -33,6 +33,9 @@ func ExampleProfile_Validate() {
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
 		MeterInterval:     noMeterValues,
+		CSMSRootCA:        "",
+		Certificate:       "",
+		CertificateKey:    "",
 	}
 
 	fmt.Println(station.Validate())

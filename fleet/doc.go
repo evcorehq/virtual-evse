@@ -18,6 +18,9 @@
 // cars, with a script of its own (ADR 0019). [Status] counts the sessions of
 // each car.
 //
+// With security profile 3 each station has a client certificate of its own,
+// which the [StationCA] of the plan issues (ADR 0023).
+//
 // The package reads the OCPP messages of the stations to count the sessions:
 // a session is completed when the CSMS accepted the start of its transaction
 // and answered the end. That is StartTransaction and StopTransaction in OCPP

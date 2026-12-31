@@ -61,6 +61,7 @@ type planFlags struct {
 	seed     uint64
 	force    bool
 	demand   demandFlags
+	pems     authorityFlags
 }
 
 // who adds the flags that give the identities.
@@ -157,6 +158,7 @@ func (p *planFlags) all(cmd *cobra.Command, sessions int32) {
 		"file with the random events, one per line, such as "+
 			`"5% unplug-early": the chance per charging session`)
 	p.demand.flags(cmd)
+	p.pems.flags(cmd)
 }
 
 // request reads the files and returns the plan.
@@ -167,7 +169,7 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 		Ramp: durationpb.New(p.ramp), Speed: p.speed,
 		Random: "", Seed: p.seed, Force: p.force,
 		OcppVersions: p.versions(), RandomVersions: p.shuffle,
-		CsmsUrls: map[string]string{}, Cars: nil,
+		CsmsUrls: map[string]string{}, Cars: nil, StationCa: nil,
 	}
 
 	err := p.readProfile(req.GetProfile())
@@ -176,6 +178,11 @@ func (p *planFlags) request() (*vevseapi.StartFleetRequest, error) {
 	}
 
 	err = p.connect(req)
+	if err != nil {
+		return nil, err
+	}
+
+	err = p.pems.read(req)
 	if err != nil {
 		return nil, err
 	}
@@ -618,6 +625,9 @@ func checkIdentity(one fleet.Identity) error {
 		Model:             anything,
 		FirmwareVersion:   anything,
 		MeterInterval:     noEnd,
+		CSMSRootCA:        "",
+		Certificate:       "",
+		CertificateKey:    "",
 	}.Validate()
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)

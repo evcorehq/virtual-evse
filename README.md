@@ -212,7 +212,8 @@ vevse station stop --station cp001
 
 `vevse serve` listens on 127.0.0.1:50051. The API has no TLS and no
 authentication, so a `--grpc` address off the loopback exposes the
-station controls and each profile's `basic_auth_password` in plain text.
+station controls, and the password and the private key of each station, in
+plain text.
 Each station runs in `<data-dir>/<station id>`; `serve` refuses the
 station ids `.` and `..`.
 
@@ -307,7 +308,11 @@ Without `--count` the fleet has the safe number of stations for your machine
 `fleet.json` is a profile like [examples/station.json](examples/station.json),
 with `"stationId": "cp"`. The `stationId` of the profile is the start of each
 identity: `cp` gives `cp001` to `cp100`. Their cards are `EC000001` to
-`EC000064`. A fleet needs one EVSE per station, and security profile 0 or 1.
+`EC000064`. A fleet needs one EVSE per station.
+
+With security profile 3 each station gets a client certificate of its own from
+the CA of `--station-ca` and `--station-ca-key`
+([ADR 0023](docs/adr/0023-certificates-of-a-station.md)).
 
 `--ocpp` runs several OCPP versions in one fleet
 ([ADR 0017](docs/adr/0017-fleets-of-several-versions.md)):
@@ -418,8 +423,9 @@ vevse fleet run -f fleet.yml --count 3   # the command line wins
 ```
 
 - Every flag of `fleet run` is a key of the file, without the `--`.
-- `profile`, `script`, `cars` and `random` hold a path, or the content itself. A
-  path starts at the folder of the file.
+- `profile`, `script`, `cars` and `random` hold a path, or the content itself.
+  `csms-root-ca`, `station-ca` and `station-ca-key` hold a path. A path starts at
+  the folder of the file.
 - An unknown key is an error, so a typing mistake does not go unseen.
 - `fleet start`, `fleet list` and `vevse tui` take the same file.
 

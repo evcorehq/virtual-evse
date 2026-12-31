@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/internal/testcert"
 	"github.com/evcorehq/virtual-evse/profile"
 	"github.com/evcorehq/virtual-evse/render"
 )
@@ -53,6 +54,9 @@ func station(version profile.Version, evses int) profile.Profile {
 		Model:             chargerModel,
 		FirmwareVersion:   firmware,
 		MeterInterval:     noInterval,
+		CSMSRootCA:        "",
+		Certificate:       "",
+		CertificateKey:    "",
 	}
 }
 
@@ -396,6 +400,8 @@ func TestRender_password(t *testing.T) {
 		secure = "wss://localhost/"
 	)
 
+	client := testcert.New(t, testcert.Plain)
+
 	for security, test := range map[int]struct {
 		csmsURL string
 		has     bool
@@ -409,6 +415,8 @@ func TestRender_password(t *testing.T) {
 			prof := station(version, oneEVSE)
 			prof.SecurityProfile = security
 			prof.CSMSURL = test.csmsURL
+			prof.Certificate = client.Certificate
+			prof.CertificateKey = client.Key
 
 			text := string(mustRender(t, prof)[settings])
 			if strings.Contains(text, password) != test.has {
@@ -416,6 +424,41 @@ func TestRender_password(t *testing.T) {
 					text)
 			}
 		}
+	}
+}
+
+// EVerest writes the certificates of the CSMS there, so Render gives only the
+// paths. A station with a root of its own trusts no other.
+func TestRender_certificates(t *testing.T) {
+	t.Parallel()
+
+	root := testcert.New(t, testcert.Plain)
+
+	for version, settings := range settingsFiles() {
+		for text, want := range map[string]string{
+			"":               `"UseSslDefaultVerifyPaths": true`,
+			root.Certificate: `"UseSslDefaultVerifyPaths": false`,
+		} {
+			prof := station(version, oneEVSE)
+			prof.CSMSRootCA = text
+
+			files := mustRender(t, prof)
+			wantText(t, files[settings], want)
+			wantText(t, files[render.ManagerFile],
+				`csms_ca_bundle: "/var/lib/vevse/cp001/certs/csms-root.pem"`)
+			wantText(t, files[render.ManagerFile], `csms_leaf_cert_directory: `+
+				`"/var/lib/vevse/cp001/certs/station"`)
+			wantText(t, files[render.ManagerFile], `csms_leaf_key_directory: `+
+				`"/var/lib/vevse/cp001/certs/station"`)
+		}
+	}
+}
+
+func wantText(t *testing.T, file []byte, want string) {
+	t.Helper()
+
+	if !strings.Contains(string(file), want) {
+		t.Errorf("no %s in\n%s", want, file)
 	}
 }
 

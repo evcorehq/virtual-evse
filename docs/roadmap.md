@@ -129,7 +129,8 @@ Done when: Octane runs the first behaviour stories against CitrineOS in CI.
 
 - `RaiseFault` and `ClearFault` through `generic_error_raiser_API`.
 - Done: `Reboot`, `NetworkDown`, `NetworkUp`.
-- Security profiles 1, 2 and 3, with the recorder ending TLS.
+- Done: security profiles 1, 2 and 3 (ADR 0022 and 0023). The recorder does not
+  end TLS.
 
 Done when: Octane has behaviour stories for a fault during charging, a reboot
 during a transaction, offline charging with queued messages, and each

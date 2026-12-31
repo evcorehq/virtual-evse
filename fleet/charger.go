@@ -148,7 +148,12 @@ func (c *charger) shed(reason string) {
 // start starts the station. The context it returns ends with errStopped
 // when the station stops.
 func (c *charger) start(ctx context.Context) (context.Context, error) {
-	vevse, err := c.launch(ctx, c.profile)
+	prof, err := c.plan.WithCertificate(c.profile)
+	if err != nil {
+		return ctx, err
+	}
+
+	vevse, err := c.launch(ctx, prof)
 	if err != nil {
 		return ctx, err
 	}

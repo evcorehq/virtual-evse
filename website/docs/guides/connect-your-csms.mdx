@@ -61,17 +61,73 @@ For the [evcore engine](https://github.com/evcorehq/ocpp) the program `tcsms-loa
 `securityProfile` in the [station profile](../reference/station-profile.md) takes the
 numbers of OCPP:
 
-| Profile | The station uses | Set | State |
-| --- | --- | --- | --- |
-| 0 | Nothing | The default | Works, also in a fleet |
-| 1 | A password over `ws://` | `basicAuthPassword`, 16 to 40 characters | Works, also in a fleet |
-| 2 | A password over `wss://` | `basicAuthPassword` | Not tested yet |
-| 3 | A client certificate over `wss://` | | Not ready |
+| Profile | The station uses | Set |
+| --- | --- | --- |
+| 0 | Nothing | The default |
+| 1 | A password over `ws://` | `basicAuthPassword`, 16 to 40 characters |
+| 2 | A password over `wss://` | `basicAuthPassword`, and the root CA of your CSMS |
+| 3 | A client certificate over `wss://` | A certificate and its key, and the root CA of your CSMS |
 
-`vevse` has no setting for certificates yet: neither for your own certificate
-authority nor for the client certificate of profile 3. The
-[roadmap](https://github.com/evcorehq/virtual-evse/blob/main/docs/roadmap.md) has them
-in phase 7.
+All four work with every OCPP version, with `--relay` and in a fleet.
+
+### The root CA of your CSMS
+
+Give the PEM file with `--csms-root-ca`:
+
+```bash
+vevse station start --profile station.json --csms-root-ca ca.crt
+vevse fleet run --config fleet.yml --csms-root-ca ca.crt
+```
+
+- The station then trusts only this root. Without the option it trusts the public
+  authorities of its image.
+- As OCPP asks, the station compares the `commonName` of the certificate with the host
+  in `csmsUrl`. For a CSMS on your own computer that is `host.docker.internal`.
+- The page [Certificates from your own CA](https://github.com/evcorehq/ocpp/blob/main/docs/certificates.md)
+  of the evcore engine makes a CA and a certificate.
+
+### A client certificate
+
+One station takes a certificate and its key, without a passphrase:
+
+```bash
+vevse station start --profile station.json --csms-root-ca ca.crt \
+  --certificate cp001.crt --certificate-key cp001.key
+```
+
+In a fleet each station needs a certificate of its own (A00.FR.427). Give the fleet a
+CA, and it issues them:
+
+```bash
+vevse fleet run --config fleet.yml --csms-root-ca ca.crt \
+  --station-ca station-ca.crt --station-ca-key station-ca.key
+```
+
+Your CSMS must trust this CA. It finds in each certificate what OCPP makes it check:
+
+| Name | Value |
+| --- | --- |
+| `commonName` | The serial number of the station, which is its identity, such as `cp001` (A00.FR.405) |
+| `organizationName` | The one of the CA (A00.FR.404) |
+
+The identities of such a fleet have at most 25 characters, because a serial number has
+no more. Each start of the fleet issues new certificates.
+
+:::warning Use a CA for tests
+The keys go to the server without TLS, and it keeps them in the folders of the
+stations.
+:::
+
+### Raise the profile while the station runs
+
+A CSMS can move a station from 1 to 2 and to 3. Start the station with profile 1 and
+give it the root CA, and the client certificate for profile 3, or let your CSMS install
+them.
+
+- **OCPP 1.6:** change the key `SecurityProfile` with `ChangeConfiguration`. The station
+  goes to `wss://` at the same host and port by itself.
+- **OCPP 2.0.1 and 2.1:** send `SetNetworkProfile` with the `wss://` address, and change
+  `NetworkConfigurationPriority`.
 
 ## CSMSs that it runs against
 

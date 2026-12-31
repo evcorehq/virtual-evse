@@ -74,7 +74,7 @@ func newServe(opts *options) *cobra.Command {
 	cmd.Flags().StringVar(&flags.grpc, "grpc", defaultServer,
 		"address of the gRPC API; the API has no TLS and no auth, so "+
 			"an address off the loopback exposes the station controls "+
-			"and each profile's basic_auth_password")
+			"and the password and the key of each station")
 	cmd.Flags().StringVar(&flags.dataDir, "data-dir", "/var/lib/vevse",
 		"folder that holds one folder per station")
 	cmd.Flags().StringVar(&flags.prefix, "everest-prefix",

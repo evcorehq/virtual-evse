@@ -34,6 +34,8 @@ JSON, and a [fleet file](./fleet-file.mdx) holds it as YAML.
 | `vendor`, `model` | Yes | For BootNotification, 1 to 20 bytes each |
 | `firmwareVersion` | Yes | For BootNotification, 1 to 50 bytes |
 | `meterInterval` | | The time between two meter values, such as `"10s"`, in whole seconds. Without it a single station sends none, and a station of a fleet sends one every 60 s |
+| `csmsRootCa` | | The root certificates that the station trusts for the CSMS, as PEM text. `--csms-root-ca` takes a file |
+| `certificate`, `certificateKey` | With profile 3 | The client certificate, with its intermediates, and its key, as PEM text. `--certificate` and `--certificate-key` take files. A fleet takes a CA in their place |
 
 With OCPP 1.6 the vendor, the model and the firmware version have printable
 ASCII characters only.
