@@ -38,7 +38,8 @@ of `vevse` pass on Windows too, but nobody has tried the stations there yet.
 
 ## Does it simulate DC charging or ISO 15118?
 
-No, only AC charging without ISO 15118. The
+No, only AC charging without ISO 15118, up to 43 kW. See the
+[types of charger](./guides/charger-types.mdx). The
 [roadmap](https://github.com/evcorehq/virtual-evse/blob/main/docs/roadmap.md)
 shows what comes next.
 

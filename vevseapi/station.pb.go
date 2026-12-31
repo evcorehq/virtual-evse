@@ -156,8 +156,10 @@ type Profile struct {
 	// station have them (OCPP use case A02). Set both, or neither. The CSMS can change them.
 	OrganizationName string `protobuf:"bytes,16,opt,name=organization_name,json=organizationName,proto3" json:"organization_name,omitempty"`
 	CountryName      string `protobuf:"bytes,17,opt,name=country_name,json=countryName,proto3" json:"country_name,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The number of phases of each EVSE: 1 or 3. Unset or zero stands for 3.
+	Phases        int32 `protobuf:"varint,18,opt,name=phases,proto3" json:"phases,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Profile) Reset() {
@@ -307,6 +309,13 @@ func (x *Profile) GetCountryName() string {
 		return x.CountryName
 	}
 	return ""
+}
+
+func (x *Profile) GetPhases() int32 {
+	if x != nil {
+		return x.Phases
+	}
+	return 0
 }
 
 // Demand is the power a car draws.
@@ -2492,7 +2501,7 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\x11GetVersionRequest\"5\n" +
 	"\x12GetVersionResponse\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
-	"apiVersion\"\xfa\x04\n" +
+	"apiVersion\"\x92\x05\n" +
 	"\aProfile\x12!\n" +
 	"\focpp_version\x18\x01 \x01(\tR\vocppVersion\x12\x1d\n" +
 	"\n" +
@@ -2513,7 +2522,8 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\vcertificate\x18\x0e \x01(\tR\vcertificate\x12'\n" +
 	"\x0fcertificate_key\x18\x0f \x01(\tR\x0ecertificateKey\x12+\n" +
 	"\x11organization_name\x18\x10 \x01(\tR\x10organizationName\x12!\n" +
-	"\fcountry_name\x18\x11 \x01(\tR\vcountryName\"=\n" +
+	"\fcountry_name\x18\x11 \x01(\tR\vcountryName\x12\x16\n" +
+	"\x06phases\x18\x12 \x01(\x05R\x06phases\"=\n" +
 	"\x06Demand\x12\x1b\n" +
 	"\tcurrent_a\x18\x01 \x01(\x01R\bcurrentA\x12\x16\n" +
 	"\x06phases\x18\x02 \x01(\x05R\x06phases\"\x82\x01\n" +

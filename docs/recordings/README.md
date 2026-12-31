@@ -12,6 +12,7 @@ changes.
 | [network-loss.tape](network-loss.tape) | `network-loss.mp4`: a car leaves while the station is offline |
 | [fleet-run.tape](fleet-run.tape) | `fleet-run.mp4`: `vevse fleet run` with three stations |
 | [screens.tape](screens.tape) | The pictures in `website/static/img/tui`, one frame each |
+| [charger.tape](charger.tape) | `form.webp` and `charger.webp` in the same folder |
 | [record-data.sh](record-data.sh) | The logs behind the charts and the message explorer |
 
 ## What you need
@@ -38,7 +39,8 @@ A picture is one frame of a video:
 ffmpeg -ss 6 -i screens.mp4 -frames:v 1 -quality 88 station.webp
 ```
 
-`screens.mp4` is only the source of the pictures. Do not commit it.
+`screens.mp4` and `charger.mp4` are only the source of the pictures. Do not commit
+them.
 
 ## Chart data
 

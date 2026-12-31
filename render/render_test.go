@@ -50,6 +50,7 @@ func station(version profile.Version, evses int) profile.Profile {
 		EVSEs:             evses,
 		ConnectorType:     connector,
 		MaxCurrentA:       maxCurrentA,
+		Phases:            profile.ThreePhases,
 		Vendor:            vendor,
 		Model:             chargerModel,
 		FirmwareVersion:   firmware,
@@ -543,5 +544,60 @@ func TestRender_longIdentity(t *testing.T) {
 
 		text := string(mustRender(t, prof)[settings])
 		assertContains(t, text, serial, strconv.Quote(prof.StationID))
+	}
+}
+
+// A charger with one phase and a high current gets both from every part of
+// EVerest that limits the current.
+func TestRender_hardware(t *testing.T) {
+	t.Parallel()
+
+	const (
+		highA, tooHighA    = 63, 100
+		highW, mostW       = 14490, 55200
+		pilotA             = 80
+		limitA, limitW     = "LimitAmps", "LimitWatts"
+		phases, threeLines = "NumberPhases", "phase_count: 3"
+	)
+
+	prof := station(profile.OCPP16, oneEVSE)
+	prof.MaxCurrentA, prof.Phases = highA, profile.SinglePhase
+
+	files := mustRender(t, prof)
+	assertContains(t, string(files[render.ManagerFile]),
+		"max_current_A_import: 63.0", "slice_ampere: 0.8",
+		"fuse_limit_A: 63.0\n      phase_count: 1\n")
+
+	want := map[string]int{limitA: highA, limitW: highW, phases: oneEVSE}
+	checkLimits(t, decode(t, files[render.OCPP16File])[internal], want)
+
+	// The control pilot offers a car no more than 80 A.
+	prof.OCPPVersion = profile.OCPP21
+	prof.MaxCurrentA, prof.Phases = tooHighA, noEVSE
+
+	files = mustRender(t, prof)
+	assertContains(t, string(files[render.ManagerFile]),
+		"max_current_A_import: 80.0", "fuse_limit_A: 100.0\n      "+threeLines)
+
+	want = map[string]int{
+		limitA: pilotA, limitW: mostW, phases: profile.ThreePhases,
+	}
+	variables := mustModel(t, prof).Variables
+	checkLimits(t, variables["SmartChargingCtrlr"], want)
+
+	got := variables["ChargingStation"]["SupplyPhases"]
+	if fmt.Sprint(got) != strconv.Itoa(profile.ThreePhases) {
+		t.Errorf("SupplyPhases = %v, want 3", got)
+	}
+}
+
+func checkLimits(t *testing.T, got map[string]any, want map[string]int) {
+	t.Helper()
+
+	for name, value := range want {
+		name = "CompositeScheduleDefault" + name
+		if fmt.Sprint(got[name]) != strconv.Itoa(value) {
+			t.Errorf("%s = %v, want %d", name, got[name], value)
+		}
 	}
 }

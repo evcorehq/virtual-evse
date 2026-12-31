@@ -32,3 +32,4 @@ mark the old one "Superseded by ADR NNNN".
 | [0024](0024-same-operations-in-tui-and-cli.md) | The TUI and the CLI have the same operations |
 | [0025](0025-faults-and-bad-networks.md) | Faults of the hardware, bad networks, and a list of actions in the TUI |
 | [0026](0026-the-csms-signs-the-certificates.md) | A fleet can let the CSMS sign its certificates, through an Octane adapter |
+| [0027](0027-types-of-charger.md) | A list of ready-made types of charger, which the client puts in the profile |

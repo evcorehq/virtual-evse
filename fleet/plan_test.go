@@ -55,6 +55,7 @@ func validPlan() fleet.Plan {
 			EVSEs:             oneEVSE,
 			ConnectorType:     "cType2",
 			MaxCurrentA:       maxCurrentA,
+			Phases:            profile.ThreePhases,
 			Vendor:            "evcore",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",

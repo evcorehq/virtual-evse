@@ -14,6 +14,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'guides/connect-your-csms',
         'guides/one-station',
+        'guides/charger-types',
         'guides/scripts',
         'guides/network-and-faults',
         'guides/fleets',

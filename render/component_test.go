@@ -21,6 +21,8 @@ const (
 	fileMode      = 0o600
 	fileISO15118  = "standardized/ISO15118Ctrlr.json"
 	fileInternal  = "standardized/InternalCtrlr.json"
+	fileSmart     = "standardized/SmartChargingCtrlr.json"
+	fileStation   = "standardized/ChargingStation.json"
 	fileSampled   = "standardized/SampledDataCtrlr.json"
 	fileSecurity  = "standardized/SecurityCtrlr.json"
 	fileEVSE      = "custom/EVSE_1.json"
@@ -39,6 +41,11 @@ func everestBase() fstest.MapFS {
 			"LogMessagesFormat", "NetworkConnectionProfiles",
 			"ResumeTransactionsOnBoot", "SupportedOcppVersions",
 			"UseSslDefaultVerifyPaths"),
+		fileStation: components("ChargingStation", "SupplyPhases"),
+		fileSmart: components("SmartChargingCtrlr",
+			"CompositeScheduleDefaultLimitAmps",
+			"CompositeScheduleDefaultLimitWatts",
+			"CompositeScheduleDefaultNumberPhases"),
 		fileSampled: components("SampledDataCtrlr", "TxUpdatedInterval"),
 		fileSecurity: components("SecurityCtrlr",
 			"Identity", "SecurityProfile", "BasicAuthPassword",
@@ -125,8 +132,8 @@ func TestComponentConfig(t *testing.T) {
 
 	want := []string{
 		fileConnector, "custom/Connector_2_1.json", fileEVSE,
-		"custom/EVSE_2.json", fileISO15118, fileInternal, fileSampled,
-		fileSecurity,
+		"custom/EVSE_2.json", fileStation, fileISO15118, fileInternal,
+		fileSampled, fileSecurity, fileSmart,
 	}
 	if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, want) {
 		t.Errorf("files = %v, want %v", got, want)

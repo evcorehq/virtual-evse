@@ -34,6 +34,7 @@ station := profile.Profile{
     EVSEs:             oneEVSE,
     ConnectorType:     "cType2",
     MaxCurrentA:       maxCurrentA,
+    Phases:            profile.ThreePhases,
     Vendor:            "evcore",
     Model:             "virtual-evse",
     FirmwareVersion:   "0.1",
@@ -71,6 +72,9 @@ invalid station profile: CSMSURL: security profile 1 needs ws, not "wss"
 | [`SecurityProfileBasic`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#SecurityProfileBasic) | Security profiles. |
 | [`SecurityProfileTLS`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#SecurityProfileTLS) | Security profiles. |
 | [`SecurityProfileMTLS`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#SecurityProfileMTLS) | Security profiles. |
+| [`SinglePhase`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#SinglePhase) | The phases of an EVSE. |
+| [`ThreePhases`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#ThreePhases) | The phases of an EVSE. |
+| [`NominalVoltage`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#NominalVoltage) | NominalVoltage is the voltage between a phase and the neutral of the simulated grid, in volt (EVerest's YetiSimulator). |
 | [`ErrInvalidProfile`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile#ErrInvalidProfile) | ErrInvalidProfile is the error every validation failure wraps. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/virtual-evse/profile).

@@ -61,6 +61,7 @@ active_modules:
         evse: {{.}}
     config_module:
       connector_id: {{.}}
+      max_current_A_import: {{$.BoardLimitA}}
   ev_manager_{{.}}:
     module: EvManager
     config_module:
@@ -81,7 +82,7 @@ active_modules:
         evse: {{.}}
     config_module:
       fuse_limit_A: {{$.MaxCurrentA}}
-      phase_count: 3
+      phase_count: {{$.Phases}}
     connections:
       energy_consumer:
         - module_id: evse_manager_{{.}}
@@ -158,6 +159,8 @@ active_modules:
       csms_leaf_key_directory: "{{.Dir}}/{{.CertificateDir}}"
   energy_manager:
     module: EnergyManager
+    config_module:
+      slice_ampere: {{.SliceA}}
     connections:
       energy_trunk:
         - module_id: grid_connection_point

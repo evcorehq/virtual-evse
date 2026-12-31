@@ -83,6 +83,17 @@ const (
 // writes one decimal.
 const minCurrentA = 0.1
 
+// The phases of an EVSE. A profile that does not say has three.
+const (
+	SinglePhase = 1
+	ThreePhases = 3
+	unsaid      = 0
+)
+
+// NominalVoltage is the voltage between a phase and the neutral of the
+// simulated grid, in volt (EVerest's YetiSimulator).
+const NominalVoltage = 230
+
 // The TCP ports.
 const (
 	minPort = 1
@@ -144,6 +155,9 @@ type Profile struct {
 	// MaxCurrentA is the maximum current per phase of each EVSE, in ampere.
 	// It is at least 0.1.
 	MaxCurrentA float64
+	// Phases is the number of phases of each EVSE: 1 or 3. Zero stands for
+	// 3.
+	Phases int
 	// Vendor, Model and FirmwareVersion are reported in BootNotification.
 	// Vendor and Model have 1 to 20 bytes, FirmwareVersion 1 to 50. With
 	// OCPP 1.6 they have only printable ASCII characters. Any other one takes
@@ -192,6 +206,15 @@ func (p Profile) SerialNumber() string {
 	return p.StationID[:min(len(p.StationID), maxSerialLength)]
 }
 
+// PhaseCount returns the number of phases of each EVSE, 1 or 3.
+func (p Profile) PhaseCount() int {
+	if p.Phases == unsaid {
+		return ThreePhases
+	}
+
+	return p.Phases
+}
+
 // Validate checks the profile. It returns an error that wraps
 // [ErrInvalidProfile] and names the first wrong field, or nil.
 func (p Profile) Validate() error {
@@ -205,6 +228,7 @@ func (p Profile) Validate() error {
 		p.checkCertificate,
 		p.checkCertificateNames,
 		p.checkEVSEs,
+		p.checkPhases,
 		p.checkBootFields,
 		p.checkMeterInterval,
 	}
@@ -347,6 +371,15 @@ func (p Profile) checkEVSEs() error {
 			p.MaxCurrentA, minCurrentA)
 	default:
 		return nil
+	}
+}
+
+func (p Profile) checkPhases() error {
+	switch p.PhaseCount() {
+	case SinglePhase, ThreePhases:
+		return nil
+	default:
+		return invalid("Phases", "%d is not 1 or 3", p.Phases)
 	}
 }
 

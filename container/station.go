@@ -334,6 +334,7 @@ func profileOf(prof profile.Profile) *vevseapi.Profile {
 		Evses:             int32(prof.EVSEs), //nolint:gosec // see above
 		ConnectorType:     prof.ConnectorType,
 		MaxCurrentA:       prof.MaxCurrentA,
+		Phases:            int32(prof.Phases), //nolint:gosec // see above
 		Vendor:            prof.Vendor,
 		Model:             prof.Model,
 		FirmwareVersion:   prof.FirmwareVersion,

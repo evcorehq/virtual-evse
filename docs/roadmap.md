@@ -156,5 +156,7 @@ Done when: the station API works the same on both hardware layers.
 
 - Behaviour stories for OCPP 2.0.1 and 2.1, when Octane has keywords for
   them ([ADR 0011](adr/0011-ocpp-version-order.md)).
-- DC charging, ISO 15118 and Plug and Charge.
+- DC charging and ISO 15118, with fast and ultra-fast types of charger
+  ([ADR 0027](adr/0027-types-of-charger.md)).
+- Plug and Charge.
 - Behaviour stories for evcore-ocpp as soon as it accepts connections.

@@ -364,7 +364,7 @@ func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 		return err
 	}
 
-	cmd, err := carsim.SetDemand(evse, demand)
+	cmd, err := carsim.SetDemand(evse, s.fit(demand))
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
 	}
@@ -787,7 +787,18 @@ func (s *Station) checkEVSE(evse int) error {
 func (s *Station) currentDemand(evse int) carsim.Demand {
 	demand, ok := s.demand[evse]
 	if !ok {
-		return s.cfg.Demand
+		demand = s.cfg.Demand
+	}
+
+	return s.fit(demand)
+}
+
+// fit returns the demand as an EVSE with one phase allows it: a car that can
+// use three phases then draws from one.
+func (s *Station) fit(demand carsim.Demand) carsim.Demand {
+	if s.cfg.Profile.PhaseCount() == profile.SinglePhase &&
+		demand.Phases == carsim.ThreePhases {
+		demand.Phases = carsim.SinglePhase
 	}
 
 	return demand
