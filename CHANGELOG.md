@@ -30,6 +30,8 @@ with the section names of Conventional Changelog. The project follows
   station of OCPP 2.0.1 or 2.1 with the first start of this version.
 - `--relay` can change between two starts. Before, `vevse network down` then cut
   nothing, or the station stayed offline.
+- `vevse serve` removes its containers also when a signal ends it right after its
+  start. Before, it could end with exit code 1 and leave them.
 
 ### Documentation
 
