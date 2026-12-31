@@ -26,6 +26,24 @@ The station has not reached your CSMS. Look for `websocket` in `everest.log`.
 | The password is wrong | Set `basicAuthPassword` and `securityProfile`, and restart the station. With version 0.4.0 and earlier, delete its folder too |
 | The address in the profile changed | See the next section |
 
+## A station of OCPP 1.6 connects, and sends no `BootNotification`
+
+Look for `Received a message in disconnected state` in `everest.log`. EVerest
+2026.10.0 hangs when your CSMS sends a request in the first millisecond of the
+connection. Boot the station again:
+
+```bash
+vevse station reboot --station cp001
+```
+
+A fleet waits two minutes for the `BootNotification`, and then the station has
+failed. A reboot does not start its enrolment or its sessions again. Stop the
+fleet, and start it again.
+
+If it happens often, let your CSMS wait for the `BootNotification` before it
+sends a request. Codetics OCPP 1.0.0 does not wait. Stations of 2.0.1 and 2.1 do
+not hang.
+
 ## I changed the address, and nothing happens {#i-changed-the-address-and-nothing-happens}
 
 Restart the station: it reads the profile at its start.

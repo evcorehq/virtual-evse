@@ -132,6 +132,7 @@ function Why(): ReactNode {
 function Fleet(): ReactNode {
   return (
     <Section
+      alt
       kicker="Fleets"
       title="Up to 100 stations, on one screen"
       lede="Start a car park with one command. Read every message of every station, and step in by hand while it runs."
@@ -153,6 +154,67 @@ function Fleet(): ReactNode {
         <Link to="/docs/guides/fleets">Run a fleet</Link>
         {' · '}
         <Link to="/docs/guides/terminal-interface">See the terminal interface</Link>
+      </p>
+    </Section>
+  );
+}
+
+const PROFILES = [
+  {number: 0, uses: 'No password and no TLS'},
+  {number: 1, uses: 'A password'},
+  {number: 2, uses: 'A password, over TLS'},
+  {number: 3, uses: 'A client certificate, over TLS'},
+];
+
+const ENROL = `vevse fleet run --config fleet.yml \\
+  --csms-root-ca ca.crt --enrol http://localhost:8100`;
+
+const STATION_CA = `vevse ca create --organization evcore
+vevse fleet run --config fleet.yml --csms-root-ca ca.crt \\
+  --station-ca station-ca.crt --station-ca-key station-ca.key`;
+
+function Security(): ReactNode {
+  return (
+    <Section
+      kicker="Security"
+      title="Passwords, TLS and client certificates"
+      lede="The stations run with security profiles 0 to 3, in OCPP 1.6, 2.0.1 and 2.1. A whole fleet can get its client certificates with one command."
+    >
+      <div className={styles.table}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Security profile</th>
+              <th scope="col">The station uses</th>
+            </tr>
+          </thead>
+          <tbody>
+            {PROFILES.map(({number, uses}) => (
+              <tr key={number}>
+                <td>{number}</td>
+                <td>{uses}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className={styles.columns}>
+        <div>
+          <Terminal title="Your CSMS signs the certificates">{ENROL}</Terminal>
+          <p className={styles.note}>
+            Each station asks for its certificate over OCPP. Your CSMS signs it, and moves the
+            station to profile 3. An Octane adapter registers the stations.
+          </p>
+        </div>
+        <div>
+          <Terminal title="Or a test CA of your own signs them">{STATION_CA}</Terminal>
+          <p className={styles.note}>
+            For a CSMS that does not sign certificates. It only has to trust the CA.
+          </p>
+        </div>
+      </div>
+      <p>
+        <Link to="/docs/guides/connect-your-csms#security-profiles">Security profiles</Link>
       </p>
     </Section>
   );
@@ -185,6 +247,9 @@ const OPERATIONS = [
   {does: 'Read the charging session events', key: 'w', command: 'vevse events'},
   {does: 'Go faster or slower', key: '+, -', command: 'vevse fleet speed'},
   {does: 'Stop the fleet', key: 'S', command: 'vevse fleet stop'},
+  {does: 'List the stations and cards for your CSMS', key: 'i', command: 'vevse fleet list'},
+  {does: 'Read the load of the machine', key: 'm', command: 'vevse fleet machine'},
+  {does: 'Make a test CA', key: 'C', command: 'vevse ca create'},
 ];
 
 function Drive(): ReactNode {
@@ -292,6 +357,7 @@ function Ci(): ReactNode {
 const IS = [
   'A station that behaves as a real one does, for any CSMS that speaks OCPP-J.',
   'A driver, a car, a cable and a network that you control.',
+  'A test of TLS and client certificates, with every OCPP security profile.',
   'A load of up to 100 stations, each with a stack of its own.',
 ];
 
@@ -299,7 +365,6 @@ const IS_NOT = [
   'A check against the OCPP specification. Octane does that.',
   'A certification. Only the Open Charge Alliance certifies OCPP products.',
   'A simulator of DC charging or ISO 15118, for now.',
-  'A test of TLS and client certificates, for now.',
 ];
 
 function IsAndIsNot(): ReactNode {
@@ -423,6 +488,7 @@ export default function Home(): ReactNode {
           </p>
         </Section>
         <Fleet />
+        <Security />
         <Drive />
         <Ci />
         <IsAndIsNot />
