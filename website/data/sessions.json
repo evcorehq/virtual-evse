@@ -1,0 +1,2988 @@
+[
+ {
+  "version": "1.6",
+  "steps": [
+   {
+    "name": "boot",
+    "messages": [
+     {
+      "ms": 0,
+      "sent": true,
+      "action": "BootNotification",
+      "request": true,
+      "payload": {
+       "chargeBoxSerialNumber": "session-16",
+       "chargePointModel": "virtual-evse",
+       "chargePointVendor": "evcore",
+       "firmwareVersion": "0.1"
+      }
+     },
+     {
+      "ms": 29,
+      "sent": false,
+      "action": "BootNotification",
+      "request": false,
+      "payload": {
+       "currentTime": "2026-12-31T06:52:40.426901462Z",
+       "interval": 60,
+       "status": "Accepted"
+      }
+     },
+     {
+      "ms": 30,
+      "sent": true,
+      "action": "SecurityEventNotification",
+      "request": true,
+      "payload": {
+       "techInfo": "The Charge Point has booted",
+       "timestamp": "2026-12-31T06:52:40.296Z",
+       "type": "StartupOfTheDevice"
+      }
+     },
+     {
+      "ms": 54,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 0,
+       "errorCode": "NoError",
+       "status": "Available",
+       "timestamp": "2026-12-31T06:52:40.444Z"
+      }
+     },
+     {
+      "ms": 54,
+      "sent": false,
+      "action": "SecurityEventNotification",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 73,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "errorCode": "NoError",
+       "status": "Available",
+       "timestamp": "2026-12-31T06:52:40.445Z"
+      }
+     },
+     {
+      "ms": 73,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 93,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   },
+   {
+    "name": "plug-in",
+    "messages": [
+     {
+      "ms": 12623,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "errorCode": "NoError",
+       "info": "EVConnected",
+       "status": "Preparing",
+       "timestamp": "2026-12-31T06:52:53.033Z"
+      }
+     },
+     {
+      "ms": 12634,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   },
+   {
+    "name": "token",
+    "messages": [
+     {
+      "ms": 12908,
+      "sent": true,
+      "action": "Authorize",
+      "request": true,
+      "payload": {
+       "idTag": "CA000004"
+      }
+     },
+     {
+      "ms": 12917,
+      "sent": false,
+      "action": "Authorize",
+      "request": false,
+      "payload": {
+       "idTagInfo": {
+        "status": "Accepted"
+       }
+      }
+     },
+     {
+      "ms": 13112,
+      "sent": true,
+      "action": "StartTransaction",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "idTag": "CA000004",
+       "meterStart": 0,
+       "timestamp": "2026-12-31T06:52:53.520Z"
+      }
+     },
+     {
+      "ms": 13127,
+      "sent": false,
+      "action": "StartTransaction",
+      "request": false,
+      "payload": {
+       "idTagInfo": {
+        "status": "Accepted"
+       },
+       "transactionId": 1
+      }
+     },
+     {
+      "ms": 13127,
+      "sent": true,
+      "action": "MeterValues",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.Begin",
+           "format": "SignedData",
+           "value": "test start value"
+          }
+         ],
+         "timestamp": "2026-12-31T06:52:53.520Z"
+        }
+       ],
+       "transactionId": 1
+      }
+     },
+     {
+      "ms": 13138,
+      "sent": false,
+      "action": "MeterValues",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   },
+   {
+    "name": "wait",
+    "messages": [
+     {
+      "ms": 14025,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "errorCode": "NoError",
+       "status": "Charging",
+       "timestamp": "2026-12-31T06:52:54.435Z"
+      }
+     },
+     {
+      "ms": 14035,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 23113,
+      "sent": true,
+      "action": "MeterValues",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unit": "Wh",
+           "value": "26.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unit": "Wh",
+           "value": "9.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unit": "Wh",
+           "value": "9.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unit": "Wh",
+           "value": "9.00"
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:03.000Z"
+        }
+       ],
+       "transactionId": 1
+      }
+     },
+     {
+      "ms": 23129,
+      "sent": false,
+      "action": "MeterValues",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 33113,
+      "sent": true,
+      "action": "MeterValues",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unit": "Wh",
+           "value": "56.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unit": "Wh",
+           "value": "19.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unit": "Wh",
+           "value": "19.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unit": "Wh",
+           "value": "19.00"
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:13.000Z"
+        }
+       ],
+       "transactionId": 1
+      }
+     },
+     {
+      "ms": 33125,
+      "sent": false,
+      "action": "MeterValues",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 43113,
+      "sent": true,
+      "action": "MeterValues",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unit": "Wh",
+           "value": "85.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unit": "Wh",
+           "value": "28.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unit": "Wh",
+           "value": "28.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unit": "Wh",
+           "value": "28.00"
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:23.000Z"
+        }
+       ],
+       "transactionId": 1
+      }
+     },
+     {
+      "ms": 43125,
+      "sent": false,
+      "action": "MeterValues",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   },
+   {
+    "name": "unplug",
+    "messages": [
+     {
+      "ms": 44984,
+      "sent": true,
+      "action": "StopTransaction",
+      "request": true,
+      "payload": {
+       "meterStop": 89,
+       "reason": "EVDisconnected",
+       "timestamp": "2026-12-31T06:53:25.304Z",
+       "transactionData": [
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.Begin",
+           "format": "SignedData",
+           "value": "test start value"
+          }
+         ],
+         "timestamp": "2026-12-31T06:52:53.520Z"
+        },
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unit": "Wh",
+           "value": "26.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unit": "Wh",
+           "value": "9.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unit": "Wh",
+           "value": "9.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unit": "Wh",
+           "value": "9.00"
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:03.000Z"
+        },
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unit": "Wh",
+           "value": "56.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unit": "Wh",
+           "value": "19.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unit": "Wh",
+           "value": "19.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unit": "Wh",
+           "value": "19.00"
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:13.000Z"
+        },
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unit": "Wh",
+           "value": "85.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unit": "Wh",
+           "value": "28.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unit": "Wh",
+           "value": "28.00"
+          },
+          {
+           "context": "Sample.Periodic",
+           "format": "Raw",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unit": "Wh",
+           "value": "28.00"
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:23.000Z"
+        },
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.End",
+           "format": "SignedData",
+           "value": "test stop value"
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:25.304Z"
+        }
+       ],
+       "transactionId": 1
+      }
+     },
+     {
+      "ms": 44997,
+      "sent": false,
+      "action": "StopTransaction",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 44997,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "errorCode": "NoError",
+       "status": "Available",
+       "timestamp": "2026-12-31T06:53:25.394Z"
+      }
+     },
+     {
+      "ms": 45006,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "version": "2.0.1",
+  "steps": [
+   {
+    "name": "boot",
+    "messages": [
+     {
+      "ms": 0,
+      "sent": true,
+      "action": "BootNotification",
+      "request": true,
+      "payload": {
+       "chargingStation": {
+        "firmwareVersion": "0.1",
+        "model": "virtual-evse",
+        "serialNumber": "session-201",
+        "vendorName": "evcore"
+       },
+       "reason": "PowerUp"
+      }
+     },
+     {
+      "ms": 15,
+      "sent": false,
+      "action": "BootNotification",
+      "request": false,
+      "payload": {
+       "currentTime": "2026-12-31T06:52:40.554Z",
+       "interval": 60,
+       "status": "Accepted"
+      }
+     },
+     {
+      "ms": 16,
+      "sent": true,
+      "action": "SecurityEventNotification",
+      "request": true,
+      "payload": {
+       "techInfo": "Charging Station powered up! Firmware version: 0.1",
+       "timestamp": "2026-12-31T06:52:40.378Z",
+       "type": "StartupOfTheDevice"
+      }
+     },
+     {
+      "ms": 63,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "connectorStatus": "Available",
+       "evseId": 1,
+       "timestamp": "2026-12-31T06:52:40.606Z"
+      }
+     },
+     {
+      "ms": 63,
+      "sent": false,
+      "action": "SecurityEventNotification",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 71,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   },
+   {
+    "name": "plug-in",
+    "messages": [
+     {
+      "ms": 12465,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "connectorStatus": "Occupied",
+       "evseId": 1,
+       "timestamp": "2026-12-31T06:52:53.008Z"
+      }
+     },
+     {
+      "ms": 12477,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   },
+   {
+    "name": "token",
+    "messages": [
+     {
+      "ms": 12980,
+      "sent": true,
+      "action": "Authorize",
+      "request": true,
+      "payload": {
+       "idToken": {
+        "idToken": "CA000005",
+        "type": "ISO14443"
+       }
+      }
+     },
+     {
+      "ms": 12989,
+      "sent": false,
+      "action": "Authorize",
+      "request": false,
+      "payload": {
+       "idTokenInfo": {
+        "status": "Accepted"
+       }
+      }
+     },
+     {
+      "ms": 13256,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Started",
+       "evse": {
+        "connectorId": 1,
+        "id": 1
+       },
+       "idToken": {
+        "idToken": "CA000005",
+        "type": "ISO14443"
+       },
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          }
+         ],
+         "timestamp": "2026-12-31T06:52:53.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 0,
+       "timestamp": "2026-12-31T06:52:53.796Z",
+       "transactionInfo": {
+        "chargingState": "EVConnected",
+        "transactionId": "575cdd98-0a2c-4a2a-85a8-6bb701b03953"
+       },
+       "triggerReason": "Authorized"
+      }
+     },
+     {
+      "ms": 13271,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "idTokenInfo": {
+        "status": "Accepted"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "name": "wait",
+    "messages": [
+     {
+      "ms": 14085,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Updated",
+       "offline": false,
+       "seqNo": 1,
+       "timestamp": "2026-12-31T06:52:54.628Z",
+       "transactionInfo": {
+        "chargingState": "Charging",
+        "transactionId": "575cdd98-0a2c-4a2a-85a8-6bb701b03953"
+       },
+       "triggerReason": "ChargingStateChanged"
+      }
+     },
+     {
+      "ms": 14095,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 23253,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Updated",
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 25
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 8
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 8
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 8
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 10689
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3563
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3563
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3563
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.02463150024414
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.02463150024414
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.02463150024414
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0.20030789077281952
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L1-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3417510986328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L2-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3417510986328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L3-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3417510986328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 50.09440231323242
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 50.09440231323242
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 50.09440231323242
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:03.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 2,
+       "timestamp": "2026-12-31T06:53:03.796Z",
+       "transactionInfo": {
+        "chargingState": "Charging",
+        "transactionId": "575cdd98-0a2c-4a2a-85a8-6bb701b03953"
+       },
+       "triggerReason": "MeterValuePeriodic"
+      }
+     },
+     {
+      "ms": 23270,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "totalCost": 0.01
+      }
+     },
+     {
+      "ms": 33253,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Updated",
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 55
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 18
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 18
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 18
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 10491
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3497
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3497
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3497
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 15.875608444213867
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 15.875608444213867
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 15.875608444213867
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0.19844509661197662
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L1-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 220.27406311035156
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L2-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 220.27406311035156
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L3-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 220.27406311035156
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.96540069580078
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.96540069580078
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.96540069580078
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:13.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 3,
+       "timestamp": "2026-12-31T06:53:13.796Z",
+       "transactionInfo": {
+        "chargingState": "Charging",
+        "transactionId": "575cdd98-0a2c-4a2a-85a8-6bb701b03953"
+       },
+       "triggerReason": "MeterValuePeriodic"
+      }
+     },
+     {
+      "ms": 33270,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "totalCost": 0.01
+      }
+     },
+     {
+      "ms": 43253,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Updated",
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 85
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 28
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 28
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 28
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 10692
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3564
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3564
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3564
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.026742935180664
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.026742935180664
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.026742935180664
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0.20033428072929382
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L1-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3710479736328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L2-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3710479736328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L3-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3710479736328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.94136428833008
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.94136428833008
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.94136428833008
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:23.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 4,
+       "timestamp": "2026-12-31T06:53:23.796Z",
+       "transactionInfo": {
+        "chargingState": "Charging",
+        "transactionId": "575cdd98-0a2c-4a2a-85a8-6bb701b03953"
+       },
+       "triggerReason": "MeterValuePeriodic"
+      }
+     },
+     {
+      "ms": 43271,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "totalCost": 0.02
+      }
+     }
+    ]
+   },
+   {
+    "name": "unplug",
+    "messages": [
+     {
+      "ms": 44968,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Ended",
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          }
+         ],
+         "timestamp": "2026-12-31T06:52:53.000Z"
+        },
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 15
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 5
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 5
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 5
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L1-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 223.21353149414062
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L2-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 223.21353149414062
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L3-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 223.21353149414062
+          }
+         ],
+         "timestamp": "2026-12-31T06:52:59.000Z"
+        },
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 89
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 30
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 30
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 30
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.105581283569336
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.105581283569336
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.105581283569336
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0.20131975412368774
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:24.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 5,
+       "timestamp": "2026-12-31T06:53:25.508Z",
+       "transactionInfo": {
+        "chargingState": "Idle",
+        "stoppedReason": "EVDisconnected",
+        "transactionId": "575cdd98-0a2c-4a2a-85a8-6bb701b03953"
+       },
+       "triggerReason": "EVCommunicationLost"
+      }
+     },
+     {
+      "ms": 44985,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "totalCost": 0.02
+      }
+     },
+     {
+      "ms": 44985,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "connectorStatus": "Available",
+       "evseId": 1,
+       "timestamp": "2026-12-31T06:53:25.515Z"
+      }
+     },
+     {
+      "ms": 44992,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "version": "2.1",
+  "steps": [
+   {
+    "name": "boot",
+    "messages": [
+     {
+      "ms": 0,
+      "sent": true,
+      "action": "BootNotification",
+      "request": true,
+      "payload": {
+       "chargingStation": {
+        "firmwareVersion": "0.1",
+        "model": "virtual-evse",
+        "serialNumber": "session-21",
+        "vendorName": "evcore"
+       },
+       "reason": "PowerUp"
+      }
+     },
+     {
+      "ms": 26,
+      "sent": false,
+      "action": "BootNotification",
+      "request": false,
+      "payload": {
+       "currentTime": "2026-12-31T06:52:40.527Z",
+       "interval": 60,
+       "status": "Accepted"
+      }
+     },
+     {
+      "ms": 26,
+      "sent": true,
+      "action": "SecurityEventNotification",
+      "request": true,
+      "payload": {
+       "techInfo": "Charging Station powered up! Firmware version: 0.1",
+       "timestamp": "2026-12-31T06:52:40.381Z",
+       "type": "StartupOfTheDevice"
+      }
+     },
+     {
+      "ms": 77,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "connectorStatus": "Available",
+       "evseId": 1,
+       "timestamp": "2026-12-31T06:52:40.587Z"
+      }
+     },
+     {
+      "ms": 78,
+      "sent": false,
+      "action": "SecurityEventNotification",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 87,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   },
+   {
+    "name": "plug-in",
+    "messages": [
+     {
+      "ms": 12535,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "connectorStatus": "Occupied",
+       "evseId": 1,
+       "timestamp": "2026-12-31T06:52:53.046Z"
+      }
+     },
+     {
+      "ms": 12547,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   },
+   {
+    "name": "token",
+    "messages": [
+     {
+      "ms": 12919,
+      "sent": true,
+      "action": "Authorize",
+      "request": true,
+      "payload": {
+       "idToken": {
+        "idToken": "CA000006",
+        "type": "ISO14443"
+       }
+      }
+     },
+     {
+      "ms": 12930,
+      "sent": false,
+      "action": "Authorize",
+      "request": false,
+      "payload": {
+       "idTokenInfo": {
+        "status": "Accepted"
+       }
+      }
+     },
+     {
+      "ms": 13170,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Started",
+       "evse": {
+        "connectorId": 1,
+        "id": 1
+       },
+       "idToken": {
+        "idToken": "CA000006",
+        "type": "ISO14443"
+       },
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          }
+         ],
+         "timestamp": "2026-12-31T06:52:53.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 0,
+       "timestamp": "2026-12-31T06:52:53.676Z",
+       "transactionInfo": {
+        "chargingState": "EVConnected",
+        "transactionId": "5c17a33f-0a6b-4bdd-a2e0-6a1f9bb6c82e"
+       },
+       "triggerReason": "Authorized"
+      }
+     },
+     {
+      "ms": 13183,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "idTokenInfo": {
+        "status": "Accepted"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "name": "wait",
+    "messages": [
+     {
+      "ms": 13925,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Updated",
+       "offline": false,
+       "seqNo": 1,
+       "timestamp": "2026-12-31T06:52:54.434Z",
+       "transactionInfo": {
+        "chargingState": "Charging",
+        "transactionId": "5c17a33f-0a6b-4bdd-a2e0-6a1f9bb6c82e"
+       },
+       "triggerReason": "ChargingStateChanged"
+      }
+     },
+     {
+      "ms": 13936,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {}
+     },
+     {
+      "ms": 23166,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Updated",
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 26
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 9
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 9
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 9
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 10689
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3563
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3563
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3563
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.02463150024414
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.02463150024414
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.02463150024414
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0.20030789077281952
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L1-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3417510986328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L2-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3417510986328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L3-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3417510986328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 50.09440231323242
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 50.09440231323242
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 50.09440231323242
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:03.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 2,
+       "timestamp": "2026-12-31T06:53:03.676Z",
+       "transactionInfo": {
+        "chargingState": "Charging",
+        "transactionId": "5c17a33f-0a6b-4bdd-a2e0-6a1f9bb6c82e"
+       },
+       "triggerReason": "MeterValuePeriodic"
+      }
+     },
+     {
+      "ms": 23184,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "totalCost": 0.01
+      }
+     },
+     {
+      "ms": 33166,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Updated",
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 56
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 19
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 19
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 19
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 10491
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3497
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3497
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3497
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 15.875608444213867
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 15.875608444213867
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 15.875608444213867
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0.19844509661197662
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L1-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 220.27406311035156
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L2-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 220.27406311035156
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L3-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 220.27406311035156
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.96540069580078
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.96540069580078
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.96540069580078
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:13.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 3,
+       "timestamp": "2026-12-31T06:53:13.676Z",
+       "transactionInfo": {
+        "chargingState": "Charging",
+        "transactionId": "5c17a33f-0a6b-4bdd-a2e0-6a1f9bb6c82e"
+       },
+       "triggerReason": "MeterValuePeriodic"
+      }
+     },
+     {
+      "ms": 33182,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "totalCost": 0.01
+      }
+     },
+     {
+      "ms": 43166,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Updated",
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 85
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 28
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 28
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 28
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 10692
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3564
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3564
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Power.Active.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "W"
+           },
+           "value": 3564
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.026742935180664
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.026742935180664
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 16.026742935180664
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0.20033428072929382
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L1-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3710479736328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L2-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3710479736328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L3-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.3710479736328
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.94136428833008
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.94136428833008
+          },
+          {
+           "context": "Sample.Periodic",
+           "location": "Outlet",
+           "measurand": "Frequency",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Hz"
+           },
+           "value": 49.94136428833008
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:23.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 4,
+       "timestamp": "2026-12-31T06:53:23.676Z",
+       "transactionInfo": {
+        "chargingState": "Charging",
+        "transactionId": "5c17a33f-0a6b-4bdd-a2e0-6a1f9bb6c82e"
+       },
+       "triggerReason": "MeterValuePeriodic"
+      }
+     },
+     {
+      "ms": 43183,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "totalCost": 0.02
+      }
+     }
+    ]
+   },
+   {
+    "name": "unplug",
+    "messages": [
+     {
+      "ms": 44798,
+      "sent": true,
+      "action": "TransactionEvent",
+      "request": true,
+      "payload": {
+       "eventType": "Ended",
+       "meterValue": [
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.Begin",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          }
+         ],
+         "timestamp": "2026-12-31T06:52:53.000Z"
+        },
+        {
+         "sampledValue": [
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 15
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 5
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 5
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 5
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L1-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.5981903076172
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L2-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.5981903076172
+          },
+          {
+           "context": "Sample.Clock",
+           "location": "Outlet",
+           "measurand": "Voltage",
+           "phase": "L3-N",
+           "unitOfMeasure": {
+            "unit": "V"
+           },
+           "value": 222.5981903076172
+          }
+         ],
+         "timestamp": "2026-12-31T06:52:59.000Z"
+        },
+        {
+         "sampledValue": [
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 89
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 30
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 30
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Energy.Active.Import.Register",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "Wh"
+           },
+           "value": 30
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L1",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L2",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "L3",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          },
+          {
+           "context": "Transaction.End",
+           "location": "Outlet",
+           "measurand": "Current.Import",
+           "phase": "N",
+           "unitOfMeasure": {
+            "unit": "A"
+           },
+           "value": 0
+          }
+         ],
+         "timestamp": "2026-12-31T06:53:24.000Z"
+        }
+       ],
+       "offline": false,
+       "seqNo": 5,
+       "timestamp": "2026-12-31T06:53:25.304Z",
+       "transactionInfo": {
+        "chargingState": "Idle",
+        "stoppedReason": "EVDisconnected",
+        "transactionId": "5c17a33f-0a6b-4bdd-a2e0-6a1f9bb6c82e"
+       },
+       "triggerReason": "EVCommunicationLost"
+      }
+     },
+     {
+      "ms": 44819,
+      "sent": false,
+      "action": "TransactionEvent",
+      "request": false,
+      "payload": {
+       "totalCost": 0.02
+      }
+     },
+     {
+      "ms": 44819,
+      "sent": true,
+      "action": "StatusNotification",
+      "request": true,
+      "payload": {
+       "connectorId": 1,
+       "connectorStatus": "Available",
+       "evseId": 1,
+       "timestamp": "2026-12-31T06:53:25.313Z"
+      }
+     },
+     {
+      "ms": 44827,
+      "sent": false,
+      "action": "StatusNotification",
+      "request": false,
+      "payload": {}
+     }
+    ]
+   }
+  ]
+ }
+]

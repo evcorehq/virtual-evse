@@ -5,6 +5,7 @@
 | [station.json](station.json) | The profile of one OCPP 1.6 station |
 | [session.txt](session.txt) | A script with one charging session |
 | [fleet.yml](fleet.yml) | A fleet of three stations, one of each OCPP version |
+| [car-park.yml](car-park.yml) | Twelve stations, three OCPP versions, four cars and random events |
 | [../rig/cars.yml](../rig/cars.yml) | Four different cars for a fleet |
 | [ci/session.sh](ci/session.sh) | One session as a test in CI |
 | [ci/github.yml](ci/github.yml) | A GitHub Actions workflow that runs it |

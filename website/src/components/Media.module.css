@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: MIT */
+
+.figure {
+  margin: 0 0 1.5rem;
+}
+
+.window {
+  overflow: hidden;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 12px;
+  background: #1e1e2e;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  border-bottom: 1px solid var(--term-border);
+  background: var(--term-panel);
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #475569;
+}
+
+.title {
+  overflow: hidden;
+  margin-left: 0.4rem;
+  color: var(--term-text);
+  font: 0.78rem var(--ifm-font-family-monospace);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.caption {
+  margin-top: 0.7rem;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.93rem;
+}

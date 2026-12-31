@@ -1,0 +1,120 @@
+---
+title: The terminal interface
+description: Start a fleet, read the OCPP messages of each station and drive it, with vevse tui.
+sidebar_position: 7
+---
+
+import {Recording, Screen} from '@site/src/components/Media';
+
+# The terminal interface
+
+`vevse tui` shows the fleet of a server, and drives it. It works over SSH, with the
+keys of vim, the arrows or the mouse.
+
+```bash
+vevse serve --backend docker --data-dir "$HOME/vevse" # in another terminal
+vevse tui --config examples/car-park.yml
+```
+
+<Recording
+  name="tour"
+  title="vevse tui --config examples/car-park.yml"
+  alt="A fleet of 12 stations starts. The recording shows the answers of the CSMS, cuts the network of one station and brings it back, unplugs the car of another one, and filters the stations by OCPP version."
+  caption="Start a fleet, cut the network of cp003, bring it back, unplug the car of cp002, and filter by version."
+/>
+
+## Start a fleet: `n`
+
+<Screen
+  name="form"
+  title="New fleet"
+  alt="The form for a new fleet, with the fields cars, count, csms-url, current, force, ocpp, ocpp-random, phases, profile, ramp, random, script, seed, sessions and speed."
+  caption="The flags and the config file fill the form. Enter starts the fleet."
+/>
+
+## The panels
+
+The panel that you choose on the left decides what the right side shows.
+
+### `1` Fleet: how your CSMS answers
+
+<Screen
+  name="fleet"
+  title="1: Fleet"
+  alt="On the left the sessions of the fleet, the load of the machine and the progress. On the right a table with each request, its count, how many were refused, and the average and longest answer time."
+  caption="The slowest answers come first. Refused answers are red: here the wrong cards."
+/>
+
+### `2` Stations: one station and its messages
+
+<Screen
+  name="station"
+  title="2: Stations"
+  alt="On the left twelve stations that charge. On the right the state of cp001, its session and its step, and its OCPP messages as they come."
+  caption="The state, the step of the script, and the live OCPP messages."
+/>
+
+### `3` Events: what went wrong, and when
+
+<Screen
+  name="events"
+  title="3: Events"
+  alt="The panel Events is selected. It lists wrong cards and a reboot with the time and the station. The right side shows the station of the selected event."
+  caption="Select an event to see its station."
+/>
+
+### `z` zooms a panel
+
+<Screen
+  name="messages"
+  title="OCPP messages, zoomed"
+  alt="The OCPP messages of one station fill the screen."
+  caption="0 goes to the messages, and z gives them the whole screen."
+/>
+
+## Filter and mark
+
+`/` filters the stations by identity, state or OCPP version. `space` marks one, and `a`
+marks all that pass the filter. An action is then for all marked stations.
+
+<Screen
+  name="filter"
+  title="/2.1, then a"
+  alt="The filter 2.1 leaves four stations, and all four are marked."
+  caption="All stations with OCPP 2.1 are marked."
+/>
+
+## Drive the stations
+
+| Key | Does |
+| --- | --- |
+| `p`, `u` | Plug in, unplug |
+| `t` | Show the card |
+| `f` | Car fault |
+| `n`, `N` | Cut the network, bring it back |
+| `r` | Reboot |
+| `:` | Any other action of a script, such as `demand 10 1` |
+| `+`, `-` | Faster, slower |
+| `S` | Stop the fleet |
+
+<Screen
+  name="command"
+  title=": demand 10 1"
+  alt="The line for any action at the bottom of the screen has the text demand 10 1, for four stations."
+  caption="One action for four stations. Tab completes the word."
+/>
+
+A reboot, and any action on all stations, asks first.
+
+`?` shows every key:
+
+<Screen
+  name="keys"
+  title="?"
+  alt="The menu with all keys and what they do."
+/>
+
+## Leave it
+
+`q` closes the screen. The fleet goes on in the server, and another `vevse tui` or
+`vevse fleet status` shows it again.
