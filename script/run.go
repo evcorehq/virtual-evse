@@ -136,11 +136,12 @@ func (r *runner) listen(ctx context.Context) error {
 
 //nolint:exhaustive,wrapcheck // act does the other actions, Run wraps
 func (r *runner) do(ctx context.Context, step Step) error {
+	r.Before(step)
+
+	// The run can end while Before tells about the step.
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-
-	r.Before(step)
 
 	switch step.Action {
 	case Wait:
