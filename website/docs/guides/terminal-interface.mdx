@@ -118,7 +118,9 @@ A reboot, and any action on all stations, asks first.
 
 Every operation of this screen is a command too, for scripts, other software and
 [AI agents](./ai-agents.md). `vevse fleet do unplug --station cp002` does what `u` does
-on `cp002`, and `vevse fleet status` prints what the panels show. You can use both at
+on `cp002`, and `vevse fleet status` prints the state. With
+`--output json` it has the events too. Only the filter has no command: name the stations
+with `--station`. You can use both at
 the same time.
 
 ## Leave it

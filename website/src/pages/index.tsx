@@ -170,13 +170,13 @@ const OPERATIONS = [
   {does: 'Start a fleet', key: 'n', command: 'vevse fleet start'},
   {does: 'Read the state, and the answers of your CSMS', key: '1, 2, 3', command: 'vevse fleet status'},
   {does: 'Read the OCPP messages of a station', key: '0', command: 'vevse messages'},
-  {does: 'Plug in, unplug', key: 'p, u', command: 'vevse evse plug-in, unplug'},
-  {does: 'Show a card', key: 't', command: 'vevse token present'},
-  {does: 'Change the power, pause, resume', key: ':', command: 'vevse evse demand, pause, resume'},
-  {does: 'Leak current to earth', key: 'f', command: 'vevse evse car-fault'},
-  {does: 'Cut the network, bring it back', key: 'n, N', command: 'vevse network down, up'},
-  {does: 'Cut the power', key: 'r', command: 'vevse station reboot'},
-  {does: 'One action on many stations', key: 'space, a', command: 'vevse fleet do'},
+  {does: 'Plug in, unplug', key: 'p, u', command: 'vevse fleet do plug-in, unplug'},
+  {does: 'Show a card', key: 't', command: 'vevse fleet do token'},
+  {does: 'Change the power, pause, resume', key: ':', command: 'vevse fleet do demand, pause, resume'},
+  {does: 'Leak current to earth', key: 'f', command: 'vevse fleet do car-fault'},
+  {does: 'Cut the network, bring it back', key: 'n, N', command: 'vevse fleet do network-down, network-up'},
+  {does: 'Cut the power', key: 'r', command: 'vevse fleet do reboot'},
+  {does: 'One action on many stations', key: 'space, a', command: 'vevse fleet do … --station, --all'},
   {does: 'Go faster or slower', key: '+, -', command: 'vevse fleet speed'},
   {does: 'Stop the fleet', key: 'S', command: 'vevse fleet stop'},
 ];
@@ -236,7 +236,8 @@ function Drive(): ReactNode {
         </table>
       </div>
       <p>
-        The CLI also starts single stations, runs scripts and prints the session events.{' '}
+        For a station outside a fleet there are commands of its own, such as{' '}
+        <code>vevse station start</code> and <code>vevse evse plug-in</code>.{' '}
         <Link to="/docs/reference/cli">All commands</Link>
       </p>
     </Section>

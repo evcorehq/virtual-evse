@@ -5,8 +5,8 @@ sidebar_position: 8
 ---
 
 An AI agent can test your CSMS with virtual-evse. It needs a shell and the
-`vevse` command, and nothing else. There is no MCP server: the command line does
-everything that the [terminal interface](./terminal-interface.mdx) does, and
+`vevse` command, and nothing else. There is no MCP server: every operation
+of the [terminal interface](./terminal-interface.mdx) is a command, and there are
 more.
 
 The same is true for a shell script, a test suite or a program of your own.
@@ -59,7 +59,8 @@ car leaves while the station is offline."
 ## An example: the car leaves while the station is offline
 
 These are the commands for that question, with their real output. `jq` reads the
-JSON.
+JSON. With version 0.4.0 and earlier, the station needs `--relay` from its
+[first start](./network-and-faults.mdx#the-network-breaks).
 
 ```bash
 vevse station start --profile examples/station.json --relay --output json
@@ -89,10 +90,12 @@ vevse run offline.txt --station cp001 --id AABBCCDD --output json
 {"action":"ran offline.txt on","result":"ok","station":"cp001"}
 ```
 
-The script ended well, but that says nothing about the CSMS yet. The messages
-do:
+The script ended well, but that says nothing about the CSMS yet. The messages do.
+The station needs some seconds to connect again, so wait for the message first:
 
 ```bash
+timeout 60 sh -c 'until grep -q StopTransaction messages.jsonl; do sleep 1; done'
+
 jq -c 'select(.message[2] == "StopTransaction")
   | {arrived: .time, ended: .message[3].timestamp, reason: .message[3].reason}' messages.jsonl
 ```

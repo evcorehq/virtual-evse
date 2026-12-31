@@ -17,7 +17,8 @@ command does everything, with JSON output and exit codes. See
 
 ## Can I do everything in the TUI and in the CLI?
 
-Everything that the TUI does, the CLI does too. The CLI also does what the TUI
+Every operation of the TUI is a command of the CLI too. Only the filter of the
+station list is not: there you name the stations. The CLI also does what the TUI
 cannot: it starts single stations, runs a script on one of them, and prints
 their session events. The TUI shows fleets only.
 
