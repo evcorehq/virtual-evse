@@ -45,6 +45,8 @@ type server struct {
 	vevseapi.UnimplementedStationServiceServer
 
 	hasFleet bool
+	// started tells one fleet from another.
+	started *timestamppb.Timestamp
 	// singles are the stations outside the fleet.
 	singles []*vevseapi.StationInfo
 	// listErr is the answer to ListStations, or nil.
@@ -165,7 +167,7 @@ func (s *server) GetFleet(
 	}
 
 	return &vevseapi.GetFleetResponse{Fleet: &vevseapi.Fleet{
-		Speed: 1, Stations: []*vevseapi.FleetStation{
+		Started: s.started, Speed: 1, Stations: []*vevseapi.FleetStation{
 			{StationId: firstID, State: "idle"},
 			{StationId: secondID, State: "idle"},
 		},
@@ -455,6 +457,44 @@ func TestCalls_typedCard(t *testing.T) {
 	if !slices.Equal(fake.asked, want) {
 		t.Errorf("server was asked %q, want %q", fake.asked, want)
 	}
+}
+
+// The steps after a wait do not go to a fleet that replaced the one of the
+// user.
+func TestCalls_otherFleet(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{hasFleet: true, started: timestamppb.Now()}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, "a")
+
+	steps := script.Script{waitStep(t), script.Step{Action: script.PlugIn}}
+	finish(model, model.doAll("wait", steps, model.target()))
+
+	cmd := model.doAll("wait", steps, model.target())
+	fake.started = timestamppb.New(time.Now().Add(time.Second))
+
+	finish(model, cmd)
+
+	if want := []string{plugIn}; !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+
+	if !model.notice.failed {
+		t.Errorf("notice %q", model.notice.text)
+	}
+}
+
+func waitStep(t *testing.T) script.Step {
+	t.Helper()
+
+	step, err := script.ParseStep("wait 1ms")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return step
 }
 
 func TestScript(t *testing.T) {

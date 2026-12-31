@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,9 @@ const (
 	markOn  = "●"
 	markOff = "○"
 )
+
+// errOtherFleet ends an action whose fleet was replaced while it waited.
+var errOtherFleet = errors.New("another fleet runs now")
 
 // aboutHeight is the room under the actions, for what the chosen one does.
 const aboutHeight = 4
@@ -502,7 +506,7 @@ func (m *Model) doAll(
 	for index, step := range steps {
 		calls[index] = m.calling(step, whom)
 		if step.Action == script.Wait {
-			calls[index] = waitFor(step.Duration)
+			calls[index] = m.waitWith(whom, step.Duration)
 		}
 	}
 
@@ -519,6 +523,37 @@ func inOrder(
 			if err != nil {
 				return err
 			}
+		}
+
+		return nil
+	}
+}
+
+// waitWith returns a call that waits. It fails when another fleet runs after
+// it, so that the next step does not reach the stations of that one.
+func (m *Model) waitWith(
+	whom target, duration time.Duration,
+) func(context.Context) error {
+	wait := waitFor(duration)
+	if len(whom.fleet) == none {
+		return wait
+	}
+
+	started := m.fleet.GetStarted().AsTime()
+
+	return func(ctx context.Context) error {
+		err := wait(ctx)
+		if err != nil {
+			return err
+		}
+
+		now, err := m.cfg.Fleets.GetFleet(ctx, &vevseapi.GetFleetRequest{})
+		if err != nil {
+			return err //nolint:wrapcheck // reason reads the gRPC status
+		}
+
+		if !now.GetFleet().GetStarted().AsTime().Equal(started) {
+			return errOtherFleet
 		}
 
 		return nil
