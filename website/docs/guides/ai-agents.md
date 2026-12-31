@@ -96,13 +96,15 @@ The station needs some seconds to connect again, so wait for the message first:
 ```bash
 for _ in $(seq 60); do grep -q StopTransaction messages.jsonl && break; sleep 1; done
 
-jq -c 'select(.message[2] == "StopTransaction")
+jq -ce 'select(.message[2] == "StopTransaction")
   | {arrived: .time, ended: .message[3].timestamp, reason: .message[3].reason}' messages.jsonl
 ```
 
 ```json
 {"arrived":"2026-12-31T07:44:09.619Z","ended":"2026-12-31T07:44:05.420Z","reason":"EVDisconnected"}
 ```
+
+With `-e`, `jq` ends with exit code 4 when no such message came within the minute.
 
 The message arrived when the network was back, with the earlier time at which
 the car left. Now the agent can look in the CSMS, and check that the transaction
