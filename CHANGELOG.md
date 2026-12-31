@@ -86,6 +86,8 @@ the CSMS.
 - `make api-diff`, the check for a breaking change in CI and the annotations of
   CI handle a base without a `go.mod`, a long list of commits and a file name
   with a comma.
+- `git` keeps the line ends of the EVerest template on Windows. A `vevse` built
+  from a clone there wrote its configuration with other line ends.
 - CI shows the last diagnostic of a tool also when its output has no line break
   at the end.
 - By default, `make test-fuzz` runs each target for a number of inputs, not for
