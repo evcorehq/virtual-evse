@@ -37,6 +37,10 @@ type keyMap struct {
 	mark, markAll, filter, zoom         key.Binding
 	faster, slower, command, start      key.Binding
 	stop, menu, quit, yes, no, complete key.Binding
+	// station starts a station and off stops it. fleet is start while there
+	// are stations.
+	station, off, fleet, evse, script, session key.Binding
+	cards, ca, machine, status                 key.Binding
 	// acts are the actions by hand.
 	acts []act
 }
@@ -73,10 +77,20 @@ func newKeyMap() keyMap {
 		start:    bind("n", "new fleet", "n"),
 		stop:     bind("S", "stop the fleet", "S"),
 		menu:     bind("?", "all keys", "?", "x"),
-		quit:     bind("q", "quit, the fleet goes on", "q", interrupt),
+		quit:     bind("q", "quit, the stations go on", "q", interrupt),
 		yes:      bind("y", "yes", "y"),
 		no:       bind("n", "no", "n"),
 		complete: bind("tab", "complete", "tab"),
+		station:  bind("s", "new station", "s"),
+		off:      bind("d", "stop the station", "d"),
+		fleet:    bind("F", "new fleet", "F"),
+		evse:     bind("e", "next EVSE", "e"),
+		script:   bind("R", "run a script, or stop it", "R"),
+		session:  bind("w", "session events or messages", "w"),
+		cards:    bind("i", "stations and cards for the CSMS", "i"),
+		ca:       bind("C", "new test CA for the certificates", "C"),
+		machine:  bind("m", "load of the machine", "m"),
+		status:   bind("c", "status and summary of the fleet", "c"),
 		acts: []act{
 			{bind("p", "plug in", "p"), script.PlugIn},
 			{bind("t", "show the card", "t"), script.Token},

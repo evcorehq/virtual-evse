@@ -65,6 +65,8 @@ func (s *Station) awaitExit(running context.Context, exited <-chan struct{}) {
 
 	if s.restart == current { // EVerest can have ended again by now
 		s.restart = nil
+		// A client can have started it by now.
+		s.hasEnded.Store(err != nil && s.bus == nil && !s.starting)
 	}
 }
 

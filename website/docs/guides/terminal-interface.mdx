@@ -1,6 +1,6 @@
 ---
 title: The terminal interface
-description: Start a fleet, read the OCPP messages of each station and drive it, with vevse tui.
+description: Start stations and fleets, read their OCPP messages and drive them, with vevse tui.
 sidebar_position: 7
 ---
 
@@ -8,7 +8,8 @@ import {Recording, Screen} from '@site/src/components/Media';
 
 # The terminal interface
 
-`vevse tui` shows the fleet of a server, and drives it. It works over SSH, with the
+`vevse tui` shows the stations of a server, single ones and a fleet, and drives them. It
+does everything that the [commands](../reference/cli.md) do. It works over SSH, with the
 keys of vim, the arrows or the mouse.
 
 ```bash
@@ -32,6 +33,21 @@ vevse tui --config examples/car-park.yml
   caption="The flags and the config file fill the form. Enter starts the fleet."
 />
 
+A config file can fill the form too: type its path in `config` and press enter.
+
+While a single station runs, `n` cuts its network, and `F` starts a fleet. For
+`n`, set `relay` to `true` in the form of the station.
+
+## Start one station: `s`
+
+The form has the fields of [`vevse station start`](../reference/cli.md#vevse-station-start).
+The station appears in the panel Stations, below those of a fleet.
+
+- `e` goes to the next EVSE. `p`, `t`, `u` and `f` are then for that EVSE.
+- `t` shows the last card that you typed. The first time, it asks for the ID.
+- `R` runs a [script](./scripts.mdx) on the station. `R` again stops it.
+- `d` stops the station.
+
 ## The panels
 
 The panel that you choose on the left decides what the right side shows.
@@ -53,6 +69,8 @@ The panel that you choose on the left decides what the right side shows.
   alt="On the left twelve stations that charge. On the right the state of cp001, its session and its step, and its OCPP messages as they come."
   caption="The state, the step of the script, and the live OCPP messages."
 />
+
+`w` shows the session events of EVerest in place of the messages, as `vevse events` does.
 
 ### `3` Events: what went wrong, and when
 
@@ -95,7 +113,13 @@ marks all that pass the filter. An action is then for all marked stations.
 | `r` | Reboot |
 | `:` | Any other action of a script, such as `demand 10 1` |
 | `+`, `-` | Faster, slower |
+| `s`, `d` | Start a single station, stop the selected one |
+| `e` | Next EVSE of a single station |
+| `R` | Run a script on a single station, or stop it |
 | `S` | Stop the fleet |
+| `i` | List the stations and cards that your CSMS must know |
+| `C` | Make a [test CA](./connect-your-csms.mdx#a-client-certificate) for the certificates of a fleet |
+| `m`, `c` | The load of the machine, the summary of the fleet |
 
 <Screen
   name="command"
@@ -104,7 +128,7 @@ marks all that pass the filter. An action is then for all marked stations.
   caption="One action for four stations. Tab completes the word."
 />
 
-A reboot, and any action on all stations, asks first.
+A stop, a reboot, and any action on all stations ask first.
 
 `?` shows every key:
 
@@ -116,7 +140,7 @@ A reboot, and any action on all stations, asks first.
 
 ## The same with commands
 
-Every operation of this screen is a command too, for scripts, other software and
+This screen and the commands have the same operations. Use the commands for scripts, other software and
 [AI agents](./ai-agents.md). `vevse fleet do unplug --station cp002` does what `u` does
 on `cp002`, and `vevse fleet status` prints the state. With
 `--output json` it has the events too. Only the filter has no command: name the stations
@@ -125,5 +149,5 @@ the same time.
 
 ## Leave it
 
-`q` closes the screen. The fleet goes on in the server, and another `vevse tui` or
-`vevse fleet status` shows it again.
+`q` closes the screen. The stations go on in the server, and another `vevse tui` shows
+them again. Only a script that you started with `R` ends.

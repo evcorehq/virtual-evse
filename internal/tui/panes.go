@@ -178,7 +178,7 @@ func (p pane) name() string { return strconv.Itoa(int(p)) }
 func (m *Model) point(msg tea.MouseMsg) tea.Cmd {
 	const lines = 3
 
-	if m.isTooSmall() || m.form != nil || m.fleet == nil && m.menu == nil {
+	if m.isTooSmall() || m.form != nil || m.isEmpty() && m.menu == nil {
 		return nil
 	}
 

@@ -30,14 +30,14 @@ func TestParse_everyAction(t *testing.T) {
 	const first = 0
 
 	const text = "# a comment\r\n\r\nplug-in\r\n  token\n" +
-		"token\tAABBCCDD\ndemand 6.5 1\npause\nresume\ncar-fault\n" +
-		"network-down\nnetwork-up\nreboot\nwait 1m30s\n" +
+		"token\tAABBCCDD\ntoken 0A1B MacAddress\ndemand 6.5 1\npause\n" +
+		"resume\ncar-fault\nnetwork-down\nnetwork-up\nreboot\nwait 1m30s\n" +
 		"wait-for ChargingStarted 60s\nunplug"
 
 	want := []string{
-		"plug-in", "token", "token AABBCCDD", "demand 6.5 1", "pause",
-		"resume", "car-fault", "network-down", "network-up", "reboot",
-		"wait 1m30s",
+		"plug-in", "token", "token AABBCCDD", "token 0A1B MacAddress",
+		"demand 6.5 1", "pause", "resume", "car-fault",
+		"network-down", "network-up", "reboot", "wait 1m30s",
 		"wait-for ChargingStarted 1m0s", "unplug",
 	}
 
@@ -74,7 +74,8 @@ func TestParse_namesTheLine(t *testing.T) {
 		strings.Repeat("A", tooLongLine): "token too long", // of the scanner
 
 		"plug-in 1":                `write it as "plug-in"`,
-		"token A B":                `write it as "token [ID]"`,
+		"token A B":                `type "B"`,
+		"token A MacAddress C":     `write it as "token [ID [TYPE]]"`,
 		longToken:                  `value longer than 36`,
 		"demand 16":                `write it as "demand AMPERE PHASES"`,
 		"demand x 3":               `parsing "x": invalid syntax: ampere`,

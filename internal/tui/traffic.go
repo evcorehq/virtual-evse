@@ -27,9 +27,11 @@ const (
 	noPlace  = -1
 )
 
-// traffic follows the OCPP messages of one station.
+// traffic follows the OCPP messages of one station, or its session events.
 type traffic struct {
 	stationID string
+	// isSession is true for the session events. Their stream has no history.
+	isSession bool
 	stop      context.CancelFunc
 	arrived   chan message
 	// names is used only by the goroutine that reads the stream.
@@ -75,7 +77,7 @@ func (m *Model) watch() tea.Cmd {
 	const moment = 150 * time.Millisecond
 
 	wanted := m.selected
-	if m.fleet == nil || m.side == fleetPane {
+	if m.isEmpty() || m.side == fleetPane {
 		wanted = ""
 	}
 
@@ -111,7 +113,7 @@ func (m *Model) follow(stationID string) tea.Cmd {
 
 	version := profile.OCPP16 // of a server that does not tell the version
 
-	for _, one := range m.fleet.GetStations() {
+	for _, one := range m.all() {
 		if one.GetStationId() == stationID && one.GetOcppVersion() != "" {
 			version = profile.Version(one.GetOcppVersion())
 		}
@@ -119,7 +121,7 @@ func (m *Model) follow(stationID string) tea.Cmd {
 
 	ctx, cancel := context.WithCancel(m.ctx)
 	opened := &traffic{
-		stationID: stationID, stop: cancel,
+		stationID: stationID, isSession: m.showsSession, stop: cancel,
 		arrived:  make(chan message, maxBatch),
 		names:    ocpplog.NewNames(version),
 		messages: nil, lines: nil, view: viewport.New(), ended: false,
@@ -128,8 +130,13 @@ func (m *Model) follow(stationID string) tea.Cmd {
 	opened.view.KeyMap = m.keys.view()
 	m.traffic = opened
 
+	read := opened.read
+	if opened.isSession {
+		read = opened.readSession
+	}
+
 	return func() tea.Msg {
-		go opened.read(ctx, m.cfg.Stations)
+		go read(ctx, m.cfg.Stations)
 
 		return opened.next()
 	}
@@ -195,6 +202,44 @@ func (t *traffic) read(
 	}
 }
 
+// readSession passes the session events of the station on until the stream
+// ends.
+func (t *traffic) readSession(
+	ctx context.Context,
+	client vevseapi.StationServiceClient,
+) {
+	defer close(t.arrived)
+
+	stream, err := client.WatchEvents(ctx,
+		&vevseapi.WatchEventsRequest{StationId: t.stationID})
+	if err != nil {
+		return
+	}
+
+	for {
+		next, err := stream.Recv()
+		if err != nil {
+			return
+		}
+
+		select {
+		case t.arrived <- message{
+			WatchMessagesResponse: &vevseapi.WatchMessagesResponse{
+				Time: next.GetTime(), Sent: false, Text: "",
+			},
+			Named: ocpplog.Named{
+				Action: next.GetName(), Content: fmt.Sprintf(
+					"on EVSE %d, session %s", next.GetEvse(),
+					next.GetSessionId()),
+				IsAnswer: false,
+			},
+		}:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 // next waits for the next message, and takes those that are already there
 // with it.
 //
@@ -213,10 +258,11 @@ func (t *traffic) next() tea.Msg {
 }
 
 // keep shows the messages of the stream before, until the first one of this
-// stream comes: a stream starts with all messages of the station.
+// stream comes: a stream starts with all messages of the station. Session
+// events do not come again, so they stay.
 func (t *traffic) keep(before *traffic) {
 	t.messages, t.lines, t.view = before.messages, before.lines, before.view
-	t.isOld, t.start = true, before.start
+	t.isOld, t.start = !t.isSession, before.start
 	t.dropped, t.place = before.dropped, before.place
 }
 
@@ -358,16 +404,27 @@ func (t *traffic) panel(colors *theme) panel {
 	}
 
 	return panel{
-		title: "[0] OCPP messages", note: note, border: colors.line,
+		title: trafficTitle[t.isSession], note: note, border: colors.line,
 		lines: strings.Split(t.view.View(), "\n"),
 	}
 }
 
+//nolint:gochecknoglobals // a constant table, by whether it shows a session
+var trafficTitle = map[bool]string{
+	true: "[0] Session events", false: "[0] OCPP messages",
+}
+
 // line returns a message as "time > Action content".
+// A session event has no text, and no arrow.
 func (m message) line(colors *theme) string {
 	arrow := paint(colors.good, "<")
-	if m.GetSent() {
+
+	switch {
+	case m.GetSent():
 		arrow = paint(colors.busy, ">")
+	case m.GetText() == "":
+		arrow = paint(colors.good, "·")
+	default:
 	}
 
 	return colors.faint.Render(clock(m.GetTime())) + space + arrow + space +

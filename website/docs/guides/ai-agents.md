@@ -116,11 +116,8 @@ message of the station) and the OCPP message itself.
 ## Watch while the agent works
 
 The server takes many clients at the same time. When the agent runs a fleet,
-open `vevse tui` in your own terminal: you see the same stations, and you can
-step in.
-
-`vevse tui` shows fleets only. For a station that the agent started alone, use
-`vevse messages`.
+open `vevse tui` in your own terminal: you see the same stations, single ones too,
+and you can step in.
 
 ## A program in Go, or in another language
 

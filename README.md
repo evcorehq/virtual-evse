@@ -105,9 +105,10 @@ One binary, `vevse`, with several surfaces
 - **CLI** (the main one): `vevse evse plug-in --station cp001 --evse 1`,
   scripts with `vevse run`. With `--output json` and exit codes, other programs
   and [AI agents](website/docs/guides/ai-agents.md) can use it too.
-- **TUI** for interactive work in a terminal: each operation is a command of the
-  CLI too. Built with the
-  [Charm](https://github.com/charmbracelet) libraries.
+- **TUI** for interactive work in a terminal. It has the same operations as the
+  CLI ([ADR 0024](docs/adr/0024-same-operations-in-tui-and-cli.md)). Only
+  `vevse fleet run` also stops the fleet at its end: in the TUI you do that. Built
+  with the [Charm](https://github.com/charmbracelet) libraries.
 - **Native or Docker**: the binary on the host, or the
   `ghcr.io/evcorehq/virtual-evse` image with EVerest inside.
 - **CI**: a job for GitHub Actions and one for GitLab CI
@@ -247,7 +248,7 @@ vevse run session.txt --station cp001 --id AABBCCDD --speed 10
 | Action | Effect |
 | --- | --- |
 | `plug-in`, `unplug` | The car connects or leaves |
-| `token [ID]` | The driver shows the card of `--id`, or the given one |
+| `token [ID [TYPE]]` | The driver shows the card of `--id`, or the given one. TYPE is a token type of EVerest, `ISO14443` by default |
 | `demand 16 3` | The car draws 16 A on 3 phases |
 | `pause`, `resume` | The car stops or goes on charging, still plugged in |
 | `car-fault` | The car leaks current to earth, and the station reports an error until the car leaves |
@@ -535,7 +536,8 @@ vevse serve --backend docker --data-dir "$HOME/vevse" &
 vevse tui --profile fleet.json --count 20 --script session.txt --speed 10
 ```
 
-The flags fill the form that starts a fleet, which `n` opens. The screen
+The flags fill the form that starts a fleet, which `n` opens. `s` starts a
+single station. The screen
 works as in lazygit: the panels on the left choose what the main panel on the
 right shows.
 
@@ -557,6 +559,12 @@ The arrows, the keys of vim and the mouse all work:
 | `p`, `t`, `u`, `f`, `r` | Plug in, show the card, unplug, car fault, reboot |
 | `n`, `N` | Cuts the network, or brings it back |
 | `:` | Any other action of a script, such as `demand 10 1`. `tab` completes it |
+| `s`, `d` | Starts a single station, or stops the selected one |
+| `e`, `R` | Goes to the next EVSE of a single station, or runs a script on it |
+| `w` | Shows the session events in place of the OCPP messages |
+| `F`, `c` | Starts a fleet beside single stations, or shows its summary |
+| `i`, `m` | Shows the stations and cards for the CSMS, or the load of the machine |
+| `C` | Writes a test CA for the certificates of a fleet |
 | `+`, `-`, `S` | Changes the speed of the scripts, or stops the fleet |
 | `?` or `x`, `q` | Opens the menu with every key, or quits |
 

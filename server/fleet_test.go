@@ -14,11 +14,13 @@ const memberID = "cp001"
 
 // runWith returns a fleet with one station and the entry of that station.
 func runWith() (*fleetRun, *entry) {
+	var noSetup Setup
+
 	run := &fleetRun{
 		fleet: nil, stationIDs: []string{memberID}, cancel: nil, done: nil,
 	}
 	member := &entry{
-		station: nil, ready: true, inFleet: true,
+		station: nil, setup: noSetup, ready: true, inFleet: true,
 		rebooted: nil, isRebooting: false, isUnwanted: false, isLeft: false,
 	}
 

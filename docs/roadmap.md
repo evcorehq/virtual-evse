@@ -98,8 +98,8 @@ with phase 6).
 
 ## Phase 5: TUI, web page and GitHub Action
 
-- `vevse tui` (phase F5) also for single stations: EVSE states, live OCPP
-  frames, keys for physical events.
+- Done on 2026-12-31: `vevse tui` (phase F5) also for single stations, with the
+  same operations as the CLI.
 - `vevse serve --http`: a very basic page with the same view and buttons,
   built with templ, htmx (with server-sent events for live frames) and
   Alpine.js, all embedded in the binary.

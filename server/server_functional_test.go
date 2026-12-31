@@ -11,6 +11,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -214,6 +215,106 @@ func TestStartStop(t *testing.T) {
 		&vevseapi.StopStationRequest{StationId: stationID})
 	if codeOf(err) != codes.NotFound {
 		t.Errorf("second stop: got %v, want NotFound", err)
+	}
+}
+
+// states returns the state of each station that the server lists.
+func states(t *testing.T, srv *server.Server) []string {
+	t.Helper()
+
+	got, err := srv.ListStations(t.Context(), &vevseapi.ListStationsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	states := make([]string, none, len(got.GetStations()))
+	for _, listed := range got.GetStations() {
+		states = append(states, listed.GetStationId()+" "+listed.GetState())
+	}
+
+	return states
+}
+
+func TestListStations(t *testing.T) {
+	t.Parallel()
+
+	client, _, _ := connect(t)
+	start(t, client)
+
+	got, err := client.ListStations(t.Context(),
+		&vevseapi.ListStationsRequest{})
+	if err != nil || len(got.GetStations()) != one {
+		t.Fatalf("got %v, %v, want one station", got, err)
+	}
+
+	listed, prof := got.GetStations()[none], testProfile()
+	if listed.GetStationId() != stationID ||
+		listed.GetOcppVersion() != prof.GetOcppVersion() ||
+		listed.GetEvses() != prof.GetEvses() || listed.GetInFleet() {
+		t.Errorf("listed %v", listed)
+	}
+}
+
+func TestListStations_states(t *testing.T) {
+	t.Parallel()
+
+	srv, slow := slowServer(t, errStop, nil)
+	started, rebooted := make(chan error, one), make(chan error, one)
+
+	go func() {
+		_, err := srv.StartStation(t.Context(), startRequest())
+		started <- err
+	}()
+
+	<-slow.starting
+
+	got := states(t, srv)
+
+	close(slow.start)
+
+	err := <-started
+
+	got = append(got, states(t, srv)...)
+
+	slow.hasEnded.Store(true)
+
+	got = append(got, states(t, srv)...)
+
+	slow.hasEnded.Store(false)
+
+	go func() {
+		_, err := srv.RebootStation(t.Context(),
+			&vevseapi.RebootStationRequest{StationId: stationID})
+		rebooted <- err
+	}()
+
+	<-slow.rebooting
+
+	got = append(got, states(t, srv)...)
+
+	slow.reboot <- struct{}{}
+
+	err = errors.Join(err, <-rebooted)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stop(t, srv) // it fails
+
+	got = append(got, states(t, srv)...)
+
+	want := []string{
+		"cp001 starting", "cp001 running", "cp001 stopped",
+		"cp001 rebooting", "cp001 stuck",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	stop(t, srv)
+
+	if got := states(t, srv); len(got) != none {
+		t.Errorf("after the stop: got %q, want none", got)
 	}
 }
 
@@ -651,6 +752,12 @@ type slowStation struct {
 
 	rebooting chan struct{}
 	reboot    chan struct{}
+
+	hasEnded atomic.Bool
+}
+
+func (s *slowStation) HasEnded(context.Context) bool {
+	return s.hasEnded.Load()
 }
 
 func (s *slowStation) Start(context.Context) error {
@@ -706,6 +813,7 @@ func slowServer(t *testing.T, stops ...error) (*server.Server, *slowStation) {
 		Station: nil, starting: make(chan struct{}),
 		start: make(chan struct{}), stops: make(chan error, len(stops)),
 		rebooting: make(chan struct{}), reboot: make(chan struct{}),
+		hasEnded: atomic.Bool{},
 	}
 	for _, err := range stops {
 		slow.stops <- err

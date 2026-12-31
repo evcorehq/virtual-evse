@@ -58,18 +58,25 @@ func paint(ink color.Color, text string) string {
 	return lipgloss.NewStyle().Foreground(ink).Render(text)
 }
 
+// The states of a station outside the fleet, besides [fleet.Starting].
+const (
+	single    fleet.State = "running"
+	rebooting fleet.State = "rebooting"
+	stuck     fleet.State = "stuck"
+)
+
 // state returns the symbol and the color of a station's state.
 func (t *theme) state(state fleet.State) (string, color.Color) {
 	switch state {
-	case fleet.Starting:
+	case fleet.Starting, rebooting:
 		return "◐", t.waiting
-	case fleet.Idle:
+	case fleet.Idle, single:
 		return "○", t.good
 	case fleet.Charging:
 		return "▶", t.busy
 	case fleet.Done:
 		return "●", t.good
-	case fleet.Failed:
+	case fleet.Failed, stuck:
 		return "✕", t.bad
 	case fleet.Stopped:
 		return "■", t.bad

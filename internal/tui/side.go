@@ -34,7 +34,7 @@ const (
 // while the user does not type, also when its state changes: an action must
 // not go to another station.
 func (m *Model) visible() []*vevseapi.FleetStation {
-	return slices.DeleteFunc(slices.Clone(m.fleet.GetStations()),
+	return slices.DeleteFunc(m.all(),
 		func(one *vevseapi.FleetStation) bool {
 			isKept := one.GetStationId() == m.selected && !m.filter.Focused()
 
@@ -169,6 +169,14 @@ func (m *Model) stationRow(one *vevseapi.FleetStation) table.Row {
 		mark = m.colors.key.Render("✓")
 	}
 
+	if m.isSingle(one.GetStationId()) {
+		return table.Row{
+			space + space + mark, m.stateText(one),
+			name.Render(clean(one.GetStationId())),
+			clean(one.GetOcppVersion()), "", "", "", "", m.stepText(one),
+		}
+	}
+
 	return table.Row{
 		space + space + mark, m.stateText(one),
 		name.Render(clean(one.GetStationId())),
@@ -188,8 +196,13 @@ func (m *Model) stateText(one *vevseapi.FleetStation) string {
 	return paint(ink, symbol+space+clean(one.GetState()))
 }
 
-// stepText returns the step of the script, or the error of the station.
+// stepText returns the step of the script, or the error of the station. A
+// script that the user runs comes first.
 func (m *Model) stepText(one *vevseapi.FleetStation) string {
+	if run, isRunning := m.runs[one.GetStationId()]; isRunning {
+		return m.colors.plain.Render(clean(run.text()))
+	}
+
 	if one.GetError() != "" {
 		return paint(m.colors.bad, clean(one.GetError()))
 	}
@@ -307,8 +320,24 @@ func (m *Model) machineLine(labelWidth int) string {
 	return m.colors.faint.Render(fit("Machine", labelWidth)) + text
 }
 
+// noFleetPanel stands in for the counts while only single stations run.
+func (m *Model) noFleetPanel() panel {
+	return panel{
+		title: "[1] Fleet", note: "", border: m.colors.line,
+		lines: append([]string{
+			m.colors.plain.Render("No fleet runs. ") +
+				m.colors.key.Render(m.keys.fleet.Help().Key) +
+				m.colors.plain.Render(" starts one."),
+		}, m.safeLines()...),
+	}
+}
+
 // fleetPanel counts the charging sessions.
 func (m *Model) fleetPanel(width int) panel {
+	if m.fleet == nil {
+		return m.noFleetPanel()
+	}
+
 	var completed, failed, ended int32
 
 	for _, one := range m.fleet.GetStations() {

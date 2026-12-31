@@ -334,3 +334,47 @@ func awaitMessage(
 		t.Fatal("no message")
 	}
 }
+
+// listClient answers ListStations only.
+type listClient struct {
+	vevseapi.StationServiceClient
+
+	state string
+	err   error
+}
+
+func (c listClient) ListStations(
+	context.Context, *vevseapi.ListStationsRequest, ...grpc.CallOption,
+) (*vevseapi.ListStationsResponse, error) {
+	//nolint:exhaustruct_v5 // the state is enough
+	return &vevseapi.ListStationsResponse{Stations: []*vevseapi.StationInfo{
+		{StationId: stationID, State: c.state},
+	}}, c.err
+}
+
+func TestHasEnded(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		state string
+		err   error
+		want  bool
+	}{
+		"ended":     {"stopped", nil, true},
+		"runs":      {"running", nil, false},
+		"no answer": {"stopped", errNoAnswer, false},
+	} {
+		vevse := remote.New(stationID,
+			func() (vevseapi.StationServiceClient, error) {
+				return listClient{
+					StationServiceClient: nil,
+					state:                test.state, err: test.err,
+				}, nil
+			})
+		if got := vevse.HasEnded(t.Context()); got != test.want {
+			t.Errorf("%s: got %t, want %t", name, got, test.want)
+		}
+	}
+}
+
+var errNoAnswer = errors.New("no answer")

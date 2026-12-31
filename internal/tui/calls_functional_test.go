@@ -6,12 +6,18 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"net"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/evcorehq/virtual-evse/script"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -20,7 +26,15 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const waitLimit = 5 * time.Second
+const (
+	waitLimit = 5 * time.Second
+
+	firstID  = "cp001"
+	secondID = "cp002"
+	newID    = "cp009"
+	plugIn   = "plug-in"
+	isUp     = "running"
+)
 
 // server is a hand-written vevse serve. It has no fleet until StartFleet,
 // and passes on what it was asked.
@@ -29,7 +43,89 @@ type server struct {
 	vevseapi.UnimplementedStationServiceServer
 
 	hasFleet bool
-	asked    []string
+	// singles are the stations outside the fleet.
+	singles []*vevseapi.StationInfo
+	// listErr is the answer to ListStations, or nil.
+	listErr error
+
+	mu    sync.Mutex // actions on several stations come together
+	asked []string
+}
+
+func (s *server) ListStations(
+	context.Context, *vevseapi.ListStationsRequest,
+) (*vevseapi.ListStationsResponse, error) {
+	return &vevseapi.ListStationsResponse{Stations: s.singles}, s.listErr
+}
+
+func (s *server) StartStation(
+	_ context.Context, req *vevseapi.StartStationRequest,
+) (*vevseapi.StartStationResponse, error) {
+	stationID := req.GetProfile().GetStationId()
+	s.singles = append(s.singles, &vevseapi.StationInfo{
+		StationId: stationID, State: isUp, OcppVersion: "2.1", Evses: 2,
+	})
+	s.note("start " + stationID)
+
+	return &vevseapi.StartStationResponse{}, nil
+}
+
+func (s *server) StopStation(
+	_ context.Context, req *vevseapi.StopStationRequest,
+) (*vevseapi.StopStationResponse, error) {
+	s.singles = nil
+	s.note("stop " + req.GetStationId())
+
+	return &vevseapi.StopStationResponse{}, nil
+}
+
+func (s *server) PlugIn(
+	_ context.Context, req *vevseapi.PlugInRequest,
+) (*vevseapi.PlugInResponse, error) {
+	s.note(fmt.Sprintf("plug-in %s %d", req.GetStationId(), req.GetEvse()))
+
+	return &vevseapi.PlugInResponse{}, nil
+}
+
+func (*server) Unplug(
+	context.Context, *vevseapi.UnplugRequest,
+) (*vevseapi.UnplugResponse, error) {
+	//nolint:wrapcheck // the fake is the server
+	return nil, status.Error(codes.InvalidArgument, "no such EVSE")
+}
+
+func (s *server) PresentToken(
+	_ context.Context, req *vevseapi.PresentTokenRequest,
+) (*vevseapi.PresentTokenResponse, error) {
+	s.note("token " + req.GetToken().GetValue() + " " +
+		req.GetToken().GetType())
+
+	return &vevseapi.PresentTokenResponse{}, nil
+}
+
+func (*server) WatchEvents(
+	_ *vevseapi.WatchEventsRequest,
+	stream grpc.ServerStreamingServer[vevseapi.WatchEventsResponse],
+) error {
+	err := stream.Send(&vevseapi.WatchEventsResponse{
+		Evse: 2, Name: "SessionStarted", SessionId: "s-1",
+		Time: timestamppb.Now(),
+	})
+	if err != nil {
+		return err //nolint:wrapcheck // a gRPC status
+	}
+
+	<-stream.Context().Done()
+
+	return nil
+}
+
+func (*server) GetMachine(
+	context.Context, *vevseapi.GetMachineRequest,
+) (*vevseapi.GetMachineResponse, error) {
+	return &vevseapi.GetMachineResponse{
+		Machine: &vevseapi.Machine{Cpus: 4}, SafeStations: 7,
+	}, nil
 }
 
 func (s *server) GetFleet(
@@ -45,8 +141,8 @@ func (s *server) GetFleet(
 
 	return &vevseapi.GetFleetResponse{Fleet: &vevseapi.Fleet{
 		Speed: 1, Stations: []*vevseapi.FleetStation{
-			{StationId: "cp001", State: "idle"},
-			{StationId: "cp002", State: "idle"},
+			{StationId: firstID, State: "idle"},
+			{StationId: secondID, State: "idle"},
 		},
 	}}, nil
 }
@@ -55,7 +151,7 @@ func (s *server) StartFleet(
 	_ context.Context, req *vevseapi.StartFleetRequest,
 ) (*vevseapi.StartFleetResponse, error) {
 	s.hasFleet = true
-	s.asked = append(s.asked, "start "+req.GetScript())
+	s.note("start " + req.GetScript())
 
 	return &vevseapi.StartFleetResponse{}, nil
 }
@@ -63,8 +159,8 @@ func (s *server) StartFleet(
 func (s *server) DoAction(
 	_ context.Context, req *vevseapi.DoActionRequest,
 ) (*vevseapi.DoActionResponse, error) {
-	s.asked = append(s.asked, req.GetAction())
-	s.asked = append(s.asked, req.GetStationIds()...)
+	s.note(req.GetAction())
+	s.note(req.GetStationIds()...)
 
 	return &vevseapi.DoActionResponse{}, nil
 }
@@ -72,7 +168,7 @@ func (s *server) DoAction(
 func (s *server) SetFleetSpeed(
 	context.Context, *vevseapi.SetFleetSpeedRequest,
 ) (*vevseapi.SetFleetSpeedResponse, error) {
-	s.asked = append(s.asked, "speed")
+	s.note("speed")
 
 	return &vevseapi.SetFleetSpeedResponse{}, nil
 }
@@ -81,7 +177,7 @@ func (s *server) StopFleet(
 	context.Context, *vevseapi.StopFleetRequest,
 ) (*vevseapi.StopFleetResponse, error) {
 	s.hasFleet = false
-	s.asked = append(s.asked, "stop")
+	s.note("stop")
 
 	return &vevseapi.StopFleetResponse{}, nil
 }
@@ -91,7 +187,7 @@ func (*server) WatchMessages(
 	req *vevseapi.WatchMessagesRequest,
 	stream grpc.ServerStreamingServer[vevseapi.WatchMessagesResponse],
 ) error {
-	if req.GetStationId() == "cp002" {
+	if req.GetStationId() == secondID {
 		//nolint:wrapcheck // the fake is the server
 		return status.Error(
 			codes.NotFound,
@@ -112,6 +208,13 @@ func (*server) WatchMessages(
 	<-stream.Context().Done()
 
 	return nil
+}
+
+func (s *server) note(asked ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.asked = append(s.asked, asked...)
 }
 
 // serve returns a model that is connected to fake.
@@ -143,18 +246,47 @@ func serve(t *testing.T, fake *server) *Model {
 		grpcServer.Stop()
 	})
 
-	model := NewModel(t.Context(), Config{
-		Fleets:   vevseapi.NewFleetServiceClient(conn),
-		Stations: vevseapi.NewStationServiceClient(conn),
-		Server:   listener.Addr().String(),
-		Fields:   []Field{{Label: "script", Hint: "", Value: "plug-in"}},
-		Plan: func(values []string) (*vevseapi.StartFleetRequest, error) {
-			return &vevseapi.StartFleetRequest{Script: values[0]}, nil
-		},
-	})
+	model := NewModel(t.Context(), testConfig(conn, listener.Addr().String()))
 	model.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
 
 	return model
+}
+
+// testConfig has forms with few fields.
+func testConfig(conn grpc.ClientConnInterface, address string) Config {
+	return Config{
+		Fleets:   vevseapi.NewFleetServiceClient(conn),
+		Stations: vevseapi.NewStationServiceClient(conn),
+		Server:   address,
+		Fleet: Form[*vevseapi.StartFleetRequest]{
+			Fields: []Field{{Label: "script", Hint: "", Value: plugIn}},
+			Read: func(values []string) (*vevseapi.StartFleetRequest, error) {
+				return &vevseapi.StartFleetRequest{Script: values[0]}, nil
+			},
+		},
+		Station: Form[*vevseapi.StartStationRequest]{
+			Fields: []Field{{Label: "profile", Hint: "", Value: newID}},
+			Read: func(values []string) (*vevseapi.StartStationRequest, error) {
+				return &vevseapi.StartStationRequest{
+					Profile: &vevseapi.Profile{StationId: values[0]},
+				}, nil
+			},
+		},
+		Script: Form[Run]{
+			Fields: []Field{{Label: EVSELabel}, {Label: "file"}},
+			Read: func(values []string) (Run, error) {
+				evse, _ := strconv.Atoi(values[0]) // the interface sets it
+				steps, err := script.Parse(strings.NewReader(scriptText))
+
+				return Run{
+					Name: "a.txt", Steps: steps, EVSE: evse, Card: "",
+					Speed: 1,
+				}, err //nolint:wrapcheck // the test shows it
+			},
+		},
+		Status:  func(*vevseapi.Fleet) string { return "the status" },
+		Summary: func(*vevseapi.Fleet) string { return "the summary" },
+	}
 }
 
 // finish runs a command and those that follow from it.
@@ -211,9 +343,11 @@ func TestCalls(t *testing.T) {
 	typed(model, "auy") // all of them have no identity
 	typed(model, "+")
 	typed(model, "Sy")
+	wantShown(t, model, "the summary")
+	typed(model, "\n")
 
 	want := []string{
-		"start plug-in", "plug-in", "cp001", "unplug", "speed", "stop",
+		"start plug-in", plugIn, firstID, "unplug", "speed", "stop",
 	}
 	if !slices.Equal(fake.asked, want) {
 		t.Errorf("server was asked %q, want %q", fake.asked, want)
@@ -224,13 +358,140 @@ func TestCalls(t *testing.T) {
 	}
 }
 
+// showsAABB is what the server notes when a single station shows this card.
+const showsAABB = "token AABB ISO14443"
+
+const scriptText = "plug-in\ntoken AABB MacAddress\nunplug"
+
+// A single station has an EVSE that the user chooses, and no card.
+func TestCalls_single(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{}
+	model := serve(t, fake)
+	finish(model, model.look())
+
+	typed(model, "s\n")
+	wantShown(t, model, newID, "running", "OCPP 2.1, no relay", "1 of 2")
+
+	typed(model, "ep")
+	wantShown(t, model, "2 of 2", "done: plug-in on cp009")
+
+	typed(model, "t")
+	wantShown(t, model, "token ")
+	typed(model, "AABB\nt") // the second one shows the same card
+	typed(model, "u")
+	wantShown(t, model, "unplug on cp009: no such EVSE")
+	typed(model, "dy")
+	wantShown(t, model, "No station runs.")
+
+	want := []string{
+		"start cp009", "plug-in cp009 2", showsAABB,
+		showsAABB, "stop cp009",
+	}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+}
+
+// An action on all stations goes to the fleet and to the others.
+func TestCalls_fleetAndSingle(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{hasFleet: true, singles: []*vevseapi.StationInfo{
+		{StationId: firstID, InFleet: true},
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, "apy")
+
+	slices.Sort(fake.asked) // they come at the same time
+
+	want := []string{plugIn, "plug-in cp009 1"}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+}
+
+// A card that the user types is for the single stations. Those of the fleet
+// show their own.
+func TestCalls_typedCard(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{hasFleet: true, singles: []*vevseapi.StationInfo{
+		{StationId: firstID, InFleet: true},
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, "atAABB\ny")
+
+	slices.Sort(fake.asked) // the calls run at the same time
+
+	want := []string{"token", showsAABB}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+}
+
+func TestScript(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 2},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, "eR\n")
+
+	want := []string{"plug-in cp009 2", "token AABB MacAddress"}
+	if !slices.Equal(fake.asked, want) {
+		t.Errorf("server was asked %q, want %q", fake.asked, want)
+	}
+
+	wantShown(t, model, "a.txt on cp009, line 3, unplug: no such EVSE")
+
+	if len(model.runs) != none {
+		t.Errorf("still runs %v", model.runs)
+	}
+}
+
+func TestMachine(t *testing.T) {
+	t.Parallel()
+
+	model := serve(t, &server{hasFleet: true})
+	finish(model, model.look())
+	typed(model, "m")
+	wantShown(t, model, "This machine can take 7 stations now.", "4 CPUs")
+}
+
+func TestFollow_session(t *testing.T) {
+	t.Parallel()
+
+	model := serve(t, &server{hasFleet: true})
+	finish(model, model.look())
+	model.toggleSession()
+	model.watched = firstID // as watch does
+
+	cmd := model.follow(firstID)
+	model.Update(cmd())
+	wantShown(t, model, "[0] Session events",
+		"· SessionStarted on EVSE 2")
+
+	// The events do not come again, so they stay on the screen.
+	model.Update(trafficMsg{from: model.traffic, messages: nil})
+	model.retry()
+	wantShown(t, model, "SessionStarted", "live")
+}
+
 func TestFollow(t *testing.T) {
 	t.Parallel()
 
 	model := serve(t, &server{hasFleet: true})
 	finish(model, model.look())
 
-	cmd := model.follow("cp001")
+	cmd := model.follow(firstID)
 	for deadline := time.Now().Add(waitLimit); len(
 		model.traffic.messages) < 2 && time.Now().Before(deadline); {
 		_, cmd = model.Update(cmd())
@@ -243,9 +504,69 @@ func TestFollow(t *testing.T) {
 		}
 	}
 
-	finish(model, model.follow("cp002"))
+	finish(model, model.follow(secondID))
 
 	if !model.traffic.ended {
 		t.Error("the messages of a station that is not up did not end")
 	}
+}
+
+// colorCodes matches the escape sequences of the colors.
+var colorCodes = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// wantShown checks that the screen has each text.
+func wantShown(t *testing.T, model *Model, texts ...string) {
+	t.Helper()
+
+	shown := colorCodes.ReplaceAllString(model.View().Content, "")
+	for _, text := range texts {
+		if !strings.Contains(shown, text) {
+			t.Errorf("screen does not show %q:\n%s", text, shown)
+		}
+	}
+}
+
+// Without an answer the stations stay on the screen, with their marks. An
+// older server does not know the call.
+func TestCalls_noList(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 1},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, " ")
+
+	fake.listErr = status.Error(codes.Unavailable, "too busy")
+
+	finish(model, model.look())
+	wantShown(t, model, newID, "no answer")
+
+	if !model.marked[newID] {
+		t.Error("the mark is gone")
+	}
+
+	fake.listErr = status.Error(codes.Unimplemented, "unknown")
+
+	finish(model, model.look())
+	wantShown(t, model, "No station runs.")
+}
+
+// A station can start again with fewer EVSEs than before.
+func TestCalls_fewerEVSEs(t *testing.T) {
+	t.Parallel()
+
+	fake := &server{singles: []*vevseapi.StationInfo{
+		{StationId: newID, State: isUp, Evses: 2},
+	}}
+	model := serve(t, fake)
+	finish(model, model.look())
+	typed(model, "e")
+	wantShown(t, model, "2 of 2")
+
+	fake.singles[0].Evses = 1
+
+	finish(model, model.look())
+	wantShown(t, model, "1 of 1")
 }

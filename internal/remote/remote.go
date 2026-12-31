@@ -12,6 +12,7 @@ package remote
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/evcorehq/virtual-evse/carsim"
@@ -160,6 +161,29 @@ func (s *Station) Reboot(ctx context.Context) error {
 	})
 
 	return err //nolint:wrapcheck // keeps the gRPC status
+}
+
+// stateStopped is the state in ListStations of a station that ended by itself.
+const stateStopped = "stopped"
+
+// HasEnded reports whether the server says that the station ended by itself. It
+// is false without an answer, and with a server that does not list stations.
+func (s *Station) HasEnded(ctx context.Context) bool {
+	client, err := s.client()
+	if err != nil {
+		return false
+	}
+
+	list, err := client.ListStations(ctx, &vevseapi.ListStationsRequest{})
+	if err != nil {
+		return false
+	}
+
+	return slices.ContainsFunc(list.GetStations(),
+		func(info *vevseapi.StationInfo) bool {
+			return info.GetStationId() == s.id &&
+				info.GetState() == stateStopped
+		})
 }
 
 // PresentToken shows an identification token at the EVSE.

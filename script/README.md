@@ -22,7 +22,7 @@ The actions:
 ```text
 plug-in            the car connects
 unplug             the car leaves
-token [ID]         the driver shows the card ID, or the station's own
+token [ID [TYPE]]  the driver shows the card ID, or the station's own
 demand AMPERE PHASES  the car draws this current on 1 or 3 phases
 pause, resume      the car stops or goes on charging, still plugged in
 car-fault          the car leaks current to earth, until it leaves

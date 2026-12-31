@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -50,6 +51,7 @@ type Station interface {
 	NetworkUp() error
 	PresentToken(evse int, token station.Token) error
 	Reboot(ctx context.Context) error
+	HasEnded(ctx context.Context) bool
 	Events(ctx context.Context) (<-chan station.Event, error)
 	Messages(ctx context.Context) (<-chan station.Message, error)
 }
@@ -102,6 +104,7 @@ type Server struct {
 // entry is one station; ready is false while it starts.
 type entry struct {
 	station Station
+	setup   Setup
 	ready   bool
 	inFleet bool // the fleet started it, not a client
 	// isRebooting tells that Reboot runs. It stops the station and starts
@@ -184,6 +187,75 @@ func (s *Server) StopStation(
 	}
 
 	return &vevseapi.StopStationResponse{}, nil
+}
+
+// The states of a station in ListStations.
+const (
+	stateStarting  = "starting"
+	stateRunning   = "running"
+	stateRebooting = "rebooting"
+	// stateStuck means that a stop failed.
+	stateStuck = "stuck"
+	// stateStopped means that EVerest ended by itself and did not come back.
+	stateStopped = "stopped"
+)
+
+// endedLimit bounds how long the stations have to say whether they ended. One
+// in a container can hang, and the list must not wait for it.
+const endedLimit = 500 * time.Millisecond
+
+// ListStations returns every station that the server knows, by identity.
+func (s *Server) ListStations(
+	ctx context.Context, _ *vevseapi.ListStationsRequest,
+) (*vevseapi.ListStationsResponse, error) {
+	list, running := s.list()
+
+	ctx, cancel := context.WithTimeout(ctx, endedLimit)
+	defer cancel()
+
+	var asking sync.WaitGroup
+	for info, vevse := range running {
+		asking.Go(func() {
+			if hasEnded(ctx, vevse) {
+				info.State = stateStopped
+			}
+		})
+	}
+
+	asking.Wait()
+
+	return &vevseapi.ListStationsResponse{Stations: list}, nil
+}
+
+// hasEnded asks the station whether it ended, until ctx ends. A container that
+// stops can hold the answer back for longer.
+func hasEnded(ctx context.Context, vevse Station) bool {
+	const one = 1 // a late answer goes there, and nobody reads it
+
+	answer := make(chan bool, one)
+
+	go func() { answer <- vevse.HasEnded(ctx) }()
+
+	select {
+	case ended := <-answer:
+		return ended
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// state says what the station does. The caller holds mu of the server.
+func (e *entry) state() string {
+	switch {
+	case !e.ready:
+		return stateStarting
+	case e.isRebooting:
+		return stateRebooting
+	case e.isLeft:
+		return stateStuck
+	default:
+		return stateRunning
+	}
 }
 
 // PlugIn connects a car to the EVSE.
@@ -397,6 +469,36 @@ func (s *Server) StopAll(ctx context.Context) error {
 	return s.stopEach(ctx, running)
 }
 
+// list returns every station, and those that run as far as the server knows.
+func (s *Server) list() (
+	[]*vevseapi.StationInfo, map[*vevseapi.StationInfo]Station,
+) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	list := make([]*vevseapi.StationInfo, unsetCount, len(s.stations))
+	running := map[*vevseapi.StationInfo]Station{}
+
+	for _, stationID := range slices.Sorted(maps.Keys(s.stations)) {
+		found := s.stations[stationID]
+		info := &vevseapi.StationInfo{
+			StationId:   stationID,
+			OcppVersion: string(found.setup.Profile.OCPPVersion),
+			State:       found.state(),
+			Evses:       number(found.setup.Profile.EVSEs),
+			Relay:       found.setup.Relay,
+			InFleet:     found.inFleet,
+		}
+		list = append(list, info)
+
+		if info.GetState() == stateRunning {
+			running[info] = found.station
+		}
+	}
+
+	return list, running
+}
+
 // stopEach stops the stations, some at a time, and forgets them. It keeps
 // those that it could not stop.
 func (s *Server) stopEach(
@@ -552,7 +654,7 @@ func (s *Server) launch(
 	}
 
 	found := &entry{
-		station: vevse, ready: false, inFleet: inFleet,
+		station: vevse, setup: setup, ready: false, inFleet: inFleet,
 		rebooted: nil, isRebooting: false, isUnwanted: false, isLeft: false,
 	}
 

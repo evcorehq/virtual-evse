@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/evcorehq/virtual-evse/internal/tui"
 	"github.com/evcorehq/virtual-evse/vevseapi"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -40,7 +41,11 @@ func (t *target) stationFlag(cmd *cobra.Command) {
 // evseFlags adds --station and --evse.
 func (t *target) evseFlags(cmd *cobra.Command) {
 	t.stationFlag(cmd)
-	cmd.Flags().Int32Var(&t.evse, "evse", firstEVSE, "EVSE number")
+	t.evseFlag(cmd)
+}
+
+func (t *target) evseFlag(cmd *cobra.Command) {
+	cmd.Flags().Int32Var(&t.evse, tui.EVSELabel, firstEVSE, "EVSE number")
 }
 
 // demandFlags are the --current and --phases flags.
@@ -103,18 +108,52 @@ func newStationCmd(opts *options) *cobra.Command {
 			return err //nolint:wrapcheck // keeps the gRPC status
 		})
 
-	station.AddCommand(newStationStart(opts), stop, newReboot(opts))
+	station.AddCommand(newStationStart(opts), stop, newReboot(opts),
+		newStationList(opts))
 
 	return station
 }
 
+// stationFlags are the flags that describe a single station.
+type stationFlags struct {
+	profile string
+	relay   bool
+	demand  demandFlags
+	files   certificateFlags
+}
+
+func (s *stationFlags) flags(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&s.profile, flagProfile, "", "profile file")
+	s.demand.flags(cmd)
+	s.files.flags(cmd)
+	cmd.Flags().BoolVar(&s.relay, "relay", false,
+		"put a relay before the CSMS, so that vevse network can cut the "+
+			"connection")
+}
+
+// request reads the profile and returns the station to start.
+func (s *stationFlags) request() (*vevseapi.StartStationRequest, error) {
+	prof := new(vevseapi.Profile)
+
+	err := readProfile(s.profile, prof)
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.files.read(prof)
+	if err != nil {
+		return nil, err
+	}
+
+	return &vevseapi.StartStationRequest{
+		Profile: prof, Demand: s.demand.demand(), Relay: s.relay,
+	}, nil
+}
+
 func newStationStart(opts *options) *cobra.Command {
 	var (
-		profilePath string
-		relay       bool
-		demand      demandFlags
-		prof        vevseapi.Profile
-		files       certificateFlags
+		station   stationFlags
+		stationID string
 	)
 
 	start := &cobra.Command{
@@ -126,36 +165,65 @@ func newStationStart(opts *options) *cobra.Command {
 			`{"ocppVersion":"1.6","stationId":"cp001",...}.`,
 		Args: cobra.NoArgs,
 	}
-	start.Flags().StringVar(&profilePath, flagProfile, "", "profile file")
+	station.flags(start)
 	_ = start.MarkFlagRequired(flagProfile) // the flag exists
-	demand.flags(start)
 
-	files.flags(start)
-
-	start.Flags().BoolVar(&relay, "relay", false,
-		"put a relay before the CSMS, so that vevse network can cut the "+
-			"connection")
-
-	start.RunE = action(opts, "started", prof.GetStationId,
+	start.RunE = action(opts, "started", func() string { return stationID },
 		func(ctx context.Context, client vevseapi.StationServiceClient) error {
-			err := readProfile(profilePath, &prof)
+			req, err := station.request()
 			if err != nil {
 				return err
 			}
 
-			err = files.read(&prof)
-			if err != nil {
-				return err
-			}
-
-			_, err = client.StartStation(ctx, &vevseapi.StartStationRequest{
-				Profile: &prof, Demand: demand.demand(), Relay: relay,
-			})
+			stationID = req.GetProfile().GetStationId()
+			_, err = client.StartStation(ctx, req)
 
 			return err //nolint:wrapcheck // keeps the gRPC status
 		})
 
 	return start
+}
+
+func newStationList(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "list",
+		Short: "Print every station of the server, also those of a fleet",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			client, closeConn, err := opts.client(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer closeConn()
+
+			got, err := client.ListStations(cmd.Context(),
+				&vevseapi.ListStationsRequest{})
+			if err != nil {
+				return err //nolint:wrapcheck // keeps the gRPC status
+			}
+
+			return opts.printProto(got, stationsText(got.GetStations()))
+		},
+	}
+}
+
+// stationsText returns a line per station.
+func stationsText(stations []*vevseapi.StationInfo) string {
+	if len(stations) == noEnd {
+		return "no station runs"
+	}
+
+	yesNo := map[bool]string{true: "yes", false: "no"}
+	lines := make([]string, minWidth, header+len(stations))
+	lines = append(lines, "STATION\tOCPP\tSTATE\tEVSES\tRELAY\tFLEET")
+
+	for _, one := range stations {
+		lines = append(lines, fmt.Sprintf("%s\t%s\t%s\t%d\t%s\t%s",
+			one.GetStationId(), one.GetOcppVersion(), one.GetState(),
+			one.GetEvses(), yesNo[one.GetRelay()], yesNo[one.GetInFleet()]))
+	}
+
+	return table(lines)
 }
 
 func newReboot(opts *options) *cobra.Command {

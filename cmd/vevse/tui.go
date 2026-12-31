@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/evcorehq/virtual-evse/internal/tui"
@@ -19,11 +21,12 @@ func newTUI(opts *options) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "tui",
-		Short: "Show and drive the fleet of a server in the terminal",
-		Long: "tui shows the fleet of vevse serve, starts and stops it, " +
-			"and does actions by hand. Press ? for the keys. The flags " +
-			"fill the form that starts a fleet. The fleet goes on after " +
-			"you quit.",
+		Short: "Show and drive the stations of a server in the terminal",
+		Long: "tui shows the stations of vevse serve, single ones and a " +
+			"fleet. It does what the other commands do. Press ? for the " +
+			"keys. The flags fill the form that starts a fleet. The " +
+			"stations go on after you quit, but a script that you run on " +
+			"one of them ends.",
 		Args: cobra.NoArgs,
 	}
 	plan.all(cmd, noEnd)
@@ -41,7 +44,7 @@ func newTUI(opts *options) *cobra.Command {
 	return cmd
 }
 
-// tuiConfig makes the form from the flags of a fleet, so the terminal
+// tuiConfig makes the forms from the flags of the commands, so the terminal
 // interface and the commands use the same words and defaults.
 func tuiConfig(
 	conn grpc.ClientConnInterface,
@@ -49,12 +52,37 @@ func tuiConfig(
 	flags *pflag.FlagSet,
 	plan *planFlags,
 ) tui.Config {
+	return tui.Config{
+		Fleets:   vevseapi.NewFleetServiceClient(conn),
+		Stations: vevseapi.NewStationServiceClient(conn),
+		Server:   address,
+		Version:  version(),
+		Fleet: planForm(&planFields{
+			plan: plan, flags: flags, loaded: plan.config,
+			add: func(plan *planFlags, cmd *cobra.Command) {
+				plan.all(cmd, noEnd)
+			},
+		}, (*planFlags).request),
+		Station: stationForm(),
+		Script:  scriptForm(),
+		Cards: planForm(newPlanFields((*planFlags).listFlags),
+			func(plan *planFlags) ([]string, error) {
+				_, text, err := plan.list()
+
+				return text, err
+			}),
+		CA:      caForm(),
+		Status:  statusText,
+		Summary: lastText,
+	}
+}
+
+// fieldsOf returns a field for each flag.
+func fieldsOf(flags *pflag.FlagSet) []tui.Field {
 	var fields []tui.Field
 
 	flags.VisitAll(func(flag *pflag.Flag) {
-		switch flag.Name {
-		case "help", flagConfig:
-		default:
+		if flag.Name != "help" {
 			fields = append(fields, tui.Field{
 				Label: flag.Name, Hint: flag.Usage,
 				Value: flag.Value.String(),
@@ -62,20 +90,156 @@ func tuiConfig(
 		}
 	})
 
-	return tui.Config{
-		Fleets:   vevseapi.NewFleetServiceClient(conn),
-		Stations: vevseapi.NewStationServiceClient(conn),
-		Server:   address,
-		Fields:   fields,
-		Plan: func(values []string) (*vevseapi.StartFleetRequest, error) {
-			for index, value := range values {
-				err := flags.Set(fields[index].Label, value)
-				if err != nil {
-					return nil, fmt.Errorf("%w: %w", errUsage, err)
-				}
+	return fields
+}
+
+// setFlags gives the flags the values of their fields.
+func setFlags(flags *pflag.FlagSet, values []string) error {
+	fields := fieldsOf(flags)
+
+	for index, value := range values {
+		err := flags.Set(fields[index].Label, value)
+		if err != nil {
+			return fmt.Errorf("%w: %w", errUsage, err)
+		}
+	}
+
+	return nil
+}
+
+// flagForm returns a form with a field for each flag.
+func flagForm[Result any](
+	flags *pflag.FlagSet, read func() (Result, error),
+) tui.Form[Result] {
+	return tui.Form[Result]{
+		Fields: fieldsOf(flags),
+		Read: func(values []string) (Result, error) {
+			err := setFlags(flags, values)
+			if err != nil {
+				var none Result
+
+				return none, err
 			}
 
-			return plan.request()
+			return read()
+		},
+		Refill: nil,
+	}
+}
+
+func stationForm() tui.Form[*vevseapi.StartStationRequest] {
+	var station stationFlags
+
+	cmd := &cobra.Command{}
+	station.flags(cmd)
+
+	return flagForm(cmd.Flags(), station.request)
+}
+
+func caForm() tui.Form[[]string] {
+	var authority caFlags
+
+	cmd := &cobra.Command{}
+	authority.flags(cmd)
+
+	return flagForm(cmd.Flags(), func() ([]string, error) {
+		files, err := authority.create()
+		if err != nil {
+			return nil, err
+		}
+
+		return files.lines(), nil
+	})
+}
+
+func scriptForm() tui.Form[tui.Run] {
+	var (
+		script runFlags
+		path   string
+	)
+
+	cmd := &cobra.Command{}
+	script.flags(cmd)
+	cmd.Flags().StringVar(&path, "file", "",
+		"script, one action per line, such as examples/session.txt")
+
+	return flagForm(cmd.Flags(), func() (tui.Run, error) {
+		steps, err := readScript(path)
+		if err != nil {
+			return tui.Run{}, err
+		}
+
+		return tui.Run{
+			Name: filepath.Base(path), Steps: steps, EVSE: int(script.evse),
+			Card: script.card, Speed: script.speed,
+		}, nil
+	})
+}
+
+// planFields are the flags of a plan. A config file can fill them.
+type planFields struct {
+	plan  *planFlags
+	flags *pflag.FlagSet
+	// loaded is the config file that filled the flags.
+	loaded string
+	add    func(*planFlags, *cobra.Command)
+}
+
+func newPlanFields(add func(*planFlags, *cobra.Command)) *planFields {
+	made := &planFields{plan: nil, flags: nil, loaded: "", add: add}
+	_ = made.load("") // without a file there is nothing to fail
+
+	return made
+}
+
+// load starts again from the defaults, and takes the options of a file.
+func (p *planFields) load(path string) error {
+	plan, cmd := new(planFlags), &cobra.Command{}
+	p.add(plan, cmd)
+
+	plan.config = path
+
+	err := plan.loadConfig(cmd, nil)
+	if err != nil {
+		return err
+	}
+
+	p.plan, p.flags, p.loaded = plan, cmd.Flags(), path
+
+	return nil
+}
+
+// planForm returns the form of a plan. A new config file fills the fields
+// first, so that the user sees what it says.
+func planForm[Result any](
+	fields *planFields, read func(*planFlags) (Result, error),
+) tui.Form[Result] {
+	return tui.Form[Result]{
+		Fields: fieldsOf(fields.flags),
+		Read: func(values []string) (Result, error) {
+			err := setFlags(fields.flags, values)
+			if err != nil {
+				var none Result
+
+				return none, err
+			}
+
+			return read(fields.plan)
+		},
+		Refill: func(values []string) ([]tui.Field, error) {
+			place := slices.IndexFunc(fieldsOf(fields.flags),
+				func(one tui.Field) bool { return one.Label == flagConfig })
+
+			if values[place] == fields.loaded {
+				return nil, nil
+			}
+
+			err := fields.load(values[place])
+			if err != nil {
+				return nil, err
+			}
+
+			return fieldsOf(fields.flags), nil
 		},
 	}
 }

@@ -12,6 +12,9 @@ with the section names of Conventional Changelog. The project follows
 
 - `profile.Profile` has new fields `OrganizationName` and `CountryName`,
   `fleet.Plan` has `Enrolment` and `fleet.Config` has `Operator`.
+- `vevseapi.StationServiceClient` and `StationServiceServer` have the new method
+  `ListStations`, so other implementations must add it. `server.Station` has the
+  new method `HasEnded`.
 
 ### Features
 
@@ -26,6 +29,16 @@ with the section names of Conventional Changelog. The project follows
   `organizationName` and `countryName`. A CSMS that asks for a new
   certificate (use case A02) needs them. Without them a station of OCPP 1.6 names
   an operator that is not yours, and one of 2.0.1 or 2.1 rejects the request.
+- `vevse tui` does everything that the commands do. It starts, drives and stops
+  single stations (`s`, `d`), chooses the EVSE (`e`), runs a script on one station
+  (`R`), and shows the session events (`w`), the stations and cards for the CSMS
+  (`i`), the load of the machine (`m`) and the summary of the fleet (`c`). `C`
+  makes a test CA.
+- A config file fills the form of a new fleet in `vevse tui`.
+- `vevse station list` and the call `ListStations` give every station of the
+  server, with its state. The state is `stopped` when EVerest ended by itself
+  and did not come back.
+- The script action `token` takes a token type: `token 0A1B MacAddress`.
 
 ### Bug Fixes
 
