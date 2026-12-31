@@ -64,6 +64,8 @@ func validConfig() Config {
 			CSMSRootCA:        "",
 			Certificate:       "",
 			CertificateKey:    "",
+			OrganizationName:  "",
+			CountryName:       "",
 		},
 		Demand:  carsim.Demand{CurrentA: carA, Phases: carsim.ThreePhases},
 		DataDir: absoluteDir(),
@@ -166,6 +168,8 @@ func TestProfileOf(t *testing.T) {
 		CSMSRootCA:        "root",
 		Certificate:       "certificate",
 		CertificateKey:    "key",
+		OrganizationName:  "owner",
+		CountryName:       "ES",
 	})
 	want := &vevseapi.Profile{
 		OcppVersion:       "2.0.1",
@@ -183,6 +187,8 @@ func TestProfileOf(t *testing.T) {
 		CsmsRootCa:        "root",
 		Certificate:       "certificate",
 		CertificateKey:    "key",
+		OrganizationName:  "owner",
+		CountryName:       "ES",
 	}
 
 	if !proto.Equal(got, want) {

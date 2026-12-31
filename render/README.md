@@ -63,6 +63,8 @@ files, err := render.Render(profile.Profile{
     CSMSRootCA:        "",
     Certificate:       "",
     CertificateKey:    "",
+    OrganizationName:  "",
+    CountryName:       "",
 }, "/var/lib/vevse/cp-example")
 if err != nil {
     fmt.Println(err)

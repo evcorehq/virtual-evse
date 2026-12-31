@@ -104,6 +104,8 @@ const (
 	fieldMeterInterval = "MeterInterval"
 	fieldRootCA        = "CSMSRootCA"
 	fieldCertificate   = "Certificate"
+	fieldOrganization  = "OrganizationName"
+	fieldCountry       = "CountryName"
 	fieldVendor        = "Vendor"
 	fieldModel         = "Model"
 	fieldFirmware      = "FirmwareVersion"
@@ -169,6 +171,18 @@ type Profile struct {
 	// A00.FR.404 and A00.FR.405), so no rule here does.
 	Certificate    string
 	CertificateKey string
+	// OrganizationName and CountryName go into the certificate requests of
+	// the station: the operator that owns it, and its country as two capital
+	// letters (ISO 3166-1), such as "ES". A CSMS that asks for a new
+	// certificate (OCPP 1.6 Security Whitepaper, and OCPP 2.0.1 and 2.1
+	// Part 2, use case A02) needs them there. OCPP wants only the
+	// organization, but EVerest makes no request with OCPP 2.x without a
+	// country. So both are set, or neither. The
+	// organization has 1 to 64 characters, the limit of RFC 5280, and
+	// only printable ASCII ones, because EVerest writes others wrong. The CSMS
+	// can change them.
+	OrganizationName string
+	CountryName      string
 }
 
 // SerialNumber returns the serial number that the station reports in
@@ -189,6 +203,7 @@ func (p Profile) Validate() error {
 		p.checkPassword,
 		p.checkRootCA,
 		p.checkCertificate,
+		p.checkCertificateNames,
 		p.checkEVSEs,
 		p.checkBootFields,
 		p.checkMeterInterval,

@@ -124,6 +124,14 @@ A CSMS can move a station from 1 to 2 and to 3. Start the station with profile 1
 give it the root CA, and the client certificate for profile 3, or let your CSMS install
 them.
 
+For a certificate that your CSMS signs (use case A02), give the station an
+`organizationName` and a `countryName` in its
+[profile](../reference/station-profile.md). Without them a station of OCPP 2.0.1 or
+2.1 rejects the TriggerMessage, and one of 1.6 asks in the name of an operator that
+your CSMS does not know. The root certificates of the station must also hold the root
+of the CA that signs, or the station refuses the certificate. Add it to the file of
+`--csms-root-ca`, which replaces `csmsRootCa` of the profile.
+
 - **OCPP 1.6:** change the key `SecurityProfile` with `ChangeConfiguration`. The station
   goes to `wss://` at the same host and port by itself.
 - **OCPP 2.0.1 and 2.1:** send `SetNetworkProfile` with the `wss://` address, and change

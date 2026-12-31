@@ -36,6 +36,8 @@ func ExampleRender() {
 		CSMSRootCA:        "",
 		Certificate:       "",
 		CertificateKey:    "",
+		OrganizationName:  "",
+		CountryName:       "",
 	}, "/var/lib/vevse/cp-example")
 	if err != nil {
 		fmt.Println(err)

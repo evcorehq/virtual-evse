@@ -119,6 +119,7 @@ func TestConfig_wholeFleet(t *testing.T) {
 			FirmwareVersion: "0.10",
 			MeterInterval:   durationpb.New(interval),
 			CsmsRootCa:      "", Certificate: "", CertificateKey: "",
+			OrganizationName: "", CountryName: "",
 		},
 		Demand: &vevseapi.Demand{
 			CurrentA: defaultCurrentA, Phases: defaultPhases,
