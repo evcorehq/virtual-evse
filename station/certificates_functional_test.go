@@ -53,6 +53,14 @@ func TestStart_certificates(t *testing.T) {
 		{"root only", func(p *profile.Profile) {
 			p.Certificate, p.CertificateKey = "", ""
 		}, root.Certificate, ""},
+		{"a client", func(p *profile.Profile) {
+			p.CSMSRootCA = ""
+			p.Certificate, p.CertificateKey = client.Certificate, client.Key
+		}, "", ""},
+		{"the same as root", func(p *profile.Profile) {
+			p.CSMSRootCA = client.Certificate
+			p.Certificate, p.CertificateKey = "", ""
+		}, client.Certificate, ""},
 	} {
 		step.change(&cfg.Profile)
 
@@ -104,7 +112,11 @@ func wantFile(t *testing.T, name, path, want string) {
 	t.Helper()
 
 	got, err := os.ReadFile(path) //nolint:gosec // of this test
-	if want == "" && errors.Is(err, os.ErrNotExist) {
+	if want == "" {
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: %s has %q, %v, want no file", name, path, got, err)
+		}
+
 		return
 	}
 

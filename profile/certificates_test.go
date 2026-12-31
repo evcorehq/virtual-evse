@@ -63,6 +63,9 @@ func TestValidate_certificates(t *testing.T) { //nolint:funlen // a table
 			profile.SecurityProfileBasic, "", client.Certificate, root.Key,
 			wrongCertificate,
 		},
+		"root is a blank line": {
+			profile.SecurityProfileTLS, " \n", "", "", wrongRoot,
+		},
 		"root is a path": {
 			profile.SecurityProfileTLS, "ca.pem", "", "", wrongRoot,
 		},

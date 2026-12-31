@@ -75,9 +75,7 @@ func Start(ctx context.Context) (*Relay, error) {
 		return nil, fmt.Errorf(wrap, net.UnknownNetworkError(network))
 	}
 
-	pass := &gate{
-		mu: sync.Mutex{}, isDown: false, open: map[net.Conn]net.Conn{},
-	}
+	pass := newGate()
 	started := &Relay{
 		gate: pass, port: address.Port,
 		//nolint:exhaustruct_v5 // the defaults of net/http
@@ -138,8 +136,19 @@ func (r *Relay) Close() {
 type gate struct {
 	mu     sync.Mutex
 	isDown bool
+	// cuts counts them. A connection that a cut met half made is refused.
+	cuts int
 	// open has the connection of the station by that to the CSMS.
 	open map[net.Conn]net.Conn
+}
+
+func newGate() *gate {
+	var cuts int // none yet
+
+	return &gate{
+		mu: sync.Mutex{}, isDown: false, cuts: cuts,
+		open: map[net.Conn]net.Conn{},
+	}
 }
 
 // ServeHTTP answers the CONNECT request of a station, and returns when its
@@ -154,6 +163,8 @@ func (g *gate) ServeHTTP(
 
 		return
 	}
+
+	cuts := g.count()
 
 	csms, err := g.dial(request)
 	if errors.Is(err, errDown) {
@@ -176,7 +187,7 @@ func (g *gate) ServeHTTP(
 	}
 	defer func() { _ = conn.Close() }() // the bytes are through
 
-	if !g.keep(csms, conn) {
+	if !g.keep(csms, conn, cuts) {
 		_, _ = io.WriteString(conn, refusal) // the station tries again anyway
 
 		return
@@ -233,15 +244,25 @@ func pass(station net.Conn, from io.Reader, csms net.Conn) {
 	sending.Wait()
 }
 
-func (g *gate) keep(csms, station net.Conn) bool {
+// keep takes a new connection, unless the network is down, or was since cuts.
+func (g *gate) keep(csms, station net.Conn, cuts int) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	if !g.isDown {
-		g.open[csms] = station
+	if g.isDown || g.cuts != cuts {
+		return false
 	}
 
-	return !g.isDown
+	g.open[csms] = station
+
+	return true
+}
+
+func (g *gate) count() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	return g.cuts
 }
 
 func (g *gate) forget(csms net.Conn) {
@@ -272,6 +293,7 @@ func (g *gate) shut() {
 	defer g.mu.Unlock()
 
 	g.isDown = true
+	g.cuts++
 
 	for csms, station := range g.open {
 		_ = csms.Close() // it is gone in any case

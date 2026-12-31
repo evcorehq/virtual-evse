@@ -24,7 +24,8 @@ func pemFiles(t *testing.T, config string) {
 	t.Helper()
 
 	for name, text := range map[string]string{
-		"root.pem": rootText, "ca.pem": caText, "ca.key": keyText,
+		"empty.pem": "", "root.pem": rootText,
+		"ca.pem": caText, "ca.key": keyText,
 	} {
 		err := os.WriteFile(filepath.Join(filepath.Dir(config), name),
 			[]byte(text), fileMode)
@@ -61,6 +62,7 @@ func TestConfig_wrongCertificates(t *testing.T) {
 		"no key":  "station-ca: ca.pem",
 		"no CA":   "station-ca-key: ca.key",
 		"no file": "csms-root-ca: missing.pem",
+		"empty":   "csms-root-ca: empty.pem",
 	} {
 		path := configFile(t, "profile: {stationId: cp}\n"+text+"\n")
 		pemFiles(t, path)

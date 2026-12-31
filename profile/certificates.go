@@ -3,10 +3,10 @@
 package profile
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
-	"strings"
 )
 
 // pemCertificate is the type of a certificate in a PEM text.
@@ -17,7 +17,7 @@ const pemCertificate = "CERTIFICATE"
 func (p Profile) checkRootCA() error {
 	rest := []byte(p.CSMSRootCA)
 
-	for strings.TrimSpace(string(rest)) != "" {
+	for string(rest) != "" {
 		var block *pem.Block
 
 		block, rest = pem.Decode(rest)
@@ -29,6 +29,8 @@ func (p Profile) checkRootCA() error {
 		if err != nil {
 			return err
 		}
+
+		rest = bytes.TrimSpace(rest)
 	}
 
 	return nil
