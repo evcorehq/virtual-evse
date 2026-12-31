@@ -623,7 +623,11 @@ func TestRender_dc(t *testing.T) {
 		"max_power: 350000", "max_voltage: 1000", "max_current: 500",
 		"dc_target_voltage: 800", "dc_target_current: 438",
 		"max_current_A_import: 563.6", "slice_watt: 4375",
-		"fuse_limit_A: 1127.2")
+		"fuse_limit_A: 1127.2",
+		"  slac_1:\n", "module_id: slac_1\n          implementation_id: ev\n",
+		"  slac_2:\n", "module_id: slac_2\n          implementation_id: ev\n",
+		"module_id: slac_1\n          implementation_id: evse\n",
+		"module_id: slac_2\n          implementation_id: evse\n")
 
 	limits := map[string]int{
 		"LimitAmps": gridAmps, "LimitWatts": watt,

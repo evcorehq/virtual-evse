@@ -17,9 +17,9 @@ active_modules:
           implementation_id: data_transfer
   persistent_store:
     module: PersistentStore
-  slac:
-    module: SlacSimulator
 {{- range .EVSEList}}
+  slac_{{.}}:
+    module: SlacSimulator
   evse_manager_{{.}}:
     module: EvseManager
     mapping:
@@ -67,7 +67,7 @@ active_modules:
           implementation_id: powermeter
 {{- end}}
       slac:
-        - module_id: slac
+        - module_id: slac_{{.}}
           implementation_id: evse
       store:
         - module_id: persistent_store
@@ -106,7 +106,7 @@ active_modules:
           implementation_id: ev
 {{- end}}
       slac:
-        - module_id: slac
+        - module_id: slac_{{.}}
           implementation_id: ev
 {{- if $.DC}}
   iso15118_charger_{{.}}:

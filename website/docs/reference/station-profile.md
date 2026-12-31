@@ -31,7 +31,7 @@ JSON, and a [fleet file](./fleet-file.mdx) holds it as YAML.
 | `evses` | Yes | 1 to 100, with one connector each. A fleet needs 1 |
 | `connectorType` | Yes | An EVerest connector type, such as `cType2` |
 | `maxCurrentA` | Yes | The most current of each EVSE, at least 0.1 A: per phase, or of the cable of a DC charger |
-| `phases` | | The phases of each EVSE: 1 or 3, the default |
+| `phases` | | The phases of each EVSE: 1 or 3, the default. A DC charger needs 3 |
 | `dcPowerW` | | The most power of each EVSE, in watt. It makes a DC charger |
 | `dcVoltageV` | With `dcPowerW` | The highest voltage of a DC charger, 400 to 1000 V |
 | `vendor`, `model` | Yes | For BootNotification, 1 to 20 bytes each |
