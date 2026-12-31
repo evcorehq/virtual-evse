@@ -27,6 +27,11 @@ with the section names of Conventional Changelog. The project follows
   certificate (use case A02) needs them. Without them a station of OCPP 1.6 names
   an operator that is not yours, and one of 2.0.1 or 2.1 rejects the request.
 
+### Bug Fixes
+
+- `vevse station stop` works on a station that ended by itself and did not come
+  back. Before, the server kept it, and refused a new start of that identity.
+
 ## [v0.5.0] - 2026-12-31
 
 Stations connect with TLS and a CA of your own, and come back after a Reset from

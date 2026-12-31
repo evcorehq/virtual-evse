@@ -35,13 +35,29 @@ vevse station stop --station cp001
 vevse station start --profile examples/station.json
 ```
 
-Version 0.4.0 and earlier take `csmsUrl` at the first start only. There, delete the
-folder of the station too, such as `$HOME/vevse/cp001`.
+Version 0.4.0 and earlier take `csmsUrl` at the first start only.
+[Update the server](#update-the-server), or delete the folder of the station, such
+as `$HOME/vevse/cp001`, between these two commands. Without the folder, its
+transactions and its logs are gone.
+
+## I updated vevse, and nothing changed {#update-the-server}
+
+A server that still runs is the old version. End `vevse serve`, which stops its
+stations too. Start it again with the same `--data-dir`, and then start the
+stations again. If you set `--image`, name an image of the new version. Docker
+looks for no newer image under a tag that it has, such as `main`. Run
+`docker pull` for such an image first.
+
+After an update from version 0.4.0 or earlier, a station forgets once what the
+CSMS configured. See [the station profile](./reference/station-profile.md).
 
 ## `network down` cuts nothing, or a station stays offline
 
 This happens with version 0.4.0 and earlier, when a station starts once with
-`--relay` and once without it. Update vevse, or delete the folder of the station.
+`--relay` and once without it. Do one of these:
+
+- [Update the server](#update-the-server), and start the station with `--relay`.
+- Stop the station, delete its folder, and start it with `--relay`.
 
 ## `serve` refuses `localhost`
 

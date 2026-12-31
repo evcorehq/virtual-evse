@@ -159,12 +159,12 @@ function Fleet(): ReactNode {
 }
 
 const COMMANDS = `vevse fleet start --config examples/car-park.yml --output json
-vevse fleet do unplug --station cp002 --output json
-vevse fleet status --output json`;
+vevse fleet status --output json
+vevse fleet do unplug --station cp002 --output json`;
 
 const OUTPUT = `{"action":"fleet started","result":"ok"}
-{"action":"did unplug","result":"ok"}
-{"started":"2026-12-31T07:40:53Z","finished":false,"speed":10, …`;
+{"started":"2026-12-31T07:40:53Z","finished":false,"speed":10, …
+{"action":"did unplug","result":"ok"}`;
 
 const OPERATIONS = [
   {does: 'Start a fleet', key: 'n', command: 'vevse fleet start'},

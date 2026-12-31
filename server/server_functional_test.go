@@ -805,9 +805,47 @@ func TestStopStation_whileItReboots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := []codes.Code{stop(t, srv), stop(t, srv)}
+	rebooted := make(chan error, one)
+
+	go func() {
+		_, err := srv.RebootStation(t.Context(),
+			&vevseapi.RebootStationRequest{StationId: stationID})
+		rebooted <- err
+	}()
+
+	<-slow.rebooting
+
+	during := stop(t, srv)
+
+	slow.reboot <- struct{}{}
+
+	err = <-rebooted
+	if err != nil {
+		t.Errorf("reboot: %v", err)
+	}
+
+	got := []codes.Code{during, stop(t, srv)}
 	if !slices.Equal(got, []codes.Code{codes.FailedPrecondition, codes.OK}) {
 		t.Errorf("got %v, want FailedPrecondition, OK", got)
+	}
+}
+
+// A station can end by itself and not come back. A stop makes the server
+// forget it, so that a client can start it again.
+func TestStopStation_endedByItself(t *testing.T) {
+	t.Parallel()
+
+	srv, slow := slowServer(t, station.ErrNotRunning, nil)
+	close(slow.start)
+
+	_, err := srv.StartStation(t.Context(), startRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := []codes.Code{stop(t, srv), stop(t, srv)}
+	if !slices.Equal(got, []codes.Code{codes.OK, codes.NotFound}) {
+		t.Errorf("got %v, want OK, NotFound", got)
 	}
 }
 
