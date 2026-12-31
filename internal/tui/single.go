@@ -124,15 +124,18 @@ type target struct {
 	name string
 	// fleet are those of the fleet, and singles the others.
 	fleet, singles []string
+	// evses has the EVSE of each single station.
+	evses []int
 	// isFleet tells that fleet is the whole fleet, and isAll that the target
 	// is every station.
 	isFleet, isAll bool
 }
 
-// isSame tells whether both are the same stations.
+// isSame tells whether both are the same stations and EVSEs.
 func (t *target) isSame(other target) bool {
 	return slices.Equal(t.fleet, other.fleet) &&
-		slices.Equal(t.singles, other.singles)
+		slices.Equal(t.singles, other.singles) &&
+		slices.Equal(t.evses, other.evses)
 }
 
 // isMeant tells that a station is marked, or selected while none is marked.
@@ -147,7 +150,8 @@ func (m *Model) isMeant(stationID string) bool {
 // meant returns the marked stations, or the selected one, without a name.
 func (m *Model) meant() target {
 	made := target{
-		name: "", fleet: nil, singles: nil, isFleet: false, isAll: false,
+		name: "", fleet: nil, singles: nil, evses: nil,
+		isFleet: false, isAll: false,
 	}
 
 	for _, one := range m.all() {
@@ -157,6 +161,7 @@ func (m *Model) meant() target {
 		case !m.isMeant(stationID):
 		case m.isSingle(stationID):
 			made.singles = append(made.singles, stationID)
+			made.evses = append(made.evses, m.evseOf(stationID))
 		default:
 			made.fleet = append(made.fleet, stationID)
 		}

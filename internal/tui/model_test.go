@@ -1278,3 +1278,32 @@ func TestToken_stationIsGone(t *testing.T) {
 	press(model, "A", "B", enter)
 	wantTexts(t, model, "not there any more: cp001")
 }
+
+// An action for an EVSE does not go to another one, when the station starts
+// again with fewer of them.
+func TestTarget_evseIsGone(t *testing.T) {
+	t.Parallel()
+
+	const both = 2
+
+	for key, want := range map[string]string{
+		":": "not there any more: cp001",
+		"d": "EVSE",
+	} {
+		model := newTestModel(t)
+		model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+			{StationId: cp1, State: string(single), Evses: both},
+		}})
+		press(model, "e", key)
+		model.Update(fleetMsg{stations: []*vevseapi.StationInfo{
+			{StationId: cp1, State: string(single), Evses: 1},
+		}})
+
+		if model.menu != nil {
+			t.Errorf("%s: the question is still open", key)
+		}
+
+		press(model, enter)
+		wantTexts(t, model, want)
+	}
+}

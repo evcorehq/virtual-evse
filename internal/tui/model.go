@@ -147,7 +147,8 @@ func NewModel(ctx context.Context, cfg Config) *Model {
 		form: nil, menu: nil,
 		command: command, filter: filter, then: nil,
 		aim: target{
-			name: "", fleet: nil, singles: nil, isFleet: false, isAll: false,
+			name: "", fleet: nil, singles: nil, evses: nil,
+			isFleet: false, isAll: false,
 		},
 	}
 }
@@ -330,13 +331,16 @@ func (m *Model) setFleet(msg fleetMsg) {
 	}
 
 	before, inFleet := m.all(), len(m.fleet.GetStations())
+	evses := len(m.evses)
 	m.asked, m.lost, m.fleet = true, "", msg.fleet
 	m.machine = msg.machine
 	m.setSingles(msg.stations)
 
 	// An open question names the stations that it was asked for. Those of the
-	// fleet come first, so their number tells when one joined or left it.
+	// fleet come first, so their number tells when one joined or left it. A
+	// station that lost its EVSE is another one for an action, too.
 	isSame := inFleet == len(m.fleet.GetStations()) &&
+		evses == len(m.evses) &&
 		slices.EqualFunc(before, m.all(),
 			func(before, now *vevseapi.FleetStation) bool {
 				return before.GetStationId() == now.GetStationId()
