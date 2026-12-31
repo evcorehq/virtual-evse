@@ -40,6 +40,7 @@ const (
 	one         = 1
 	two         = 2
 	first       = 0
+	notDC       = 0
 	waitLimit   = 5 * time.Second
 	shortWait   = 50 * time.Millisecond
 	cardUID     = "AABBCCDD"
@@ -284,6 +285,8 @@ func testProfile() profile.Profile {
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,
 		Phases:            profile.ThreePhases,
+		DCPowerW:          notDC,
+		DCVoltageV:        notDC,
 		Vendor:            "evcore",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",
@@ -904,6 +907,47 @@ func TestCarCommands_onePhase(t *testing.T) {
 	if string(got[first].Payload) != plugIn.Payload ||
 		string(got[evse1].Payload) != set.Payload {
 		t.Errorf("sent %q, want %q and %q", got, plugIn.Payload, set.Payload)
+	}
+}
+
+// At a DC charger the car talks to the charger, and asks for all the power.
+func TestCarCommands_dc(t *testing.T) {
+	t.Parallel()
+
+	const watt, volt = 50_000, 500
+
+	bus := newFakeBus(readyModules()...)
+	runtime := newRuntime(nil)
+	cfg := testConfig(t, runtime, bus)
+	cfg.Profile.DCPowerW, cfg.Profile.DCVoltageV = watt, volt
+
+	vevse, err := station.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = vevse.Stop(context.Background()) // a failed start is fine
+	})
+
+	err = errors.Join(vevse.Start(t.Context()), vevse.PlugIn(evse1),
+		vevse.Pause(evse1), vevse.Resume(evse1), vevse.Unplug(evse1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := bus.messages()
+	for index, want := range []carsim.Command{
+		carsim.PlugInDC(evse1), carsim.PauseDC(evse1),
+		carsim.ResumeDC(evse1), carsim.UnplugDC(evse1),
+	} {
+		if string(got[index].Payload) != want.Payload {
+			t.Errorf("got %q, want %q", got[index].Payload, want.Payload)
+		}
+	}
+
+	if !errors.Is(vevse.SetDemand(evse1, halfDemand()), station.ErrDCDemand) {
+		t.Error("SetDemand: want ErrDCDemand")
 	}
 }
 

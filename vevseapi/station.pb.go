@@ -157,7 +157,12 @@ type Profile struct {
 	OrganizationName string `protobuf:"bytes,16,opt,name=organization_name,json=organizationName,proto3" json:"organization_name,omitempty"`
 	CountryName      string `protobuf:"bytes,17,opt,name=country_name,json=countryName,proto3" json:"country_name,omitempty"`
 	// The number of phases of each EVSE: 1 or 3. Unset or zero stands for 3.
-	Phases        int32 `protobuf:"varint,18,opt,name=phases,proto3" json:"phases,omitempty"`
+	Phases int32 `protobuf:"varint,18,opt,name=phases,proto3" json:"phases,omitempty"`
+	// These two make a DC charger: the maximum power of each EVSE in watt, and
+	// its maximum voltage, 400 to 1000 V. Both are unset for an AC charger. The
+	// car of a DC charger asks for all the power, so SetDemand gives an error.
+	DcPowerW      float64 `protobuf:"fixed64,19,opt,name=dc_power_w,json=dcPowerW,proto3" json:"dc_power_w,omitempty"`
+	DcVoltageV    float64 `protobuf:"fixed64,20,opt,name=dc_voltage_v,json=dcVoltageV,proto3" json:"dc_voltage_v,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -314,6 +319,20 @@ func (x *Profile) GetCountryName() string {
 func (x *Profile) GetPhases() int32 {
 	if x != nil {
 		return x.Phases
+	}
+	return 0
+}
+
+func (x *Profile) GetDcPowerW() float64 {
+	if x != nil {
+		return x.DcPowerW
+	}
+	return 0
+}
+
+func (x *Profile) GetDcVoltageV() float64 {
+	if x != nil {
+		return x.DcVoltageV
 	}
 	return 0
 }
@@ -2501,7 +2520,7 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\x11GetVersionRequest\"5\n" +
 	"\x12GetVersionResponse\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
-	"apiVersion\"\x92\x05\n" +
+	"apiVersion\"\xd2\x05\n" +
 	"\aProfile\x12!\n" +
 	"\focpp_version\x18\x01 \x01(\tR\vocppVersion\x12\x1d\n" +
 	"\n" +
@@ -2523,7 +2542,11 @@ const file_vevse_v1_station_proto_rawDesc = "" +
 	"\x0fcertificate_key\x18\x0f \x01(\tR\x0ecertificateKey\x12+\n" +
 	"\x11organization_name\x18\x10 \x01(\tR\x10organizationName\x12!\n" +
 	"\fcountry_name\x18\x11 \x01(\tR\vcountryName\x12\x16\n" +
-	"\x06phases\x18\x12 \x01(\x05R\x06phases\"=\n" +
+	"\x06phases\x18\x12 \x01(\x05R\x06phases\x12\x1c\n" +
+	"\n" +
+	"dc_power_w\x18\x13 \x01(\x01R\bdcPowerW\x12 \n" +
+	"\fdc_voltage_v\x18\x14 \x01(\x01R\n" +
+	"dcVoltageV\"=\n" +
 	"\x06Demand\x12\x1b\n" +
 	"\tcurrent_a\x18\x01 \x01(\x01R\bcurrentA\x12\x16\n" +
 	"\x06phases\x18\x02 \x01(\x05R\x06phases\"\x82\x01\n" +

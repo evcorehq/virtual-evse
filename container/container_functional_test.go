@@ -51,6 +51,7 @@ const (
 	force     = "--force"
 	dataDir   = "/data"
 	first     = 0
+	noPower   = 0
 	one       = 1
 	two       = 2
 )
@@ -185,6 +186,8 @@ func config(t *testing.T, docker *fakeDocker) container.Config {
 			ConnectorType:     "cType2",
 			MaxCurrentA:       maxA,
 			Phases:            profile.ThreePhases,
+			DCPowerW:          noPower,
+			DCVoltageV:        noPower,
 			Vendor:            "evcore",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",

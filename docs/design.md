@@ -10,7 +10,7 @@ possible: one station in one scenario, or a fleet of up to 100 chargers.
 In scope:
 
 - OCPP 1.6, 2.0.1 and 2.1, chosen per station.
-- One or more EVSEs per station, AC first, DC later.
+- One or more EVSEs per station, AC or DC.
 - Physical scenarios: plug in, present a token, charge, pause, stop, unplug,
   hardware faults, reboot, network loss.
 - Security profiles 0 to 3.
@@ -42,6 +42,8 @@ simulators. The relevant modules in everest-core `2026.10.0`:
 | `YetiSimulator` | Simulated power board: control pilot, relays, power meter |
 | `EvManager` | Simulated car, driven by a command list |
 | `SlacSimulator` | Simulated SLAC link for ISO 15118 |
+| `Evse15118D20`, `Ev15118` | The charger and the car that talk to each other in DC charging |
+| `DCSupplySimulator`, `IMDSimulator`, `OVMSimulator` | Simulated DC power supply, isolation monitor and over-voltage monitor |
 | `ocpp_consumer_API` and other `*_API` modules | Versioned MQTT interfaces for outside clients |
 
 Upstream ships SIL configurations in `config/`, for example

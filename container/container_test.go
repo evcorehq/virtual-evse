@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,6 +28,9 @@ const (
 	carA     = 16
 
 	noInterval = 0
+
+	watt = 50_000
+	volt = 500
 )
 
 func noRunner(context.Context, string, ...string) (string, error) {
@@ -58,6 +62,8 @@ func validConfig() Config {
 			ConnectorType:     "cType2",
 			MaxCurrentA:       maxA,
 			Phases:            profile.ThreePhases,
+			DCPowerW:          noInterval,
+			DCVoltageV:        noInterval,
 			Vendor:            "evcore",
 			Model:             "virtual-evse",
 			FirmwareVersion:   "0.1",
@@ -163,6 +169,8 @@ func TestProfileOf(t *testing.T) {
 		ConnectorType:     "connector",
 		MaxCurrentA:       current,
 		Phases:            profile.ThreePhases,
+		DCPowerW:          watt,
+		DCVoltageV:        volt,
 		Vendor:            "vendor",
 		Model:             "model",
 		FirmwareVersion:   "firmware",
@@ -183,6 +191,8 @@ func TestProfileOf(t *testing.T) {
 		ConnectorType:     "connector",
 		MaxCurrentA:       current,
 		Phases:            profile.ThreePhases,
+		DcPowerW:          watt,
+		DcVoltageV:        volt,
 		Vendor:            "vendor",
 		Model:             "model",
 		FirmwareVersion:   "firmware",
@@ -205,5 +215,20 @@ func TestMountSpec_quotesAComma(t *testing.T) {
 	const want = `type=bind,"source=/tmp/a,b",target=/x`
 	if got := mountSpec("/tmp/a,b", "/x"); got != want {
 		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// Only the container of a DC charger can change its own network.
+func TestRunArgs_dc(t *testing.T) {
+	t.Parallel()
+
+	cfg := validConfig()
+	if slices.Contains(runArgs(cfg), "NET_ADMIN") {
+		t.Error("an AC charger can change its network")
+	}
+
+	cfg.Profile.DCPowerW = watt
+	if !slices.Contains(runArgs(cfg), "NET_ADMIN") {
+		t.Error("a DC charger cannot change its network")
 	}
 }

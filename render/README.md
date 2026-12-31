@@ -45,6 +45,7 @@ Render the EVerest files of an OCPP 1.6 station with one AC EVSE.
 const (
     maxCurrentA = 32
     oneEVSE     = 1
+    notDC       = 0
 )
 
 files, err := render.Render(profile.Profile{
@@ -57,6 +58,8 @@ files, err := render.Render(profile.Profile{
     ConnectorType:     "cType2",
     MaxCurrentA:       maxCurrentA,
     Phases:            profile.ThreePhases,
+    DCPowerW:          notDC,
+    DCVoltageV:        notDC,
     Vendor:            "example vendor",
     Model:             "virtual-evse",
     FirmwareVersion:   "0.1",
@@ -94,6 +97,7 @@ true
 
 | Name | What it is |
 | --- | --- |
+| [`Links`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#Links) | Links returns the names of the network links that a station needs: one for each EVSE of a DC charger, on which it talks to its car, and none for AC. |
 | [`Files`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#Files) | Files maps a file name to its content. |
 | [`ComponentConfig`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#ComponentConfig) | ComponentConfig returns the files of ComponentConfigDir, by their path in it: the components of base with the values of a DeviceModelFile, and one EVSE with one connector for each EVSE of the station. |
 | [`Render`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/render#Render) | Render validates the profile and returns the files EVerest needs for it: ManagerFile, and OCPP16File or DeviceModelFile. |

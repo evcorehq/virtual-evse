@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -51,6 +52,8 @@ func station(version profile.Version, evses int) profile.Profile {
 		ConnectorType:     connector,
 		MaxCurrentA:       maxCurrentA,
 		Phases:            profile.ThreePhases,
+		DCPowerW:          noEVSE,
+		DCVoltageV:        noEVSE,
 		Vendor:            vendor,
 		Model:             chargerModel,
 		FirmwareVersion:   firmware,
@@ -589,6 +592,53 @@ func TestRender_hardware(t *testing.T) {
 	if fmt.Sprint(got) != strconv.Itoa(profile.ThreePhases) {
 		t.Errorf("SupplyPhases = %v, want 3", got)
 	}
+}
+
+// A DC charger has a car that takes all its power, and a link for each EVSE.
+func TestRender_dc(t *testing.T) {
+	t.Parallel()
+
+	const (
+		watt, volt, amps  = 350_000, 1000, 500
+		cityWatt, cityAmp = 50_000, 125
+		cityVolt          = 500
+		gridAmps          = 508
+	)
+
+	prof := station(profile.OCPP21, twoEVSEs)
+	if links := render.Links(prof); links != nil {
+		t.Errorf("an AC charger has the links %v", links)
+	}
+
+	prof.DCPowerW, prof.DCVoltageV, prof.MaxCurrentA = watt, volt, amps
+
+	want := []string{"vevse-car1", "vevse-car2"}
+	if links := render.Links(prof); !slices.Equal(links, want) {
+		t.Errorf("got the links %v, want %v", links, want)
+	}
+
+	assertContains(t, string(mustRender(t, prof)[render.ManagerFile]),
+		"for 2 DC EVSE(s)", "charge_mode: DC", "device: vevse-car2",
+		"max_power: 350000", "max_voltage: 1000", "max_current: 500",
+		"dc_target_voltage: 800", "dc_target_current: 438",
+		"max_current_A_import: 563.6", "slice_watt: 4375",
+		"fuse_limit_A: 1127.2")
+
+	limits := map[string]int{
+		"LimitAmps": gridAmps, "LimitWatts": watt,
+	}
+	checkLimits(t, mustModel(t, prof).Variables["SmartChargingCtrlr"], limits)
+
+	prof.OCPPVersion = profile.OCPP16
+	prof.DCPowerW, prof.DCVoltageV = cityWatt, cityVolt
+	prof.MaxCurrentA = cityAmp
+
+	assertContains(t, string(mustRender(t, prof)[render.OCPP16File]),
+		`"Power,Current"`)
+
+	assertContains(t, string(mustRender(t, prof)[render.ManagerFile]),
+		"dc_target_voltage: 400", "dc_target_current: 125",
+		"slice_watt: 625")
 }
 
 func checkLimits(t *testing.T, got map[string]any, want map[string]int) {

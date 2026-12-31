@@ -21,11 +21,15 @@ const (
 func TestChargerList(t *testing.T) {
 	t.Parallel()
 
-	const row = "home-7kw         1      cType2     32 A     1       7.4 kW"
-
 	got := runCLI(t, flagCharger, cmdList)
-	if got.code != exitOK || !strings.Contains(got.stdout, row) {
-		t.Errorf("got %+v, want %q", got, row)
+
+	for _, row := range []string{
+		"home-7kw         1      cType2     32 A     1       7.4 kW",
+		"ultra-350kw      2      cCCS2      500 A    DC      350.0 kW",
+	} {
+		if got.code != exitOK || !strings.Contains(got.stdout, row) {
+			t.Errorf("got %+v, want %q", got, row)
+		}
 	}
 
 	got = runCLI(t, flagCharger, cmdList, argOutput, outputJSON)

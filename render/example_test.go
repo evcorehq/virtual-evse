@@ -18,6 +18,7 @@ func ExampleRender() {
 	const (
 		maxCurrentA = 32
 		oneEVSE     = 1
+		notDC       = 0
 	)
 
 	files, err := render.Render(profile.Profile{
@@ -30,6 +31,8 @@ func ExampleRender() {
 		ConnectorType:     "cType2",
 		MaxCurrentA:       maxCurrentA,
 		Phases:            profile.ThreePhases,
+		DCPowerW:          notDC,
+		DCVoltageV:        notDC,
 		Vendor:            "example vendor",
 		Model:             "virtual-evse",
 		FirmwareVersion:   "0.1",

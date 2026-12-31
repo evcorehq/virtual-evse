@@ -19,6 +19,11 @@ var ErrStationExists = errors.New("a station runs already")
 // already serves [BrokerAddress], or when the started broker exits.
 var ErrBrokerInUse = errors.New("broker address in use")
 
+// ErrNoLink is the error [Process.Start] wraps when it cannot make the network
+// link between a DC charger and its car. It needs Linux with IPv6, the program
+// ip, and the right to change the network: CAP_NET_ADMIN.
+var ErrNoLink = errors.New("no link between charger and car")
+
 // ErrNoStation is the error [Process.Stop] wraps for an unknown name.
 var ErrNoStation = errors.New("no such station")
 
@@ -32,6 +37,9 @@ type Station struct {
 	ConfigDir string
 	// Env holds extra environment variables for EVerest.
 	Env map[string]string
+	// Links names the network links to make before EVerest starts: one
+	// for each EVSE of a DC charger, on which it talks to its car ([Process]).
+	Links []string
 	// OnExit, if not nil, is called once when EVerest ends without a Stop. It
 	// does so after a Reset from the CSMS, because the service manager of a
 	// real station starts it again. It runs in a goroutine of its own. The

@@ -28,6 +28,10 @@ with the section names of Conventional Changelog. The project follows
 - `phases` in the profile makes a station with one phase. A car that can use three
   then draws from one, and `ChargingStation.SupplyPhases` says 1 with OCPP 2.0.1
   and 2.1.
+- DC charging, with a car that talks DIN SPEC 70121 or ISO 15118-2 to the charger.
+  Four types of charger have it: `fast-50kw`, `fast-150kw`, `ultra-350kw` and
+  `depot-dc-100kw`. `dcPowerW` and `dcVoltageV` in the profile make one of your own.
+  A container that you start yourself needs `--cap-add NET_ADMIN`.
 
 ### Bug Fixes
 

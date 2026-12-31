@@ -27,6 +27,8 @@ docker exec vevse vevse station start --profile /tmp/station.json
 docker exec vevse vevse messages --station cp001
 ```
 
+- For a [DC charger](./charger-types.mdx#dc-chargers), add `--cap-add NET_ADMIN` to
+  `docker run`. The car and the charger need a network link inside the container.
 - Publish the port on `127.0.0.1` only. The API has no login.
 - Mount a folder on `/var/lib/vevse` to keep the logs.
 

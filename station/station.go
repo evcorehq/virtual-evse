@@ -40,6 +40,9 @@ var (
 	// ErrNoRelay means the network of a station without [Config] Relay
 	// cannot be cut.
 	ErrNoRelay = errors.New("station: started without the relay")
+	// ErrDCDemand means the station is a DC charger, where the car always asks
+	// for all the power.
+	ErrDCDemand = errors.New("station: a DC charger has a fixed demand")
 )
 
 // Module ids and topic names of the rendered manager configuration
@@ -334,6 +337,10 @@ func (s *Station) PlugIn(evse int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.cfg.Profile.IsDC() {
+		return s.moveCar(evse, carsim.PlugInDC(evse), true)
+	}
+
 	cmd, err := carsim.PlugIn(evse, s.currentDemand(evse))
 	if err != nil {
 		return fmt.Errorf(wrapStation, err)
@@ -352,16 +359,24 @@ func (s *Station) Unplug(evse int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.cfg.Profile.IsDC() {
+		return s.moveCar(evse, carsim.UnplugDC(evse), false)
+	}
+
 	return s.moveCar(evse, carsim.Unplug(evse), false)
 }
 
 // SetDemand changes the power the car at the EVSE draws. A car plugged in
 // later at that EVSE draws it too. Without a car it is only for that later
-// one.
+// one. A DC charger gives [ErrDCDemand].
 func (s *Station) SetDemand(evse int, demand carsim.Demand) error {
 	err := s.checkEVSE(evse)
 	if err != nil {
 		return err
+	}
+
+	if s.cfg.Profile.IsDC() {
+		return ErrDCDemand
 	}
 
 	cmd, err := carsim.SetDemand(evse, s.fit(demand))
@@ -397,6 +412,10 @@ func (s *Station) Pause(evse int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.cfg.Profile.IsDC() {
+		return s.tellCar(evse, carsim.PauseDC(evse))
+	}
+
 	return s.tellCar(evse, carsim.Pause(evse))
 }
 
@@ -410,6 +429,10 @@ func (s *Station) Resume(evse int) error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if s.cfg.Profile.IsDC() {
+		return s.tellCar(evse, carsim.ResumeDC(evse))
+	}
 
 	cmd, err := carsim.SetDemand(evse, s.currentDemand(evse))
 	if err != nil {
@@ -537,6 +560,7 @@ func (s *Station) bootOnce(ctx context.Context) error {
 		Name:      s.name(),
 		ConfigDir: s.cfg.Dir,
 		Env:       s.environment(),
+		Links:     render.Links(s.cfg.Profile),
 		OnExit: func() {
 			close(exited)
 			cancel()

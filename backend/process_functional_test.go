@@ -204,6 +204,7 @@ func TestProcess_startStop(t *testing.T) {
 		ConfigDir: dir,
 		Env:       map[string]string{"VEVSE_TEST": "env-ok"},
 		OnExit:    nil,
+		Links:     nil,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -224,6 +225,7 @@ func TestProcess_startStop(t *testing.T) {
 	// bind the address and the second manager would join the first bus.
 	err = process.Start(ctx, backend.Station{
 		Name: "cp004", ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
+		Links: nil,
 	})
 	if !errors.Is(err, backend.ErrStationExists) {
 		t.Errorf("second Start: got %v, want ErrStationExists", err)
@@ -265,6 +267,7 @@ func TestProcess_onExit(t *testing.T) {
 		ConfigDir: t.TempDir(),
 		Env:       map[string]string{envExits: "yes"},
 		OnExit:    func() { close(exited) },
+		Links:     nil,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -306,6 +309,7 @@ func TestProcess_silentBroker(t *testing.T) {
 
 	err = process.Start(ctx, backend.Station{
 		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
+		Links: nil,
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("got %v, want DeadlineExceeded", err)
@@ -325,6 +329,7 @@ func TestProcess_unknownProxy(t *testing.T) {
 	err := process.Start(t.Context(), backend.Station{
 		Name: stationName, ConfigDir: t.TempDir(),
 		Env: map[string]string{"http_proxy": "no name"}, OnExit: nil,
+		Links: nil,
 	})
 	if !errors.Is(err, backend.ErrProxyName) {
 		t.Errorf("got %v, want ErrProxyName", err)
@@ -360,6 +365,7 @@ func TestProcess_deviceModel(t *testing.T) {
 	}
 	station := backend.Station{
 		Name: stationName, ConfigDir: dir, Env: nil, OnExit: nil,
+		Links: nil,
 	}
 
 	err := process.Start(t.Context(), station)
@@ -418,8 +424,14 @@ func TestProcess_errors(t *testing.T) {
 	process := &backend.Process{Prefix: "", Broker: ""}
 
 	invalid := []backend.Station{
-		{Name: "", ConfigDir: t.TempDir(), Env: nil, OnExit: nil},
-		{Name: stationName, ConfigDir: "relative", Env: nil, OnExit: nil},
+		{
+			Name: "", ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
+			Links: nil,
+		},
+		{
+			Name: stationName, ConfigDir: "relative", Env: nil, OnExit: nil,
+			Links: nil,
+		},
 	}
 	for _, station := range invalid {
 		err := process.Start(ctx, station)
@@ -440,6 +452,7 @@ func TestProcess_errors(t *testing.T) {
 
 	err = missing.Start(ctx, backend.Station{
 		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
+		Links: nil,
 	})
 	if err == nil {
 		t.Error("Start with no broker program: want an error")
@@ -460,6 +473,7 @@ func TestProcess_noManager(t *testing.T) {
 
 	err := process.Start(ctx, backend.Station{
 		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
+		Links: nil,
 	})
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("got %v, want ErrNotExist for the manager", err)
@@ -496,6 +510,7 @@ func TestProcess_stopKills(t *testing.T) {
 		Name: stationName, ConfigDir: dir,
 		Env:    map[string]string{envStubborn: "yes"},
 		OnExit: nil,
+		Links:  nil,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -541,6 +556,7 @@ func TestProcess_foreignBroker(t *testing.T) {
 
 	err = process.Start(ctx, backend.Station{
 		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
+		Links: nil,
 	})
 	if !errors.Is(err, backend.ErrBrokerInUse) {
 		t.Fatalf("got %v, want ErrBrokerInUse", err)
@@ -558,6 +574,7 @@ func TestProcess_brokerExits(t *testing.T) {
 
 	err := process.Start(ctx, backend.Station{
 		Name: stationName, ConfigDir: t.TempDir(), Env: nil, OnExit: nil,
+		Links: nil,
 	})
 	if !errors.Is(err, backend.ErrBrokerInUse) {
 		t.Fatalf("got %v, want ErrBrokerInUse", err)

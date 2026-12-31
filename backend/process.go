@@ -77,7 +77,9 @@ var _ Runtime = (*Process)(nil)
 // Start makes the device model of an OCPP 2.0.1 or 2.1 station
 // ([render.ComponentConfig]) from the one in Prefix, starts the broker, waits
 // until it accepts connections, then starts the manager with
-// ConfigDir/config.yaml. Env is added to the manager's environment.
+// ConfigDir/config.yaml. Before that it makes the Links, which stay until the
+// network of the container or the host ends. Env is added to the manager's
+// environment.
 func (p *Process) Start(ctx context.Context, station Station) error {
 	switch {
 	case station.Name == "":
@@ -94,12 +96,7 @@ func (p *Process) Start(ctx context.Context, station Station) error {
 		return fmt.Errorf(wrapStart, station.Name, ErrStationExists)
 	}
 
-	err := checkProxy(ctx, station.Env)
-	if err != nil {
-		return fmt.Errorf(wrapStart, station.Name, err)
-	}
-
-	err = p.writeComponentConfig(station.ConfigDir)
+	err := p.prepare(ctx, station)
 	if err != nil {
 		return fmt.Errorf(wrapStart, station.Name, err)
 	}
@@ -144,6 +141,21 @@ func (p *Process) Stop(ctx context.Context, name string) error {
 	p.children = nil
 
 	return nil
+}
+
+// prepare checks and makes what EVerest needs before it starts.
+func (p *Process) prepare(ctx context.Context, station Station) error {
+	err := checkProxy(ctx, station.Env)
+	if err != nil {
+		return err
+	}
+
+	err = p.writeComponentConfig(station.ConfigDir)
+	if err != nil {
+		return err
+	}
+
+	return makeLinks(ctx, station.Links)
 }
 
 // watch calls onExit when the manager ends, unless Stop ended it.

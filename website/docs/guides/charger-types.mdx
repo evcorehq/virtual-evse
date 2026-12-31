@@ -1,6 +1,6 @@
 ---
 title: Types of charger
-description: Start a station as a wall box, a public post, a depot or a fast AC charger.
+description: Start a station as a wall box, a public post, a depot or an ultra-fast DC charger.
 sidebar_position: 3
 ---
 
@@ -15,7 +15,9 @@ or four, a socket or a cable. `--charger` gives a station the hardware of a typi
 vevse station start --profile examples/station.json --charger public-22kw
 ```
 
-`vevse charger list` prints them all:
+`vevse charger list` prints them all.
+
+## AC chargers
 
 | Type | EVSEs | Connector | Current | Phases | Power of each EVSE | Where |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -28,7 +30,33 @@ vevse station start --profile examples/station.json --charger public-22kw
 | `depot-22kw` | 4 | Type 2 cables | 32 A | 3 | 22 kW | Depot of a vehicle fleet |
 | `fast-43kw` | 1 | Type 2 cable | 63 A | 3 | 43 kW | Fast AC charger |
 
-DC chargers, such as ultra-fast ones, are not there yet.
+## DC chargers
+
+| Type | EVSEs | Connector | Power of each EVSE | Up to | Where |
+| --- | --- | --- | --- | --- | --- |
+| `fast-50kw` | 1 | CCS2 cable | 50 kW | 500 V | Fast DC charger |
+| `fast-150kw` | 2 | CCS2 cables | 150 kW | 1000 V | Fast DC charger |
+| `ultra-350kw` | 2 | CCS2 cables | 350 kW | 1000 V | Ultra-fast charger at a motorway |
+| `depot-dc-100kw` | 2 | CCS2 cables | 100 kW | 1000 V | Depot of vans or buses |
+
+Both cables of a charger give their full power at the same time.
+
+The car and the charger talk to each other over DIN SPEC 70121 or ISO 15118-2, as real
+ones do. The CSMS sees the battery level (`SoC`) and the voltage of the car in the meter
+values, when it asks for them.
+
+Your CSMS can limit the power with a charging profile in watt, also with OCPP 1.6.
+
+Four things are different from an AC charger:
+
+- The car always asks for all the power, so there is no `--current` and no change of the
+  demand.
+- The car waits for a card for about a minute, as a real one does. Then it gives up, and you
+  have to plug it in again.
+- The container of the station gets the right `NET_ADMIN`, for its own network only.
+  `vevse serve --backend docker` does that for you. When you
+  [start the image yourself](./docker-image.mdx), add `--cap-add NET_ADMIN`.
+- The Linux kernel needs IPv6. Docker Desktop has it, some cloud machines do not.
 
 ## In the terminal interface
 
@@ -43,14 +71,14 @@ Press `s`, go to `charger`, and choose with `←` and `→`.
 
 ## What it changes
 
-The type takes the place of `evses`, `connectorType`, `maxCurrentA`, `phases` and
-`model` in the [profile](../reference/station-profile.md). So your CSMS sees the name
+The type takes the place of `evses`, `connectorType`, `maxCurrentA`, `phases`,
+`dcPowerW`, `dcVoltageV` and `model` in the [profile](../reference/station-profile.md). So your CSMS sees the name
 of the type as the model in `BootNotification`. The identity, the address, the password
 and the vendor stay those of the profile.
 
-Change those five fields in the profile yourself for a charger that is not in the list.
+Change those fields in the profile yourself for a charger that is not in the list.
 
-## The car takes less
+## An AC car takes less
 
 A type says what the charger can give. A car takes 16 A on three phases, unless you say
 otherwise:

@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/evcorehq/virtual-evse/charger"
 	"github.com/evcorehq/virtual-evse/internal/tui"
@@ -82,6 +83,8 @@ func (c *chargerFlag) fill(prof *vevseapi.Profile) bool {
 	prof.ConnectorType = c.kind.ConnectorType
 	prof.MaxCurrentA = c.kind.MaxCurrentA
 	prof.Phases = int32(c.kind.Phases) //nolint:gosec // 1 or 3
+	prof.DcPowerW = c.kind.DCPowerW
+	prof.DcVoltageV = c.kind.DCVoltageV
 	prof.Model = c.kind.Name
 
 	return true
@@ -96,15 +99,16 @@ type chargerJSON struct {
 	EVSEs         int     `json:"evses"`
 	ConnectorType string  `json:"connector_type"`
 	MaxCurrentA   float64 `json:"max_current_a"`
-	Phases        int     `json:"phases"`
+	Phases        int     `json:"phases"` // 0 for DC, as SupplyPhases of OCPP
+	DCVoltageV    float64 `json:"dc_voltage_v,omitempty"`
 	PowerW        float64 `json:"power_w"`
 }
 
 func newChargerCmd(opts *options) *cobra.Command {
 	group := newGroup(flagCharger, "Show the ready-made types of charger",
 		"charger list prints the types of charger that --charger takes: for "+
-			"the home, the street, the workplace and a depot. The power is "+
-			"that of each EVSE.")
+			"the home, the street, the workplace and a depot, "+
+			"and DC chargers. The power is that of each EVSE.")
 
 	group.AddCommand(&cobra.Command{
 		Use: cmdList, Args: cobra.NoArgs,
@@ -118,14 +122,15 @@ func newChargerCmd(opts *options) *cobra.Command {
 
 			for _, kind := range all {
 				lines = append(lines, fmt.Sprintf(
-					"%s\t%d\t%s\t%g A\t%d\t%.1f kW\t%s", kind.Name,
+					"%s\t%d\t%s\t%g A\t%s\t%.1f kW\t%s", kind.Name,
 					kind.EVSEs, kind.ConnectorType, kind.MaxCurrentA,
-					kind.Phases, kind.PowerW()/wattPerKW, kind.About))
+					phaseText(kind), kind.PowerW()/wattPerKW, kind.About))
 				kinds = append(kinds, chargerJSON{
 					Name: kind.Name, About: kind.About, EVSEs: kind.EVSEs,
 					ConnectorType: kind.ConnectorType,
 					MaxCurrentA:   kind.MaxCurrentA,
-					Phases:        kind.Phases, PowerW: kind.PowerW(),
+					Phases:        acPhases(kind),
+					DCVoltageV:    kind.DCVoltageV, PowerW: kind.PowerW(),
 				})
 			}
 
@@ -134,4 +139,24 @@ func newChargerCmd(opts *options) *cobra.Command {
 	})
 
 	return group
+}
+
+// phaseText is what the table says about the phases: "DC" without any.
+func phaseText(kind charger.Type) string {
+	if kind.IsDC() {
+		return "DC"
+	}
+
+	return strconv.Itoa(kind.Phases)
+}
+
+// acPhases returns the phases that a car sees: none with DC.
+func acPhases(kind charger.Type) int {
+	const none = 0
+
+	if kind.IsDC() {
+		return none
+	}
+
+	return kind.Phases
 }

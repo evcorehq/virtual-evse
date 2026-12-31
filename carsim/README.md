@@ -42,9 +42,13 @@ pause;sleep 36000
 | [`Command`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#Command) | Command is one message to the simulated car. |
 | [`Fault`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#Fault) | Fault makes the car leak 30 mA to earth while it stays plugged in. |
 | [`Pause`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#Pause) | Pause stops the car drawing power while it stays plugged in (control pilot back to state B). |
+| [`PauseDC`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#PauseDC) | PauseDC is Pause for a car at a DC charger. |
 | [`PlugIn`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#PlugIn) | PlugIn connects the car to the connector. |
+| [`PlugInDC`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#PlugInDC) | PlugInDC connects the car to a connector of a DC charger. |
+| [`ResumeDC`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#ResumeDC) | ResumeDC makes a car that PauseDC paused charge again. |
 | [`SetDemand`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#SetDemand) | SetDemand changes the power the plugged-in car draws. |
 | [`Unplug`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#Unplug) | Unplug disconnects the car. |
+| [`UnplugDC`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#UnplugDC) | UnplugDC ends the charge of a car at a DC charger, and disconnects it. |
 | [`Demand`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#Demand) | Demand is the power the car asks for in basic AC charging (IEC 61851). |
 | [`SinglePhase`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#SinglePhase) | Phase counts the car can draw on. |
 | [`ThreePhases`](https://pkg.go.dev/github.com/evcorehq/virtual-evse/carsim#ThreePhases) | Phase counts the car can draw on. |
