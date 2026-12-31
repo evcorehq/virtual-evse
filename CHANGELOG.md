@@ -10,9 +10,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### BREAKING CHANGES
 
-- `vevseapi.StationServiceClient` and `StationServiceServer` have the new method
-  `ListStations`, so other implementations must add it. `server.Station` has the
-  new method `HasEnded`.
+- `vevseapi.StationServiceClient` and `StationServiceServer` have the new methods
+  `ListStations`, `RaiseFault`, `ClearFault`, `ListFaults`, `DegradeNetwork` and
+  `GetNetwork`, so other implementations must add them.
 
 ### Features
 
