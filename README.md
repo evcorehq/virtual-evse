@@ -12,6 +12,9 @@ from a script.
 - **For people and for CI.** A command line, a terminal interface, a gRPC API,
   and a job for [GitHub Actions and GitLab CI](docs/ci.md).
 
+**[Website and guides](https://evcorehq.github.io/virtual-evse/)**, with videos,
+measurements and every command.
+
 It works with any CSMS that speaks OCPP-J over WebSocket. CI runs it against
 CitrineOS v2.1.0 and the [evcore engine](https://github.com/evcorehq/ocpp).
 
@@ -606,6 +609,7 @@ runner, and caches the EVerest layer.
 
 | Document | Content |
 | --- | --- |
+| [Website](https://evcorehq.github.io/virtual-evse/) | Guides, videos and reference. Its source is in [website/](website/README.md) |
 | [docs/ci.md](docs/ci.md) | How to test a CSMS in GitHub Actions and GitLab CI |
 | [examples/](examples/README.md) | A station, a script, a fleet and the CI files |
 | [docs/design.md](docs/design.md) | Architecture, parts, test flow and limits |

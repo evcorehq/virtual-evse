@@ -1,0 +1,183 @@
+{
+ "completed": 31,
+ "failed": 0,
+ "ended": 5,
+ "answers": [
+  {
+   "request": "Authorize",
+   "version": "1.6",
+   "count": 16,
+   "refused": 4,
+   "average": 10,
+   "longest": 17
+  },
+  {
+   "request": "BootNotification",
+   "version": "1.6",
+   "count": 5,
+   "refused": 0,
+   "average": 13,
+   "longest": 16
+  },
+  {
+   "request": "DataTransfer",
+   "version": "1.6",
+   "count": 4,
+   "refused": 0,
+   "average": 13,
+   "longest": 15
+  },
+  {
+   "request": "Heartbeat",
+   "version": "1.6",
+   "count": 14,
+   "refused": 0,
+   "average": 8,
+   "longest": 11
+  },
+  {
+   "request": "MeterValues",
+   "version": "1.6",
+   "count": 78,
+   "refused": 0,
+   "average": 13,
+   "longest": 24
+  },
+  {
+   "request": "SecurityEventNotification",
+   "version": "1.6",
+   "count": 5,
+   "refused": 0,
+   "average": 58,
+   "longest": 93
+  },
+  {
+   "request": "StartTransaction",
+   "version": "1.6",
+   "count": 12,
+   "refused": 0,
+   "average": 14,
+   "longest": 26
+  },
+  {
+   "request": "StatusNotification",
+   "version": "1.6",
+   "count": 59,
+   "refused": 0,
+   "average": 12,
+   "longest": 27
+  },
+  {
+   "request": "StopTransaction",
+   "version": "1.6",
+   "count": 12,
+   "refused": 0,
+   "average": 16,
+   "longest": 30
+  },
+  {
+   "request": "Authorize",
+   "version": "2.0.1",
+   "count": 10,
+   "refused": 6,
+   "average": 11,
+   "longest": 20
+  },
+  {
+   "request": "BootNotification",
+   "version": "2.0.1",
+   "count": 6,
+   "refused": 0,
+   "average": 13,
+   "longest": 26
+  },
+  {
+   "request": "Heartbeat",
+   "version": "2.0.1",
+   "count": 13,
+   "refused": 0,
+   "average": 8,
+   "longest": 16
+  },
+  {
+   "request": "SecurityEventNotification",
+   "version": "2.0.1",
+   "count": 6,
+   "refused": 0,
+   "average": 66,
+   "longest": 98
+  },
+  {
+   "request": "StatusNotification",
+   "version": "2.0.1",
+   "count": 28,
+   "refused": 0,
+   "average": 10,
+   "longest": 13
+  },
+  {
+   "request": "TransactionEvent",
+   "version": "2.0.1",
+   "count": 97,
+   "refused": 0,
+   "average": 19,
+   "longest": 42
+  },
+  {
+   "request": "Authorize",
+   "version": "2.1",
+   "count": 10,
+   "refused": 6,
+   "average": 11,
+   "longest": 23
+  },
+  {
+   "request": "BootNotification",
+   "version": "2.1",
+   "count": 4,
+   "refused": 0,
+   "average": 19,
+   "longest": 28
+  },
+  {
+   "request": "Heartbeat",
+   "version": "2.1",
+   "count": 15,
+   "refused": 0,
+   "average": 9,
+   "longest": 13
+  },
+  {
+   "request": "NotifyEvent",
+   "version": "2.1",
+   "count": 2,
+   "refused": 0,
+   "average": 10,
+   "longest": 11
+  },
+  {
+   "request": "SecurityEventNotification",
+   "version": "2.1",
+   "count": 4,
+   "refused": 0,
+   "average": 77,
+   "longest": 103
+  },
+  {
+   "request": "StatusNotification",
+   "version": "2.1",
+   "count": 28,
+   "refused": 0,
+   "average": 10,
+   "longest": 15
+  },
+  {
+   "request": "TransactionEvent",
+   "version": "2.1",
+   "count": 113,
+   "refused": 0,
+   "average": 18,
+   "longest": 41
+  }
+ ]
+}

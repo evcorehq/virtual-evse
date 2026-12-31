@@ -1,0 +1,52 @@
+---
+title: Introduction
+description: What virtual-evse is, what it is for, and what it does not do.
+sidebar_position: 1
+---
+
+import {Recording} from '@site/src/components/Media';
+
+# Introduction
+
+virtual-evse is a virtual charging station for testing a CSMS, the central system
+that controls charging stations over OCPP. It runs
+[EVerest](https://github.com/EVerest/everest-core), the open-source stack of real
+chargers, and simulates only the hardware around it.
+
+You say what happens in the physical world: a car plugs in, a driver shows a card,
+the network breaks. EVerest decides which OCPP messages follow, as it does in a real
+charger.
+
+<Recording
+  first
+  name="tour"
+  title="vevse tui --config examples/car-park.yml"
+  alt="The terminal interface starts a fleet of 12 stations. It shows the answers of the CSMS, then the messages of one station, whose network is cut and comes back."
+  caption="Twelve stations with three OCPP versions against one CSMS, driven from the terminal."
+/>
+
+## What you can do with it
+
+- **Run one station** and read every OCPP message:
+  [One station, by hand](./guides/one-station.mdx).
+- **Run up to 100 stations** with OCPP 1.6, 2.0.1 and 2.1 side by side:
+  [Fleets](./guides/fleets.mdx).
+- **Break things**: cut the network, cut the power, leak current, show a wrong card:
+  [Network loss and faults](./guides/network-and-faults.mdx).
+- **Repeat a session** from a script:
+  [Scripts](./guides/scripts.mdx).
+- **Test each pull request** of your CSMS:
+  [CI](./guides/ci.mdx).
+
+## What it does not do
+
+- It does not check the rules of OCPP. [Octane](https://evcorehq.github.io/octane/)
+  does that, and [this page](./virtual-evse-or-octane.md) says when to use which.
+- It does not send malformed messages, or any message that you write yourself.
+- It does not run load tests with more than 100 stations.
+- It simulates AC charging only. DC and ISO 15118 are not there yet.
+- It is not a certification.
+
+## Next
+
+[Get started](./getting-started.mdx) takes you to a first charge.

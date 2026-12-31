@@ -1,0 +1,64 @@
+---
+title: Cars and random events
+description: Give a fleet different cars and random faults, and repeat them with a seed.
+sidebar_position: 6
+---
+
+import {CarsChart} from '@site/src/components/Charts';
+import {Example} from '@site/src/components/Example';
+
+# Cars and random events
+
+In a real car park no two cars are the same, and something always goes wrong.
+
+## Cars
+
+`--cars` takes a file with several cars in place of `--script`. Each session draws one:
+
+```bash
+vevse fleet run --config examples/fleet.yml --cars rig/cars.yml --sessions 5
+```
+
+<CarsChart />
+
+These four come from the file below. `share` is the chance that a session has this car,
+and the shares add up to 100 %.
+
+<Example file="rig/cars.yml" />
+
+- `demand 16 3` is 16 A on three phases: 11 kW. `demand 16 1` is 3.7 kW.
+- A car without a `demand` before `plug-in` takes the `--current` and `--phases` of the
+  fleet.
+- `script` can also be the path of a script file.
+
+## Random events
+
+`--random` takes a file with one event per line, and its chance per session:
+
+```text title="events.txt"
+5%   unplug-early
+2.5% car-fault
+10%  network-loss
+```
+
+| Event | What happens | The session |
+| --- | --- | --- |
+| `wrong-card` | The driver shows the unknown card `DEADBEEF`, and the right one 5 s later | Goes on |
+| `car-pause` | The car stops charging for 1 minute | Goes on |
+| `network-loss` | The connection breaks for 30 s | Goes on |
+| `unplug-early` | The car leaves | Ends |
+| `car-fault` | The car leaks current to earth, and leaves 10 s later | Ends |
+| `reboot` | The station loses power and boots again | Ends |
+
+An event comes at a random moment of the charge, apart from `wrong-card`. `--speed`
+shortens these times too.
+
+## Repeat a run
+
+Each run prints its seed. `--seed` repeats the cars, the events and their moments:
+
+```bash
+vevse fleet run --config examples/car-park.yml --seed 42
+```
+
+The seed does not fix what your CSMS answers, so the messages can still differ.

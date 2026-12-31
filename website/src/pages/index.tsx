@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: MIT
+
+import type {ReactNode} from 'react';
+import Link from '@docusaurus/Link';
+import Layout from '@theme/Layout';
+import Architecture from '../components/Architecture';
+import {AnswersChart, CarsChart, OfflineChart} from '../components/Charts';
+import {Recording, Screen, Window} from '../components/Media';
+import SessionExplorer from '../components/SessionExplorer';
+import {release, REPO} from '../components/data';
+import styles from './index.module.css';
+
+function Section({kicker, title, lede, alt = false, children}: {
+  kicker: string;
+  title: string;
+  lede: ReactNode;
+  alt?: boolean;
+  children: ReactNode;
+}): ReactNode {
+  return (
+    <section className={`${styles.section} ${alt ? styles.alt : ''}`}>
+      <div className={styles.inner}>
+        <p className={styles.kicker}>{kicker}</p>
+        <h2 className={styles.sectionTitle}>{title}</h2>
+        <p className={styles.lede}>{lede}</p>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Terminal({title, children}: {title: string; children: string}): ReactNode {
+  return (
+    <Window title={title}>
+      <pre className={styles.code}>{children}</pre>
+    </Window>
+  );
+}
+
+function Hero(): ReactNode {
+  return (
+    <header className={styles.hero}>
+      <div className={styles.heroInner}>
+        <span className={styles.eyebrow}>OCPP 1.6J · 2.0.1 · 2.1</span>
+        <h1 className={styles.title}>
+          Real charging stations for your CSMS, <span>without the hardware.</span>
+        </h1>
+        <p className={styles.subtitle}>
+          virtual-evse runs EVerest, the open-source software of real chargers, with a
+          simulated car, cable and card reader. You plug in a car. Your CSMS gets the OCPP
+          messages that a real station sends.
+        </p>
+        <div className={styles.ctas}>
+          <Link className={styles.primary} to="/docs/getting-started">
+            Charge your first car
+          </Link>
+          <Link className={styles.ghost} to="/docs/how-it-works">
+            How it works
+          </Link>
+          <Link className={styles.ghost} to={REPO}>
+            Source on GitHub
+          </Link>
+        </div>
+        <Recording
+          first
+          name="tour"
+          title="vevse tui --config examples/car-park.yml"
+          alt="A fleet of 12 stations starts. The recording shows the answers of the CSMS, cuts the network of one station and brings it back, unplugs the car of another one, and filters the stations by OCPP version."
+          caption="Twelve stations and three OCPP versions, against a real CSMS. One loses its network and comes back."
+        />
+      </div>
+    </header>
+  );
+}
+
+const NUMBERS = [
+  {value: '1,200 of 1,200', text: 'charging sessions completed in the last measured load run'},
+  {value: '100', text: 'stations on one machine with 4 CPUs and 16 GB'},
+  {value: '83 MB', text: 'of memory for a station, with the full charging stack'},
+  {value: '3', text: 'OCPP versions, side by side in one fleet'},
+];
+
+function Numbers(): ReactNode {
+  return (
+    <section className={styles.numbers} aria-label="In numbers">
+      <dl>
+        {NUMBERS.map(({value, text}) => (
+          <div key={value}>
+            <dt>{text}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>
+        <Link to="/docs/measurements">How we measured</Link>
+      </p>
+    </section>
+  );
+}
+
+function Why(): ReactNode {
+  return (
+    <Section
+      kicker="Why"
+      title="A script sends what its author expects. A charger does not."
+      lede="Most simulators replay messages that somebody wrote. virtual-evse simulates the physical world instead, and lets the charger decide."
+    >
+      <div className={styles.columns}>
+        <div className={styles.card}>
+          <h3>A scripted simulator</h3>
+          <p>
+            It sends <code>StartTransaction</code>, because line 12 says so. After a lost
+            connection it does what the author thought of. Your CSMS passes, and then fails
+            with the first real station.
+          </p>
+        </div>
+        <div className={styles.card}>
+          <h3>virtual-evse</h3>
+          <p>
+            A car is plugged in and a driver shows a card. EVerest authorizes, starts the
+            transaction, measures, queues what it cannot send, and tries again, as it does in
+            a real charger.
+          </p>
+        </div>
+      </div>
+      <Architecture />
+    </Section>
+  );
+}
+
+function Fleet(): ReactNode {
+  return (
+    <Section
+      kicker="Fleets"
+      title="Up to 100 stations, on one screen"
+      lede="Start a car park with one command. Read every message of every station, and step in by hand while it runs."
+    >
+      <div className={styles.columns}>
+        <Screen
+          name="station"
+          title="One station, live"
+          alt="The terminal interface. On the left twelve stations that charge. On the right the state of one station and its OCPP messages."
+        />
+        <Screen
+          name="filter"
+          title="All stations with OCPP 2.1, marked"
+          alt="The terminal interface with the filter 2.1. Four stations remain, and all four are marked."
+        />
+      </div>
+      <AnswersChart />
+      <p>
+        <Link to="/docs/guides/fleets">Run a fleet</Link>
+        {' · '}
+        <Link to="/docs/guides/terminal-interface">See the terminal interface</Link>
+      </p>
+    </Section>
+  );
+}
+
+const JOB = `charging:
+  runs-on: ubuntu-latest
+  container: ghcr.io/evcorehq/virtual-evse:${release}
+  services:
+    csms:
+      image: ghcr.io/example/my-csms:latest
+  steps:
+    - uses: actions/checkout@v7
+    - run: bash charging/session.sh
+      env:
+        CSMS_URL: ws://csms:9000/
+        OCPP_VERSION: "2.0.1"`;
+
+const CHECKS = `ok: vevse serve is up
+ok: the CSMS answers BootNotification
+ok: the CSMS accepts the station
+ok: the CSMS answers the start of the transaction
+ok: the CSMS answers the end of the transaction`;
+
+function Ci(): ReactNode {
+  return (
+    <Section
+      alt
+      kicker="CI"
+      title="A charging session on every pull request"
+      lede="The job runs in the virtual-evse image, next to your CSMS. It takes less than a minute, and fails when the CSMS does not answer."
+    >
+      <div className={styles.columns}>
+        <Terminal title=".github/workflows/charging.yml">{JOB}</Terminal>
+        <div>
+          <Terminal title="The output">{CHECKS}</Terminal>
+          <p className={styles.note}>
+            There is a job for GitLab CI too. <Link to="/docs/guides/ci">Set up CI</Link>
+          </p>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+const IS = [
+  'A station that behaves as a real one does, for any CSMS that speaks OCPP-J.',
+  'A driver, a car, a cable and a network that you control.',
+  'A load of up to 100 stations, each with a stack of its own.',
+];
+
+const IS_NOT = [
+  'A check against the OCPP specification. Octane does that.',
+  'A certification. Only the Open Charge Alliance certifies OCPP products.',
+  'A simulator of DC charging or ISO 15118, for now.',
+  'A test of TLS and client certificates, for now.',
+];
+
+function IsAndIsNot(): ReactNode {
+  return (
+    <Section
+      kicker="What to expect"
+      title="What it is, and what it is not"
+      lede={
+        <>
+          For the specification, message by message, use{' '}
+          <Link to="https://evcorehq.github.io/octane/">Octane</Link>, by the same project.{' '}
+          <Link to="/docs/virtual-evse-or-octane">Compare the two</Link>
+        </>
+      }
+    >
+      <div className={styles.columns}>
+        <div>
+          <h3>It is</h3>
+          <ul>{IS.map((text) => <li key={text}>{text}</li>)}</ul>
+        </div>
+        <div>
+          <h3>It is not</h3>
+          <ul>{IS_NOT.map((text) => <li key={text}>{text}</li>)}</ul>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+const INSTALL = `go install github.com/evcorehq/virtual-evse/cmd/vevse@v${release}
+git clone https://github.com/evcorehq/virtual-evse
+cd virtual-evse
+vevse serve --backend docker --data-dir "$HOME/vevse"`;
+
+const CHARGE = `vevse station start --profile examples/station.json
+vevse run examples/session.txt --station cp001 \\
+  --id AABBCCDD --speed 10
+vevse messages --station cp001`;
+
+function Start(): ReactNode {
+  return (
+    <Section
+      alt
+      kicker="Start"
+      title="Your first charge in a few minutes"
+      lede="You need Docker, Go and the address of a CSMS. Your CSMS must know the station cp001 and the card AABBCCDD."
+    >
+      <div className={styles.columns}>
+        <Terminal title="1. Install, and start the server">{INSTALL}</Terminal>
+        <Terminal title="2. In a second terminal, charge a car">{CHARGE}</Terminal>
+      </div>
+      <div className={styles.ctas}>
+        <Link className={styles.primary} to="/docs/getting-started">
+          Every step, with the output
+        </Link>
+      </div>
+    </Section>
+  );
+}
+
+export default function Home(): ReactNode {
+  return (
+    <Layout
+      title="Virtual charging stations for testing a CSMS"
+      description="Test your CSMS with the software of real charging stations: OCPP 1.6, 2.0.1 and 2.1, one station or a hundred, on your machine or in CI."
+    >
+      <main>
+        <Hero />
+        <Numbers />
+        <Why />
+        <Section
+          alt
+          kicker="Messages"
+          title="Say what happens. Read what your CSMS gets."
+          lede="Three recorded sessions of the same script, one for each OCPP version. Choose a step, and open a message."
+        >
+          <SessionExplorer />
+        </Section>
+        <Section
+          kicker="Cars"
+          title="No two cars charge alike"
+          lede="Give a fleet several cars, each with its own power, pauses and habits. This is what four of them look like from the CSMS."
+        >
+          <CarsChart />
+          <p>
+            <Link to="/docs/guides/cars-and-events">Cars and random events</Link>
+          </p>
+        </Section>
+        <Section
+          alt
+          kicker="Faults"
+          title="Pull the network cable. See what arrives later."
+          lede="A real station goes on without its CSMS, and sends everything when the connection is back. Cut the network or the power, show a wrong card, or leak current to earth."
+        >
+          <Recording
+            name="network-loss"
+            title="The car leaves while the station is offline"
+            alt="Two panes. A car charges at the station cp020. The network goes down, and the car leaves: no message appears. When the network is back, the station sends StopTransaction with the earlier time."
+            caption="StopTransaction arrives after the network is back, with the time at which the car left."
+          />
+          <OfflineChart />
+          <p>
+            <Link to="/docs/guides/network-and-faults">Network loss and faults</Link>
+          </p>
+        </Section>
+        <Fleet />
+        <Ci />
+        <IsAndIsNot />
+        <Start />
+      </main>
+    </Layout>
+  );
+}

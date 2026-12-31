@@ -1,0 +1,65 @@
+---
+title: Measurements
+description: What a station costs, and what a run of 1,200 charging sessions showed.
+sidebar_position: 6
+---
+
+import {AnswersChart, CarsChart, MachineTable, MemoryChart, OfflineChart} from '@site/src/components/Charts';
+
+# Measurements
+
+Every number on this site comes from a run. You can repeat each one.
+
+## 1,200 sessions, none lost
+
+On 29 December 2026 four fleets of 100 stations ran one after the other, on a GitHub
+runner with 4 CPUs and 15.3 GB: one fleet per OCPP version, and one with all three. The
+evcore engine ran on the same machine. Each station did 3 sessions at 10x, and **all
+1,200 sessions were completed**.
+
+<MemoryChart />
+
+A station took 2 % of one CPU. The machine as a whole gave up 86 to 88 MB for each
+station.
+
+The [workflow](https://github.com/evcorehq/virtual-evse/blob/main/.github/workflows/session.yml)
+runs every Monday. The
+[full report](https://github.com/evcorehq/virtual-evse/blob/main/docs/load-run.md) has
+the setup and an earlier run.
+
+### Where the rule for your machine comes from
+
+100 MB for each station and 20 stations for each idle CPU leave some room above these
+numbers:
+
+<MachineTable />
+
+## How fast a CSMS answers
+
+`vevse fleet run` measures this for your CSMS. Here is
+[`examples/car-park.yml`](https://github.com/evcorehq/virtual-evse/blob/main/examples/car-park.yml)
+against the evcore engine: 12 stations and 36 sessions. 31 were completed, 5 were ended
+by a random event, and none failed.
+
+<AnswersChart />
+
+:::note
+The stations and the engine shared 4 CPUs. To measure your CSMS, run it on a machine of
+its own.
+:::
+
+## What the cars draw
+
+<CarsChart />
+
+## What a network loss does
+
+<OfflineChart />
+
+## Repeat it
+
+| Data | How |
+| --- | --- |
+| The load run | [`rig/fleet.sh`](https://github.com/evcorehq/virtual-evse/blob/main/rig/fleet.sh) |
+| The answers | `vevse fleet run --config examples/car-park.yml` |
+| The cars and the network loss | [`docs/recordings/record-data.sh`](https://github.com/evcorehq/virtual-evse/blob/main/docs/recordings/record-data.sh) |

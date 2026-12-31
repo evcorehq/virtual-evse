@@ -1,0 +1,49 @@
+---
+title: The Docker image
+description: Run the server and one station in a container, without Go or EVerest on the host.
+sidebar_position: 9
+---
+
+import {Code} from '@site/src/components/Example';
+
+# The Docker image
+
+The image has EVerest, the Mosquitto broker and `vevse`. It exists for `linux/amd64`
+and `linux/arm64`.
+
+`vevse serve --backend docker` starts it for you, once for each station. You can also
+run it yourself, for one station:
+
+<Code>{`docker run -d --name vevse -p 127.0.0.1:50051:50051 \\
+  --add-host host.docker.internal:host-gateway \\
+  ghcr.io/evcorehq/virtual-evse:RELEASE
+vevse station start --profile examples/station.json`}</Code>
+
+Without `vevse` on the host, use the one in the container:
+
+```bash
+docker cp examples/station.json vevse:/tmp/station.json
+docker exec vevse vevse station start --profile /tmp/station.json
+docker exec vevse vevse messages --station cp001
+```
+
+- Publish the port on `127.0.0.1` only. The API has no login.
+- Mount a folder on `/var/lib/vevse` to keep the logs.
+
+## Tags
+
+| Tag | What it is |
+| --- | --- |
+| A release, such as the one above | Does not change. Use it in CI |
+| `main` | The newest commit |
+
+A released `vevse` starts the image of the same release. `vevse serve --image` names
+another one.
+
+## Build it
+
+```bash
+docker build -f image/Dockerfile -t virtual-evse:dev .
+```
+
+The first build compiles EVerest, and takes about an hour on four cores.

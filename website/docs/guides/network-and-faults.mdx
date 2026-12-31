@@ -1,0 +1,87 @@
+---
+title: Network loss and faults
+description: Cut the network, cut the power, leak current, and see what your CSMS gets.
+sidebar_position: 4
+---
+
+import {OfflineChart} from '@site/src/components/Charts';
+import {Recording} from '@site/src/components/Media';
+
+# Network loss and faults
+
+Real stations lose their connection, their power and their patience. Your CSMS must get
+the transaction right anyway.
+
+## The network breaks
+
+Start the station with a relay, which can cut the connection:
+
+```bash
+vevse station start --profile examples/station.json --relay
+vevse network down --station cp001
+vevse network up --station cp001
+```
+
+- The stations of a fleet always have the relay.
+- The relay passes `ws://` on, not `wss://`, so it needs security profile 0 or 1.
+- Use `--relay` from the first start of a station. A station that has run without it
+  keeps its direct connection: `network down` then says that it worked, and cuts
+  nothing. Delete the folder of the station, or give it another identity.
+
+<Recording
+  name="network-loss"
+  title="The car leaves while the station is offline"
+  alt="Two panes. A car charges at the station cp020. The network goes down, and the car leaves: no message appears. When the network is back, the station sends StopTransaction with the earlier time."
+  caption="The car leaves while the network is down. StopTransaction arrives after it is back, with the time at which the car left."
+/>
+
+### What your CSMS gets afterwards
+
+A station keeps the messages of a transaction while it is offline, and sends them later
+with their own times. This is one charge of the car `bad-signal`, whose network breaks
+twice:
+
+<OfflineChart />
+
+So check three things in your CSMS:
+
+1. It takes the time from the message, and not the time of arrival.
+2. It ends a transaction whose end arrives minutes late.
+3. It accepts many messages at once after a reconnect.
+
+## The power fails
+
+```bash
+vevse station reboot --station cp001
+```
+
+The station stops at once, boots again and has no car. If a transaction ran, it ends it
+after the boot, with the reason `PowerLoss`.
+
+## The car leaks current
+
+```bash
+vevse evse car-fault --station cp001
+```
+
+The residual current device of the station trips. In OCPP 1.6 the CSMS gets a
+`StatusNotification` with the error `OtherError`. Unplug the car to end the fault.
+
+## The card is wrong
+
+```bash
+vevse token present --station cp001 --evse 1 --id DEADBEEF
+```
+
+The station asks your CSMS, and the CSMS must refuse a card that it does not know.
+
+## Faults at random
+
+A fleet can draw all of these with a chance per session:
+[Cars and random events](./cars-and-events.mdx#random-events).
+
+## What it does not simulate
+
+- A network that swallows packets, or a slow one. The cut ends the connection, and the
+  station notices at once.
+- Other hardware faults, such as a broken relay in the station.

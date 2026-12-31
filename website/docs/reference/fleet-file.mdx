@@ -1,0 +1,52 @@
+---
+title: The fleet file
+description: Every key of the YAML file that describes a fleet.
+sidebar_position: 4
+---
+
+import {Example} from '@site/src/components/Example';
+
+# The fleet file
+
+`vevse fleet run`, `fleet start`, `fleet list` and `vevse tui` take the same file with
+`--config`, or `-f`. Each key is a flag of `fleet run`, and the flag wins over the key.
+
+<Example file="examples/fleet.yml" />
+
+| Key | Default | Value |
+| --- | --- | --- |
+| `profile` | Needed | A [station profile](./station-profile.md), or the path of one. Its `stationId` is the start of each identity: `cp` gives `cp001` to `cp100` |
+| `csms-url` | The address of the profile | One address for all stations, or one per OCPP version |
+| `count` | The safe number of the machine | 1 to 100 stations |
+| `ocpp` | The version of the profile | A list. The stations take the versions in turn |
+| `ocpp-random` | `false` | Draws the version of each station |
+| `script` | None: the stations stay idle | A list of steps, or a path |
+| `cars` | None | Several cars in place of the script. See [cars](../guides/cars-and-events.mdx) |
+| `random` | None | The random events, or a path |
+| `sessions` | 1 in `fleet run`, no end in `fleet start` | Sessions per station |
+| `speed` | 1 | 1 to 10 |
+| `ramp` | 1 minute | The time over which the stations start, such as `60s` |
+| `current`, `phases` | 16, 3 | What a car draws, unless its script says otherwise |
+| `seed` | Drawn | Repeats the versions, the cars and the events |
+| `force` | `false` | Allows more stations than the safe number |
+
+- A path starts at the folder of the file.
+- An unknown key is an error, so a typing mistake does not stay hidden.
+
+## One address per version
+
+```yaml
+csms-url:
+  1.6: ws://csms.example:9016/
+  2.0.1: ws://csms.example:9201/
+  2.1: ws://csms.example:9021/
+```
+
+## The cards
+
+Each station has its own card: `EC000001` for the first station, `EC000002` for the
+second, and so on in hexadecimal, up to `EC000064`. `fleet list` prints them:
+
+```bash
+vevse fleet list --config examples/fleet.yml --output json
+```

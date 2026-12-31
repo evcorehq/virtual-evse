@@ -1,0 +1,28 @@
+# A car park: 12 stations, three OCPP versions, four kinds of cars and random
+# events: vevse tui --config examples/car-park.yml
+profile:
+  stationId: cp
+  evses: 1
+  connectorType: cType2
+  maxCurrentA: 32
+  vendor: evcore
+  model: virtual-evse
+  firmwareVersion: 0.1
+  meterInterval: 10s
+# A CSMS on this machine. For an address per version, see the README.
+csms-url: ws://host.docker.internal:9000/
+ocpp: [1.6, 2.0.1, 2.1]
+count: 12
+cars: ../rig/cars.yml
+random:
+  - 10% wrong-card
+  - 10% car-pause
+  - 10% network-loss
+  - 5% unplug-early
+  - 5% car-fault
+  - 5% reboot
+# The same seed gives the same cars and the same events.
+seed: 42
+sessions: 3
+speed: 10
+ramp: 10s

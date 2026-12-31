@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: MIT */
+
+.diagram {
+  margin: 0 0 1.5rem;
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 2.5fr) auto minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.box,
+.group {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 10px;
+  background: var(--ifm-background-color);
+}
+
+.box strong,
+.group > strong {
+  display: block;
+  font: 600 0.92rem var(--ifm-font-family-monospace);
+}
+
+.box span,
+.group > span {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.86rem;
+}
+
+.group {
+  border: 1px solid var(--ifm-color-primary);
+}
+
+.inside {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.arrow {
+  color: var(--ifm-color-emphasis-700);
+  font: 0.75rem/1.3 var(--ifm-font-family-monospace);
+  text-align: center;
+}
+
+.arrow b {
+  display: block;
+  color: var(--ifm-color-primary);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.caption {
+  margin-top: 0.8rem;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.93rem;
+}
+
+@media (max-width: 996px) {
+  .flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arrow b {
+    transform: rotate(90deg);
+  }
+}

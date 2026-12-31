@@ -1,0 +1,67 @@
+---
+title: How it works
+description: The parts of virtual-evse, and the OCPP messages that each physical action causes.
+sidebar_position: 3
+---
+
+import Architecture from '@site/src/components/Architecture';
+import SessionExplorer from '@site/src/components/SessionExplorer';
+
+# How it works
+
+<Architecture />
+
+## What is real and what is simulated
+
+| Part | Real or simulated |
+| --- | --- |
+| Charging logic: states of the EVSE, authorization, energy management | Real: EVerest |
+| OCPP: messages, order, queue, retries, reconnects | Real: libocpp, the library of EVerest |
+| WebSocket connection to your CSMS | Real |
+| Car, cable, control pilot, relays, power meter | Simulated by EVerest's own simulators |
+| Card reader | Simulated: `vevse` hands the card to EVerest |
+| Network cut | A relay between the station and your CSMS drops the connection |
+
+virtual-evse uses EVerest releases without patches. If EVerest has a bug, the station
+has it too, as a real charger with EVerest would.
+
+## One action, many messages
+
+Choose an OCPP version and a step. These are the messages of three recorded sessions
+of `examples/session.txt` against the evcore engine. Open one to read it in full.
+
+<SessionExplorer />
+
+Compare `token` in 1.6 and 2.1. The driver does the same. OCPP 1.6 has
+`StartTransaction` and `MeterValues`, and OCPP 2.x reports both with
+`TransactionEvent`. You change one word in the profile, and the script stays the same.
+
+## The server and its clients
+
+`vevse serve` owns the stations. Every other command, the terminal interface and your
+own programs are clients of its [gRPC API](./reference/grpc-api.md). So a station goes
+on after a command ends, and two terminals can watch the same one.
+
+There are two backends:
+
+| Backend | Runs | Needs |
+| --- | --- | --- |
+| `--backend docker` | Many stations, each in a container of its own | Docker |
+| `--backend process` (the default) | One station at a time, on this host | EVerest and Mosquitto, as in the [image](./guides/docker-image.mdx) |
+
+:::warning No authentication
+The API has no TLS and no login. The server listens on `127.0.0.1:50051`, so only your
+machine reaches it. Do not open it to a network that you do not trust: the API also
+shows the passwords of the stations.
+:::
+
+## Where the files are
+
+Each station has a folder, `<data-dir>/<station>`. The stations of a fleet are in
+`<data-dir>/fleet-<time>`.
+
+| File | Content |
+| --- | --- |
+| `ocpp-logs/` | Every OCPP message, one file per boot |
+| `everest.log` | What EVerest says, also about the connection |
+| `config.yaml` | The configuration that EVerest runs with |
