@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: MIT
+#
+# GoReleaser builds the files of a release: the command vevse for Linux and
+# macOS, and the Linux packages.
+#
+# The Release workflow runs it for a signed tag. To build the same files in
+# dist/ without a release:
+#
+#   goreleaser release --snapshot --clean --skip=sign
+
+version: 2
+
+project_name: virtual-evse
+
+before:
+  hooks:
+    - scripts/completions.sh build/completions
+
+builds:
+  - main: ./cmd/vevse
+    binary: vevse
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    # No version here: vevse reads the one that Go takes from the tag, and
+    # starts the image of the same release.
+    ldflags:
+      - -s -w
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - formats: [tar.gz]
+    files:
+      - LICENSE
+      - README.md
+      - examples/*
+      - src: build/completions/*
+        dst: completions
+
+nfpms:
+  - package_name: virtual-evse
+    formats: [deb, rpm]
+    vendor: Alexis Sánchez
+    maintainer: Alexis Sánchez <aasanchez@users.noreply.github.com>
+    homepage: https://evcorehq.github.io/virtual-evse/
+    license: MIT
+    section: net
+    description: |-
+      Virtual charging stations for testing OCPP central systems
+      The command vevse runs up to 100 stations with the charging stack EVerest
+      and simulated hardware, for OCPP 1.6, 2.0.1 and 2.1. Each station is a
+      container, so it needs Docker.
+    contents:
+      - src: examples
+        dst: /usr/share/doc/virtual-evse/examples
+      - src: build/completions/vevse.bash
+        dst: /usr/share/bash-completion/completions/vevse
+      - src: build/completions/_vevse
+        dst: /usr/share/zsh/vendor-completions/_vevse
+        packager: deb
+      - src: build/completions/_vevse
+        dst: /usr/share/zsh/site-functions/_vevse
+        packager: rpm
+      - src: build/completions/vevse.fish
+        dst: /usr/share/fish/vendor_completions.d/vevse.fish
+      - src: LICENSE
+        dst: /usr/share/doc/virtual-evse/copyright
+    overrides:
+      deb:
+        # Another Docker, such as Docker Desktop, works too.
+        recommends: ["docker.io | docker-ce"]
+
+checksum:
+  name_template: checksums.txt
+
+# cosign signs the checksums with the identity of the Release workflow, so
+# there is no key to keep.
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: [sign-blob, --yes, "--bundle=${signature}", "${artifact}"]
+
+# The time puts each commit of main after the one before it, and every one
+# before the next release.
+snapshot:
+  version_template: "{{ incminor .Version }}-next.{{ .CommitTimestamp }}"
+
+release:
+  mode: keep-existing
+  prerelease: auto

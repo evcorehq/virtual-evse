@@ -20,21 +20,35 @@ CitrineOS v2.1.0 and the [evcore engine](https://github.com/evcorehq/ocpp).
 
 ## Quick start
 
-You need Docker, [Go](https://go.dev/dl/) 1.26 or later, and a CSMS. EVerest
-runs in a container, so this works on Linux and on a Mac, also with Apple
-silicon.
+You need Docker and a CSMS. EVerest runs in a container, so this works on Linux
+and on a Mac, also with Apple silicon.
 
-1. Install `vevse` and get the examples:
+1. Install `vevse`. With [Homebrew](https://brew.sh/):
+
+   ```sh
+   brew tap evcorehq/tap
+   brew trust evcorehq/tap
+   brew install virtual-evse
+   ```
+
+   For `apt` and `dnf`, add the
+   [preview repository](https://github.com/evcorehq/packages#preview-packages) and
+   install `virtual-evse`. With [Go](https://go.dev/dl/) 1.26 or later:
 
    ```sh
    go install github.com/evcorehq/virtual-evse/cmd/vevse@latest
-   git clone https://github.com/evcorehq/virtual-evse
-   cd virtual-evse
    ```
 
    `go install` writes to `$(go env GOPATH)/bin`, or to `GOBIN` if you set it.
-   That folder must be in your `PATH`. Run all the commands below in the folder
-   `virtual-evse`, in each terminal.
+   That folder must be in your `PATH`.
+
+   Then get the examples. Run all the commands below in the folder `virtual-evse`,
+   in each terminal:
+
+   ```sh
+   git clone https://github.com/evcorehq/virtual-evse
+   cd virtual-evse
+   ```
 
 2. Set the address of your CSMS in [examples/station.json](examples/station.json).
    `ws://host.docker.internal:9000/` is port 9000 of your own machine. On Linux

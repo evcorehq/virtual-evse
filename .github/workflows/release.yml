@@ -6,11 +6,12 @@ on:
       - v*
 
 permissions:
-  contents: write
+  contents: write # create the release and upload its files
+  id-token: write # sign the checksums with cosign, without a key
 
 jobs:
   release:
-    name: Create GitHub release from CHANGELOG
+    name: Build and publish the release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,23 +48,21 @@ jobs:
           fi
 
       - name: Generate release notes from CHANGELOG
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
-          bash scripts/release-notes.sh "${tag}" > release-notes.md
+        run: bash scripts/release-notes.sh "${GITHUB_REF_NAME}" > "${RUNNER_TEMP}/release-notes.md"
 
-      - name: Create GitHub release (if missing)
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.7
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-
-          tag="${GITHUB_REF_NAME}"
-          title="${tag}"
-
-          if gh release view "${tag}" >/dev/null 2>&1; then
-            echo "Release already exists for '${tag}'. Skipping."
-            exit 0
-          fi
-
-          gh release create "${tag}" --title "${title}" --notes-file release-notes.md
+          GITHUB_TOKEN: ${{ github.token }}

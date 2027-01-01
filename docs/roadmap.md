@@ -105,7 +105,8 @@ with phase 6).
   Alpine.js, all embedded in the binary.
 - Done on 2026-12-29, without an Action of our own: a job for GitHub Actions and
   one for GitLab CI ([ci.md](ci.md)), and an image per release.
-- Release with goreleaser: binaries for Linux and macOS.
+- Done on 2027-01-01, from the next release: binaries for Linux and macOS, and
+  Linux packages.
 
 Done when: the same session can be driven from the CLI, the TUI, the web page
 and a GitHub Actions workflow, and a release has the binaries.
