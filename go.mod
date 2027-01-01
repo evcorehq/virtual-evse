@@ -15,7 +15,7 @@ require (
 	github.com/evcorehq/ocpp201types v1.2.1
 	github.com/evcorehq/ocpp21j v1.1.1
 	github.com/evcorehq/ocpp21messages v1.1.0
-	github.com/evcorehq/ocpp21types v1.1.0
+	github.com/evcorehq/ocpp21types v1.1.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	go.yaml.in/yaml/v3 v3.0.6
