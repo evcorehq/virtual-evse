@@ -41,6 +41,11 @@ with the section names of Conventional Changelog. The project follows
 - `EVSE.Power` of OCPP 2.0.1 and 2.1 had a `maxLimit` of 22 kW for every station.
   It now follows `maxCurrentA`.
 
+### Documentation
+
+- The testing guide names PostgreSQL 16, the oldest version that EVCore supports,
+  in place of 19.
+
 ## [v0.6.0] - 2026-12-31
 
 `vevse tui` does everything that the commands do, and has a list of what can
