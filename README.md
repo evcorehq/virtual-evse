@@ -31,9 +31,7 @@ and on a Mac, also with Apple silicon.
    brew install virtual-evse
    ```
 
-   For `apt` and `dnf`, add the
-   [preview repository](https://github.com/evcorehq/packages#preview-packages) and
-   install `virtual-evse`. With [Go](https://go.dev/dl/) 1.26 or later:
+   Or with [Go](https://go.dev/dl/) 1.26 or later:
 
    ```sh
    go install github.com/evcorehq/virtual-evse/cmd/vevse@latest
