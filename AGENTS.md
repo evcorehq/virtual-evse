@@ -93,6 +93,7 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
 | `make readmes` | Write the README of each package inside the module from its Go comments and examples |
 | `make lint-readmes` | Check that those READMEs are up to date |
 | `make format` | Format the code |
+| `goreleaser release --snapshot --clean --skip=sign` | Build the packages and the archives in `dist/` |
 | `make api-diff` | Exported API changes compared with `origin/main` |
 | `make release-check` | Exported API changes since the latest release, and the suggested next version |
 

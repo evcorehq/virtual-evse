@@ -33,6 +33,12 @@ with the section names of Conventional Changelog. The project follows
   `depot-dc-100kw`. `dcPowerW` and `dcVoltageV` in the profile make one of your own.
   A container that you start yourself needs `--cap-add NET_ADMIN`.
 
+- A release has `vevse` as `.deb` and `.rpm` packages and as archives for Linux and
+  macOS, with signed checksums. The packages also come from the
+  [repositories of evcorehq](https://github.com/evcorehq/packages), and the
+  Homebrew formula `virtual-evse` from
+  [its tap](https://github.com/evcorehq/homebrew-tap).
+
 ### Bug Fixes
 
 - A station with a `maxCurrentA` above 32 gave a car no more than 32 A. It now
