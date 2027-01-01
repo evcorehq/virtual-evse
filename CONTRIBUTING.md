@@ -48,7 +48,7 @@ its section 3 asks for, in the same pull request, in a file of the right
 level. Run `make check` before you push; `make test-fuzz` and
 `make test-bench` when you touch a parser or a named hot path.
 
-Integration tests (`*_integration_test.go`) run on PostgreSQL 19, which
+Integration tests (`*_integration_test.go`) run on PostgreSQL 16, which
 `github.com/evcorehq/testkit/testdb` starts with Testcontainers, so they
 need Docker and no database of your own.
 

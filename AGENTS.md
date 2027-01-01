@@ -79,7 +79,7 @@ spike has its own scripts: see [spike/README.md](spike/README.md).
 | `make check` | Lint, unit, functional and integration tests, and build: what CI checks |
 | `make test-unit` | Unit tests only (`*_test.go`, `-tags=unit`) |
 | `make test-functional` | Functional tests only (`*_functional_test.go`, `-tags=functional`) |
-| `make test-integration` | Integration tests only (`*_integration_test.go`, `-tags=integration`), on PostgreSQL 19 in Docker |
+| `make test-integration` | Integration tests only (`*_integration_test.go`, `-tags=integration`), on PostgreSQL 16 in Docker |
 | `make test-race` | Every level with the race detector |
 | `make test-coverage` | Every level under `-race`, each package held to its floor (70%, `cmd/*` 50%) |
 | `make test-coverage-html` | The coverage report, in `reports/coverage.html` |
